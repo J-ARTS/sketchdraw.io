@@ -31,3 +31,6 @@ npm-debug.log*
 graphify-out/cache/
 
 storybook-static/
+
+# Assembled GitHub Page (scripts/build-site.mjs)
+dist-site/

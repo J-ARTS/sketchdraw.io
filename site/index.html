@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sketchdraw – a visual workspace for people and AI agents</title>
+  <meta name="description" content="Whiteboard, cloud architecture diagrams, diagram as code, collaboration without a document server and MCP access for AI agents. For Windows, macOS and Linux.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <a class="brand" href="./"><img src="icon.png" alt="" width="32" height="32">Sketchdraw</a>
+    <nav aria-label="Main">
+      <a href="#film">Film</a>
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/J-ARTS/sketchdraw.io">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">Everything you can draw, an agent can understand.</h1>
+      <p class="lede">Sketchdraw is a desktop whiteboard for ideas, software architecture and cloud infrastructure. People and AI agents work on the same diagram, on the canvas or as readable source text.</p>
+      <p class="actions">
+        <a class="button primary" href="#download" data-primary-download>Download Sketchdraw</a>
+        <a class="button" href="https://github.com/J-ARTS/sketchdraw.io">View the source on GitHub</a>
+      </p>
+      <p class="note">Version {{VERSION}} for Windows, macOS (Apple Silicon) and Linux. Free to use, privately and at work.</p>
+    </section>
+
+    <figure class="film" id="film">
+      <div class="selected">
+        <video controls playsinline preload="metadata" poster="film-poster.jpg" width="1920" height="1080" aria-describedby="film-caption">
+          <source src="media/sketchdraw-film.mp4" type="video/mp4">
+          <a href="media/sketchdraw-film.mp4">Download the film (MP4)</a>
+        </video>
+        <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
+      </div>
+      <figcaption id="film-caption">The film, 65 seconds: whiteboard, smart guides, cloud architecture, light and dark mode, isometric icons, Mermaid, diagram as code, MCP, collaboration, comments, tasks and presenting.</figcaption>
+    </figure>
+
+    <div id="features">
+      <nav class="chapters" aria-label="Features">
+        <a href="#draw">Draw</a>
+        <a href="#diagrams">Diagrams</a>
+        <a href="#code">Code and agents</a>
+        <a href="#together">Work together</a>
+        <a href="#share">Present and exchange</a>
+      </nav>
+      <p class="aside">The screenshots show the German interface. The app is available in German and English. Select a picture to see it at full size.</p>
+
+      <section class="chapter" id="draw" aria-labelledby="draw-title">
+        <h2 id="draw-title">Draw</h2>
+
+        <article class="feature">
+          <div>
+            <h3>Infinite whiteboard</h3>
+            <p>Shapes, a freehand pen, text, sticky notes, tables, images, containers and connectors that stay attached to their elements. A document has any number of pages, and unsaved work is restored after a restart.</p>
+          </div>
+          <a class="shot" href="media/images/whiteboard.png"><img src="media/images/whiteboard.png" loading="lazy" width="1600" height="1000" alt="A whiteboard with sticky notes, a flowchart and a first architecture"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Guides while moving</h3>
+            <p>An element snaps to the edges and centre of its neighbour. Equal distances in a row are found and shown with their measure. Hold Ctrl or Cmd to move freely.</p>
+          </div>
+          <a class="shot" href="media/images/guides.png"><img src="media/images/guides.png" loading="lazy" alt="Three boxes in a row, the guides show the equal distance of 80"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Light and dark</h3>
+            <p>The interface comes in light and dark, in German and English. Background colour and paper pattern of the canvas apply only to your own view.</p>
+          </div>
+          <a class="shot" href="media/images/dark.png"><img src="media/images/dark.png" loading="lazy" alt="An AWS architecture in the dark theme"></a>
+        </article>
+      </section>
+
+      <section class="chapter" id="diagrams" aria-labelledby="diagrams-title">
+        <h2 id="diagrams-title">Diagrams</h2>
+
+        <article class="feature">
+          <div>
+            <h3>Cloud architecture</h3>
+            <p>Services stand on the canvas as cards with icon, name and provider. AWS group frames cover cloud, region, VPC, subnets and more.</p>
+          </div>
+          <a class="shot" href="media/images/cloud.png"><img src="media/images/cloud.png" loading="lazy" alt="A shop platform on AWS with cloud and VPC frames"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>One search over all shape libraries</h3>
+            <p>Official architecture icons of AWS (784), Azure (713), Google Cloud (235) and Kubernetes (39), next to basic and flowchart shapes. Turn any selection into a component of your own and move your components between devices.</p>
+          </div>
+          <a class="shot" href="media/images/library-search.png"><img src="media/images/library-search.png" loading="lazy" alt="The search for lambda finds symbols from several libraries"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Isometric symbols</h3>
+            <p>29 isometric building blocks for services, data, servers, network and clients.</p>
+          </div>
+          <a class="shot" href="media/images/isometric.png"><img src="media/images/isometric.png" loading="lazy" alt="A platform drawn with isometric symbols"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Lucide icons</h3>
+            <p>2091 line icons in 41 categories. An icon takes the stroke colour of its element, so it fits into any diagram.</p>
+          </div>
+          <a class="shot" href="media/images/lucide.png"><img src="media/images/lucide.png" loading="lazy" alt="The Lucide library beside a diagram"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Sequence diagrams</h3>
+            <p>They arrange themselves from the messages. The Mermaid code stands beside the diagram: a change on either side appears on the other at once.</p>
+          </div>
+          <a class="shot" href="media/images/sequence.png"><img src="media/images/sequence.png" loading="lazy" alt="A sequence diagram and its Mermaid code side by side"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>BPMN processes</h3>
+            <p>Events, tasks, gateways, pools and lanes. A process can be written as Mermaid code too.</p>
+          </div>
+          <a class="shot" href="media/images/bpmn.png"><img src="media/images/bpmn.png" loading="lazy" alt="An order process with two lanes and its Mermaid code"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>ER diagrams</h3>
+            <p>Entities are tables, relationships carry crow’s foot ends for 1:1, 1:n and n:m. Chen notation has shapes of its own.</p>
+          </div>
+          <a class="shot" href="media/images/er.png"><img src="media/images/er.png" loading="lazy" alt="Two entities with a one-to-many relationship beside the ER library"></a>
+        </article>
+      </section>
+
+      <section class="chapter" id="code" aria-labelledby="code-title">
+        <h2 id="code-title">Code and agents</h2>
+
+        <article class="feature">
+          <div>
+            <h3>Diagram as code</h3>
+            <p>Every document has a readable text with one element per line, so a Git diff shows what changed. Text changes are checked and reach the canvas when you apply them.</p>
+          </div>
+          <a class="shot" href="media/images/code.png"><img src="media/images/code.png" loading="lazy" alt="A diagram and its source text"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Git in the app</h3>
+            <p>With the Git plugin the diagram lives in a repository: view changes and diffs, commit, push, fetch and reset to an earlier commit.</p>
+          </div>
+          <a class="shot" href="media/images/git.png"><img src="media/images/git.png" loading="lazy" alt="The Git dialog with three changed files and the diff of the diagram"></a>
+        </article>
+
+        <article class="feature wide">
+          <div>
+            <h3>AI agents over MCP</h3>
+            <p>The desktop app offers the open local document as an MCP server, without a sharing dialog. A client set up once, such as Claude Code, Codex or Antigravity, reads, analyses and edits the diagram. Changes appear on the canvas at once and are not saved to disk automatically.</p>
+            <p><a href="https://github.com/J-ARTS/sketchdraw.io/blob/main/docs/agent-integration.md">Set up an MCP client (German)</a> or <a href="https://github.com/J-ARTS/sketchdraw.io/tree/main/skills/sketchdraw-desktop">see the agent skill</a>.</p>
+          </div>
+          <div class="table">
+            <table>
+              <caption>MCP tools</caption>
+              <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>sketchdraw_read_document</code></th><td>Read the document and its revision</td></tr>
+                <tr><th scope="row"><code>sketchdraw_find_elements</code></th><td>Find elements by ID, kind, text or metadata</td></tr>
+                <tr><th scope="row"><code>sketchdraw_analyze_document</code></th><td>Check the structure, such as unbound connections</td></tr>
+                <tr><th scope="row"><code>sketchdraw_read_code</code></th><td>Read the diagram code</td></tr>
+                <tr><th scope="row"><code>sketchdraw_apply_commands</code></th><td>Apply individual changes</td></tr>
+                <tr><th scope="row"><code>sketchdraw_apply_code</code></th><td>Replace the whole diagram code</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section class="chapter" id="together" aria-labelledby="together-title">
+        <h2 id="together-title">Work together</h2>
+
+        <article class="feature">
+          <div>
+            <h3>Sessions without a document server</h3>
+            <p>A link and a separately shared PIN connect desktop apps. The content is end-to-end encrypted, and the host grants read or write access.</p>
+            <p>Direct peer-to-peer is the default. It does not work in every network, for example when UDP is blocked. For those cases there is a relay you can run yourself as a Cloudflare Worker; it forwards only encrypted records and stores nothing.</p>
+          </div>
+          <a class="shot" href="media/images/collaboration.png"><img src="media/images/collaboration.png" loading="lazy" alt="A session with three people and their pointers on the canvas"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Follow someone</h3>
+            <p>See who is there and where they point. Follow a person and your view moves with theirs. Whoever loses the connection has five minutes to come back.</p>
+          </div>
+          <a class="shot" href="media/images/session-menu.png"><img src="media/images/session-menu.png" loading="lazy" alt="The session menu with Follow and End session"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Comments</h3>
+            <p>Attach a comment to an element, a table cell or a free spot. Replies form a thread that can be resolved.</p>
+          </div>
+          <a class="shot" href="media/images/comments.png"><img src="media/images/comments.png" loading="lazy" alt="A comment thread on an element of the diagram"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Task board</h3>
+            <p>Comments and sticky notes become tasks with type, due date and assignee. Plugins turn them into Jira tickets or Azure Boards work items, and tickets can stand on the canvas as cards.</p>
+            <p class="status">Jira and Confluence are still under review. Azure DevOps and ticket cards are tested against a copy of the interfaces, not yet against a real organization or server.</p>
+          </div>
+          <a class="shot" href="media/images/tasks.png"><img src="media/images/tasks.png" loading="lazy" alt="The task board with four columns"></a>
+        </article>
+      </section>
+
+      <section class="chapter" id="share" aria-labelledby="share-title">
+        <h2 id="share-title">Present and exchange</h2>
+
+        <article class="feature">
+          <div>
+            <h3>Slides from frames</h3>
+            <p>A frame turns a section of the canvas into a slide. The slide bar orders them and takes notes.</p>
+          </div>
+          <a class="shot" href="media/images/slides.png"><img src="media/images/slides.png" loading="lazy" alt="Four frames on the canvas and the slide bar"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Presenting</h3>
+            <p>Present with the keyboard, in full screen if you like. The presenter view also shows your notes.</p>
+          </div>
+          <a class="shot" href="media/images/present.png"><img src="media/images/present.png" loading="lazy" alt="The first slide in presentation mode"></a>
+        </article>
+
+        <article class="feature">
+          <div>
+            <h3>Import and export</h3>
+            <p>Exchange with draw.io, SVG and Mermaid. A preview shows what is lost or only approximated before the file is created. Mermaid diagram types without editable shapes come in as images that keep their code.</p>
+          </div>
+          <a class="shot" href="media/images/export.png"><img src="media/images/export.png" loading="lazy" alt="The export preview for draw.io with notes on losses"></a>
+        </article>
+      </section>
+    </div>
+
+    <section class="download" id="download" aria-labelledby="download-title">
+      <h2 id="download-title">Download version {{VERSION}}</h2>
+      <ul>
+        <li data-os="windows">
+          <a class="button" href="https://github.com/J-ARTS/sketchdraw.io/releases/download/v{{VERSION}}/Sketchdraw-{{VERSION}}-windows-x64.exe">Windows installer</a>
+          <span>Windows x64. The installer is unsigned.</span>
+        </li>
+        <li data-os="mac">
+          <a class="button" href="https://github.com/J-ARTS/sketchdraw.io/releases/download/v{{VERSION}}/Sketchdraw-{{VERSION}}-macos-arm64.dmg">macOS disk image</a>
+          <span>Apple Silicon. Ad-hoc signed, not notarized.</span>
+        </li>
+        <li data-os="linux">
+          <a class="button" href="https://github.com/J-ARTS/sketchdraw.io/releases/download/v{{VERSION}}/Sketchdraw-{{VERSION}}-linux-x64.deb">Linux package</a>
+          <span>Debian or Ubuntu x64, as a DEB package.</span>
+        </li>
+      </ul>
+      <p>Checksums and notes on the first start are in the <a href="https://github.com/J-ARTS/sketchdraw.io/releases/tag/v{{VERSION}}">release notes</a>. The installed app checks for updates and asks before it installs one.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>The source code is available. The repository is published under the <a href="https://github.com/J-ARTS/sketchdraw.io/blob/main/LICENSE">Functional Source License 1.1 (ALv2 future license)</a>, which is not an open source license until a version converts after two years. Earlier releases keep the terms they were published with, as the <a href="https://github.com/J-ARTS/sketchdraw.io#license">README</a> explains.</p>
+    <p>The app has no accounts, analytics or telemetry: <a href="https://github.com/J-ARTS/sketchdraw.io/blob/main/docs/PRIVACY.md">privacy policy</a> (<a href="https://github.com/J-ARTS/sketchdraw.io/blob/main/docs/DATENSCHUTZ.md" hreflang="de">Datenschutz auf Deutsch</a>). This page sets no cookies and loads nothing from other servers; it is hosted on GitHub Pages.</p>
+  </footer>
+</body>
+</html>

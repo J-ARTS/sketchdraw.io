@@ -8,6 +8,8 @@
 
 [![Excerpt from the Sketchdraw film: whiteboard, smart guides and an architecture diagram – click to watch the full film](docs/video/sketchdraw-film-preview.gif)](docs/video/sketchdraw-film.mp4)
 
+**[Website: features and film](https://j-arts.github.io/sketchdraw.io/)**
+
 [Watch the film](docs/video/sketchdraw-film.mp4) – 65 seconds: whiteboard, smart guides, cloud architecture, light and dark mode, isometric icons, Mermaid, diagram as code, MCP, collaboration, comments, tasks and presenting.
 
 ![A whiteboard with sticky notes, a flowchart and a first architecture](docs/images/readme/whiteboard.png)

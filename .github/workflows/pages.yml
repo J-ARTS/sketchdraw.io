@@ -1,0 +1,58 @@
+name: Pages
+
+# Publishes site/ with the screenshots and the film as the GitHub Page (#312).
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/**'
+      - 'docs/images/readme/**'
+      - 'docs/video/sketchdraw-film.mp4'
+      - 'scripts/build-site.mjs'
+      - '.github/workflows/pages.yml'
+  # A release changes the download links.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Build the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SITE_VERSION="$(gh release view --json tagName --jq .tagName)"
+          export SITE_VERSION
+          node scripts/build-site.mjs
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
