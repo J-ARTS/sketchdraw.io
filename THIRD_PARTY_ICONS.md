@@ -59,7 +59,7 @@ Die Formenbibliothek bietet unter „Lucide Icons" alle Icons von [Lucide](https
 
 - Import: `npm run icons:import:lucide -- --package <entpacktes lucide-static> --repo <Checkout von lucide-icons/lucide>` (`scripts/import-lucide-icons.mjs`). Ergebnis: `src/catalog/lucide/lucide.json` und `manifest.json`.
 - Jedes Icon wird aus seinen Zeichenelementen neu zusammengesetzt (Geometrie unverändert, Bogen-Flags ausgeschrieben) und mit `validateSafeIconSvg` geprüft. Die Linien verwenden `currentColor` und folgen der Linienfarbe des Elements.
-- Lizenztext unverändert in `src/catalog/lucide/LICENSE` und im Abschnitt „Third-Party Notices" von `LICENSE`, das mit dem Installer ausgeliefert wird.
+- Lizenztext unverändert in `src/catalog/lucide/LICENSE` und im Abschnitt „Third-Party Notices" von `NOTICE`, das mit dem Installer ausgeliefert wird.
 - Lucide nimmt keine Markenlogos auf (`BRAND_LOGOS_STATEMENT.md` im Repository); es gelten deshalb keine zusätzlichen Markenbedingungen.
 
 ## Plugin-Logos (Git, Jira)
@@ -71,4 +71,4 @@ Die Kacheln in den Plugin-Einstellungen zeigen die unveränderten Herstellerdate
 | Git | `git.svg` (SHA-256 `1080a5430edb6278…`) | https://git-scm.com/images/logos/downloads/Git-Icon-1788C.svg, genannt auf https://git-scm.com/community/logos | „Git Logo by Jason Long is licensed under the Creative Commons Attribution 3.0 Unported License.“ (https://creativecommons.org/licenses/by/3.0/) – Namensnennung erforderlich | 12.11.2026 |
 | Jira | `jira.svg` (SHA-256 `ad20a13973de9ff9…`) | Vom Projektinhaber am 12.11.2026 als `Jira_icon.svg` bereitgestellt | Marke von Atlassian; keine offene Lizenz. Laut https://www.atlassian.com/legal/trademark (abgerufen 12.11.2026) dürfen autorisierte Partner die Logos unverändert zur Kennzeichnung der Kompatibilität nutzen; „All other usages of the Atlassian logos require the written approval of Atlassian.“ Eine solche Freigabe ist hier nicht belegt | 12.11.2026 |
 
-Beide Dateien sind unverändert übernommen. Die Namensnennung für das Git-Logo und der Markenhinweis stehen zusätzlich im Abschnitt „Third-Party Notices“ am Ende von `LICENSE`, das mit dem Installer ausgeliefert wird. Git und das Git-Logo sind Marken der Software Freedom Conservancy; Jira und Atlassian sind Marken von Atlassian. Sketchdraw ist mit keinem der Hersteller verbunden.
+Beide Dateien sind unverändert übernommen. Die Namensnennung für das Git-Logo und der Markenhinweis stehen zusätzlich im Abschnitt „Third-Party Notices“ von `NOTICE`, das mit dem Installer ausgeliefert wird. Git und das Git-Logo sind Marken der Software Freedom Conservancy; Jira und Atlassian sind Marken von Atlassian. Sketchdraw ist mit keinem der Hersteller verbunden.

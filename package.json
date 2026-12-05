@@ -35,7 +35,7 @@
   "bugs": {
     "url": "https://github.com/J-ARTS/de.sketchdraw.io/issues"
   },
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "engines": {

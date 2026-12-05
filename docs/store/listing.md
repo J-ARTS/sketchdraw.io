@@ -10,7 +10,7 @@ Texte für das Partner Center (#310). Angaben, die nicht im Repository stehen, s
 | Datenschutz-URL | https://github.com/J-ARTS/de.sketchdraw.io/blob/main/docs/PRIVACY.md |
 | Support-URL | https://github.com/J-ARTS/de.sketchdraw.io/issues |
 | Website | https://github.com/J-ARTS/de.sketchdraw.io |
-| Lizenzbedingungen | Text der [LICENSE](../../LICENSE) bis zur Trennlinie (FSL-1.1-ALv2) oder Link auf die Datei |
+| Lizenzbedingungen | Text der [LICENSE](../../LICENSE) (Apache License 2.0) oder Link auf die Datei |
 | Logo 1:1 (Boxart) | [store-listing-box-art-1080.png](store-listing-box-art-1080.png) |
 
 ## Beschreibung (Deutsch)

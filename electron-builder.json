@@ -13,7 +13,8 @@
     "dist-electron/**/*",
     "dist-mcp/**/*",
     "package.json",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "extraResources": [
     {

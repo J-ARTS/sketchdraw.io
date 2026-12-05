@@ -210,14 +210,14 @@ A ticket from Jira or Azure Boards can stand on the canvas as a card: paste its 
 
 ## License
 
-Sketchdraw is published under the **Functional Source License, Version 1.1, ALv2 Future License** (`FSL-1.1-ALv2`) in [LICENSE](LICENSE). The source code is available, but until it converts, Sketchdraw is not open source. In short:
+Sketchdraw is open source, published under the **Apache License, Version 2.0** (`Apache-2.0`) in [LICENSE](LICENSE). In short:
 
-- **Free to use**, privately and at work, on as many devices as you like. What you create with it is yours.
-- **Read, change and share the code** for any purpose except a competing one. Copies must keep the license and the copyright notices.
-- **No competing use.** You may not offer Sketchdraw to others in a commercial product or service that substitutes for it or offers the same or substantially similar functionality.
-- **Becomes open source.** Two years after a version is released, that version can also be used under the Apache License 2.0.
+- **Free to use**, privately and commercially, on as many devices as you like. What you create with it is yours.
+- **Read, change and share the code**, also as part of your own products. Copies must keep the license, the copyright notices and the [NOTICE](NOTICE) file; changed files must say that they were changed.
+- **Patents.** Contributors grant a patent license for their contributions; it ends for anyone who sues over Sketchdraw.
+- **No trademark rights.** The license gives no right to the name and logo "Sketchdraw" beyond naming the origin.
 
-The license text itself is what counts; this list only summarises it. Permission for anything beyond it can be requested through the [issues](https://github.com/J-ARTS/de.sketchdraw.io/issues). Versions up to 0.1.6 were published under the PolyForm Noncommercial License 1.0.0 and versions 0.1.7 to 0.1.10 under the Sketchdraw End User License Agreement 1.0; those terms continue to apply to those versions.
+The license text itself is what counts; this list only summarises it. Versions up to 0.1.6 were published under the PolyForm Noncommercial License 1.0.0 and versions 0.1.7 to 0.1.10 under the Sketchdraw End User License Agreement 1.0; those terms continue to apply to those versions. The Apache License applies from version 0.1.11.
 
 The [licensing README](docs/licensing/README.md) explains the terms and the delivery state. Libraries, fonts and icon sets keep their own licenses; see the [third-party notices](THIRD_PARTY_NOTICES.md) and the [icon notices](THIRD_PARTY_ICONS.md).
 
