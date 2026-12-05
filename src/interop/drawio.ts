@@ -1,12 +1,15 @@
 import { awsGroupByDrawioIcon, awsGroupById, GROUP_METADATA_KEY, type AwsGroup } from '../catalog/aws-groups';
 import { createElement, createTableDocument, DEFAULT_PAGE_ID, DOMAIN_LIMITS, extractPage, MAX_TABLE_CELLS, shapeBaseKind, SHAPE_VARIANTS, supportsVerticalAlign, tablePlainText } from '../domain';
-import type { ComponentSet, ConnectorMarker, Endpoint, Point, ShapeVariant, SketchDocument, SketchElement } from '../domain';
+import type { ComponentSet, ConnectorMarker, ElementStyle, Endpoint, Point, ShapeVariant, SketchDocument, SketchElement } from '../domain';
 import { builtInComponentSets } from '../catalog';
 import { resolveAnchorWorldPoint } from '../domain/geometry';
+import { mergeOutlines, parseStencil, stencilMatrix, stencilOutlines, triangleStencil, wholeEllipse, type Stencil } from './drawio-stencil';
+import { drawioLabel, hasExplicitSpacing, labelBox, shapeAlignmentFor } from './drawio-text';
 import { decompressDrawioPageXml } from './compression';
 import { INTEROP_LIMITS as L } from './limits';
 import { context, importBoundary, add, baseStyle, color, decodeEnvelopeWithProjection, fail, finish, imageAsset, number, plainHtml, placeholder, pointsElement, warn, type ImportContext } from './common';
 import { drawioProjectionsForValidation } from './export';
+import { transformPoint } from './geometry';
 import { areXmlTreesEquivalent, stripDrawioEnvelopeFromXmlRoot as stripEnvelope, getElementChildren as children, getElementTextContent as text, parseXmlDocument, type XmlElementNode } from './xml';
 import { InteropError, type DrawioImportOptions, type DrawioPageInfo, type InteropImportResult } from './types';
 function named(node: XmlElementNode, local: string): boolean { return node.uri === '' && node.local === local; }
@@ -73,8 +76,15 @@ function styles(value: string, ctx: ImportContext, node: XmlElementNode, defs: s
   }
   return result;
 }
-const knownStyles = new Set(['html', 'strokeColor', 'fillColor', 'strokeWidth', 'opacity', 'fontSize', 'fontColor', 'fontFamily', 'fontStyle', 'align', 'rotation', 'dashed', 'dashPattern', 'flowAnimation', 'startArrow', 'endArrow', 'startFill', 'endFill', 'ellipse', 'rhombus', 'text', 'group', 'shape', 'image', 'imageAspect', 'edgeStyle', 'noEdgeStyle', 'curved', 'exitX', 'exitY', 'entryX', 'entryY', 'exitPerimeter', 'entryPerimeter', 'whiteSpace', 'verticalAlign', 'spacing', 'labelBackgroundColor', 'container', 'rounded', 'arcSize', 'direction', 'shadow', 'swimlane', 'childLayout', 'sketchdrawAuthor', 'sketchdrawListStyle', 'sketchdrawShapeVariant', 'sketchdrawKind', 'noLabel', 'sketchdrawComponent', 'sketchdrawDescription', 'spacingTop', 'spacingLeft', 'spacingRight', 'link']);
+const knownStyles = new Set(['html', 'strokeColor', 'fillColor', 'strokeWidth', 'opacity', 'fontSize', 'fontColor', 'fontFamily', 'fontStyle', 'align', 'rotation', 'dashed', 'dashPattern', 'flowAnimation', 'startArrow', 'endArrow', 'startFill', 'endFill', 'ellipse', 'rhombus', 'text', 'group', 'shape', 'image', 'imageAspect', 'edgeStyle', 'noEdgeStyle', 'curved', 'exitX', 'exitY', 'entryX', 'entryY', 'exitPerimeter', 'entryPerimeter', 'whiteSpace', 'verticalAlign', 'spacing', 'labelBackgroundColor', 'container', 'rounded', 'arcSize', 'direction', 'shadow', 'swimlane', 'childLayout', 'sketchdrawAuthor', 'sketchdrawListStyle', 'sketchdrawShapeVariant', 'sketchdrawKind', 'noLabel', 'sketchdrawComponent', 'sketchdrawDescription', 'spacingTop', 'spacingLeft', 'spacingRight', 'spacingBottom', 'link',
+  // Opacities become part of the colours, corners a corner radius, connection offsets part of the connection point.
+  'fillOpacity', 'strokeOpacity', 'textOpacity', 'arcSize', 'absoluteArcSize', 'exitDx', 'exitDy', 'entryDx', 'entryDy', 'triangle',
+  // Hints for draw.io's own router and its web fonts; a stored route and the bundled fonts need neither.
+  'jettySize', 'orthogonalLoop', 'fontSource']);
 const shapeVariants = new Set<ShapeVariant>(SHAPE_VARIANTS);
+/** Style keys a cell's element shows although the general rule calls them approximated (rounded corners of a rectangle). */
+const NOTHING_SHOWN: ReadonlySet<string> = new Set();
+const ROUNDED_SHOWN: ReadonlySet<string> = new Set(['rounded']);
 /**
  * A file written by draw.io names the icons of draw.io's libraries instead of carrying them. The import cannot draw
  * them, so the cell stays a labelled box and this key notes the name it found: `<library>/<name>`, for example
@@ -116,6 +126,31 @@ const DRAWIO_MARKERS: Readonly<Record<string, ConnectorMarker>> = {
   ERmandOne: 'exactly-one', ERone: 'exactly-one', ERmany: 'many', ERzeroToOne: 'zero-or-one',
   ERzeroToMany: 'zero-or-many', ERoneToMany: 'one-or-many',
 };
+/** Keys the canvas reads from a connector's metadata for the place of its text (`renderer/lib/connector-label.ts`). */
+const CONNECTOR_LABEL_POSITION_KEY = 'connector:label-position', CONNECTOR_LABEL_PLACEMENT_KEY = 'connector:label-placement';
+/**
+ * Where a line that names no connection point meets its shape: on the outline, on the way from the middle of the
+ * shape towards `toward`. A right-angled line without a stored route leaves through the middle of the side it faces.
+ */
+function outlineAnchor(frame: { x: number; y: number; width: number; height: number }, kind: SketchElement['kind'], toward: Point, sideMiddle: boolean): Point | undefined {
+  const dx = toward.x - (frame.x + frame.width / 2), dy = toward.y - (frame.y + frame.height / 2), rx = frame.width / 2, ry = frame.height / 2;
+  if (!(rx > 0) || !(ry > 0) || (dx === 0 && dy === 0)) return undefined;
+  if (sideMiddle) return Math.abs(dx) / rx >= Math.abs(dy) / ry ? { x: dx > 0 ? 1 : 0, y: .5 } : { x: .5, y: dy > 0 ? 1 : 0 };
+  const reach = kind === 'ellipse' ? 1 / Math.hypot(dx / rx, dy / ry) : kind === 'diamond' ? 1 / (Math.abs(dx) / rx + Math.abs(dy) / ry) : Math.min(dx ? rx / Math.abs(dx) : Infinity, dy ? ry / Math.abs(dy) : Infinity);
+  // The other end lies inside the shape: there is no outline on the way to it.
+  if (!(reach < 1)) return undefined;
+  return { x: .5 + dx * reach / frame.width, y: .5 + dy * reach / frame.height };
+}
+/** The point at a share of the length of a line of points; 0 is its start, 1 its end. */
+function pointAlong(points: readonly Point[], share: number): Point {
+  const lengths = points.slice(1).map((point, index) => Math.hypot(point.x - points[index]!.x, point.y - points[index]!.y));
+  let left = lengths.reduce((sum, length) => sum + length, 0) * share;
+  for (const [index, length] of lengths.entries()) {
+    if (left <= length && length > 0) { const a = points[index]!, b = points[index + 1]!; return { x: a.x + (b.x - a.x) * left / length, y: a.y + (b.y - a.y) * left / length }; }
+    left -= length;
+  }
+  return { ...points.at(-1)! };
+}
 function markerOf(style: Readonly<Record<string, string>>, side: 'start' | 'end'): ConnectorMarker {
   const marker = DRAWIO_MARKERS[style[`${side}Arrow`] ?? 'none'] ?? 'none';
   if (style[`${side}Fill`] !== '1') return marker;
@@ -123,7 +158,36 @@ function markerOf(style: Readonly<Record<string, string>>, side: 'start' | 'end'
   if (marker === 'circle') return 'solid-circle';
   return marker;
 }
-function styleOf(cell: Cell, ctx: ImportContext) {
+const painted = (value: string | undefined) => value !== undefined && !['none', 'transparent', ''].includes(value.trim().toLowerCase());
+/** draw.io's text style: text without a box. With a fill or a line of its own it is a box that holds the text. */
+function isFreeText(style: Readonly<Record<string, string>>): boolean {
+  return (style['text'] === '1' || style['shape'] === 'text') && !painted(style['fillColor']) && !painted(style['strokeColor']);
+}
+/** `fillOpacity`, `strokeOpacity` and `textOpacity` of draw.io: 0 to 100, missing means opaque. */
+function share(value: string | undefined): number { return Math.min(1, Math.max(0, number(value, 100) / 100)); }
+/** A colour with an opacity multiplied in, as `#rrggbbaa`; the model has one opacity per element, draw.io one per paint. */
+export function withAlpha(value: string, alpha: number): string {
+  if (!(alpha < 1) || value === 'transparent') return value;
+  let channels: number[];
+  if (value.startsWith('#')) {
+    const hex = value.length <= 5 ? [...value.slice(1)].map(digit => digit + digit).join('') : value.slice(1);
+    channels = [0, 2, 4].map(at => parseInt(hex.slice(at, at + 2), 16)).concat(hex.length === 8 ? parseInt(hex.slice(6), 16) / 255 : 1);
+  }
+  else {
+    channels = value.slice(value.indexOf('(') + 1, -1).split(',').map(Number);
+    if (channels.length < 4) channels.push(1);
+  }
+  const visible = channels[3]! * alpha;
+  if (!(visible > 0)) return 'transparent';
+  return `#${[...channels.slice(0, 3), visible * 255].map(channel => Math.round(Math.min(255, Math.max(0, channel))).toString(16).padStart(2, '0')).join('')}`;
+}
+/** The corner radius draw.io draws a rounded rectangle with: `arcSize` is a diameter with `absoluteArcSize`, else a share of the shorter side. */
+function cornerRadiusOf(style: Readonly<Record<string, string>>, width: number, height: number): number {
+  const half = Math.min(width, height) / 2;
+  const radius = style['absoluteArcSize'] === '1' ? number(style['arcSize'], 20) / 2 : Math.min(width, height) * number(style['arcSize'], 15) / 100;
+  return Math.round(Math.max(0, Math.min(half, radius)) * 100) / 100;
+}
+function styleOf(cell: Cell, ctx: ImportContext, shown: ReadonlySet<string> = NOTHING_SHOWN) {
   const s = baseStyle(), v = cell.style, node = cell.node;
   s.fill = color(v['fillColor'], cell.edge ? 'transparent' : '#ffffff', () => warn(ctx, node, 'STYLE_APPROXIMATED', 'fillColor', 'Unsupported fill replaced.'));
   s.stroke = color(v['strokeColor'], '#1e293b', () => warn(ctx, node, 'STYLE_APPROXIMATED', 'strokeColor', 'Unsupported stroke replaced.'));
@@ -132,11 +196,13 @@ function styleOf(cell: Cell, ctx: ImportContext) {
   s.textColor = '#000000';
   if(v['fontColor']) {
     const ink=color(v['fontColor'],s.textColor,()=>warn(ctx,node,'STYLE_APPROXIMATED','fontColor','Unsupported or theme-dependent text ink replaced with the light-mode default.'));
-    s.textColor=ink;
-    if(v['text']==='1'||v['shape']==='text')s.stroke=ink;
+    s.textColor=withAlpha(ink,share(v['textOpacity']));
+    if(isFreeText(v))s.stroke=s.textColor;
   } else if (cell.value.trim()) {
     warn(ctx, node, 'STYLE_APPROXIMATED', 'fontColor', 'Missing text ink uses the black light-mode default; the source theme is not reconstructed.');
   }
+  s.fill = withAlpha(s.fill, share(v['fillOpacity']));
+  if (!isFreeText(v)) s.stroke = withAlpha(s.stroke, share(v['strokeOpacity']));
   const group = awsGroupOfStyle(v);
   // draw.io frames default to 1 px and `grStroke=0` leaves the frame out while the stroke color still colors the header tile.
   s.strokeWidth = group && v['grStroke'] === '0' ? 0 : number(v['strokeWidth'], group ? 1 : 2);
@@ -144,6 +210,8 @@ function styleOf(cell: Cell, ctx: ImportContext) {
   s.fontSize = number(v['fontSize'], group ? 12 : 16);
   if (['left', 'center', 'right'].includes(v['align'] ?? ''))
     s.textAlign = v['align'] as typeof s.textAlign;
+  // draw.io centres the text of a shape that does not say otherwise; its free text starts at the left.
+  else if (cell.vertex && v['text'] !== '1' && v['shape'] !== 'text') s.textAlign = 'center';
   if (v['fontFamily']) {
     const family = v['fontFamily'].trim();
     s.fontFamily = /^Roboto, sans-serif$/i.test(family) ? 'roboto' : /^Caveat, cursive$/i.test(family) ? 'scribbled' : /mono/i.test(family) ? 'mono' : 'sans';
@@ -159,7 +227,7 @@ function styleOf(cell: Cell, ctx: ImportContext) {
     s.listStyle = v['sketchdrawListStyle'] === 'bullet' ? 'bullet' : 'none';
   s.strokeDash = v['dashed'] === '1' ? (v['flowAnimation'] === '1' ? 'animated' : v['dashPattern'] === '2 4' ? 'dotted' : 'dashed') : 'solid';
   for (const [key, value] of Object.entries(v))
-    if ((!knownStyles.has(key) && !(group && GROUP_STYLE_KEYS.has(key))) || (['rounded', 'shadow'].includes(key) && value !== '0' && !(key === 'rounded' && cell.edge && value === '1') && v['sketchdrawKind'] !== 'annotation') || (['startArrow', 'endArrow'].includes(key) && !DRAWIO_MARKERS[value]))
+    if ((!knownStyles.has(key) && !(group && GROUP_STYLE_KEYS.has(key))) || (['rounded', 'shadow'].includes(key) && value !== '0' && !shown.has(key) && !(key === 'rounded' && cell.edge && value === '1') && v['sketchdrawKind'] !== 'annotation') || (['startArrow', 'endArrow'].includes(key) && !DRAWIO_MARKERS[value]))
       warn(ctx, node, 'STYLE_APPROXIMATED', key, `Style ${key} is not represented exactly.`);
   if (cell.hidden) {
     s.opacity = 0;
@@ -339,11 +407,65 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
       if (!['id', 'label', 'sketchdrawInterop'].includes(key))
         warn(ctx, cell.wrapper, 'SEMANTICS_IN_METADATA', key, 'User-object semantics retained only as inert source data.', 'preserved-as-data');
   const elements = new Map<string, SketchElement>();
+  /** Further elements a cell became: the parts of a vector shape, a label that stands on its own. */
+  const extras = new Map<string, Array<{ element: SketchElement; inside: boolean }>>();
+  const extra = (cell: Cell, element: SketchElement, inside = false) => { extras.set(cell.id, [...(extras.get(cell.id) ?? []), { element, inside }]); };
+  const stencils = new Map<string, Stencil | undefined>();
+  const stencilOf = (shape: string) => { if (!stencils.has(shape)) stencils.set(shape, parseStencil(shape, nodeBudget)); return stencils.get(shape); };
+  /** One element may hold 10 000 points; outlines of one fill are joined up to this many. */
+  const JOINED_POINTS = 8000;
+  /** A shape that is given as outlines: every outline becomes a line of the app, filled where draw.io fills it. */
+  function vector(cell: Cell, stencil: Stencil, style: ElementStyle, frame: { x: number; y: number; width: number; height: number }, rotation: number): SketchElement[] {
+    const { matrix, scale } = stencilMatrix(stencil, { ...frame, rotation, flipH: cell.style['flipH'] === '1', flipV: cell.style['flipV'] === '1' });
+    const lineWidth = stencil.strokeWidth === 'inherit' ? style.strokeWidth : stencil.strokeWidth * scale;
+    const made: SketchElement[] = [];
+    const put = (kind: 'path' | 'ellipse', box: Partial<SketchElement>, look: ElementStyle) => {
+      const id = made.length ? ctx.ids.resolveId(`${cell.id}:part${made.length}`, 'path', ctx.diagnostics) : ctx.ids.resolveId(cell.id, 'cell', ctx.diagnostics, { sourcePath: cell.node.path });
+      made.push(add(ctx, createElement(kind, { id, ...box, style: look }), made.length ? undefined : cell.wrapper ?? cell.node));
+    };
+    const line = (points: Point[], look: ElementStyle) => {
+      const xs = points.map(p => p.x), ys = points.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys);
+      put('path', { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y, points: points.map(p => ({ x: p.x - x, y: p.y - y })) }, look);
+    };
+    for (const part of stencil.parts) {
+      const filled = part.paint !== 'stroke' && style.fill !== 'transparent', stroked = part.paint !== 'fill' && style.stroke !== 'transparent' && lineWidth > 0;
+      if (!filled && !stroked) continue;
+      const look = (fill: boolean, stroke: boolean): ElementStyle => ({ ...style, fill: fill ? style.fill : 'transparent', stroke: stroke ? style.stroke : 'transparent', strokeWidth: lineWidth });
+      const round = rotation ? undefined : wholeEllipse(part.d);
+      if (round) {
+        const a = transformPoint(matrix, { x: round.cx - round.rx, y: round.cy - round.ry }), b = transformPoint(matrix, { x: round.cx + round.rx, y: round.cy + round.ry });
+        put('ellipse', { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) }, look(filled, stroked));
+        continue;
+      }
+      const outlines = stencilOutlines(part.d, matrix, Math.min(L.MAX_GENERATED_POINTS, L.MAX_TOTAL_GENERATED_POINTS - ctx.totalPoints));
+      // One outline carries fill and line together. Several share one fill; their lines are drawn apart, so the
+      // way from one outline to the next stays invisible.
+      if (filled) for (const points of outlines.length > 1 ? mergeOutlines(outlines, JOINED_POINTS) : outlines) line(points, look(true, stroked && outlines.length === 1));
+      if (stroked && (!filled || outlines.length > 1)) for (const points of outlines) line(points, look(false, true));
+    }
+    return made;
+  }
+  type Box = { x: number; y: number; width: number; height: number };
+  /** Where a box given relative to a cell stands in the document; a turned cell turns it about the cell's centre. */
+  function placed(frame: Box, box: Box, rotation: number): Box {
+    let cx = frame.x + box.x + box.width / 2, cy = frame.y + box.y + box.height / 2;
+    if (rotation) {
+      const angle = rotation * Math.PI / 180, ox = frame.x + frame.width / 2, oy = frame.y + frame.height / 2, dx = cx - ox, dy = cy - oy;
+      cx = ox + dx * Math.cos(angle) - dy * Math.sin(angle); cy = oy + dx * Math.sin(angle) + dy * Math.cos(angle);
+    }
+    return { x: cx - box.width / 2, y: cy - box.height / 2, width: box.width, height: box.height };
+  }
+  /** A label as a free text of its own, at the place `box` gives relative to the cell. */
+  function freeLabel(text: string, style: ElementStyle, frame: Box, box: Box, rotation: number, id: string): SketchElement {
+    const look: ElementStyle = { ...style, fill: 'transparent', stroke: style.textColor ?? style.stroke };
+    delete look.cornerRadius; delete look.verticalAlign;
+    return createElement('text', { id, ...placed(frame, box, rotation), rotation, text, style: look });
+  }
   const childCounts = new Map<string, number>();
   for (const c of cells)
     if (c.parent)
       childCounts.set(c.parent, (childCounts.get(c.parent) ?? 0) + 1);
-  for (const cell of cells.filter(c => c.vertex && !byId.get(c.parent ?? '')?.edge)) {
+  const vertexOf = (cell: Cell): void => {
     const s = cell.style, hasChildren = (childCounts.get(cell.id) ?? 0) > 0;
     const shapeVariant = typeof s['sketchdrawShapeVariant'] === 'string' && shapeVariants.has(s['sketchdrawShapeVariant'] as ShapeVariant) ? s['sketchdrawShapeVariant'] as ShapeVariant : undefined;
     const group = awsGroupOfStyle(s);
@@ -355,18 +477,44 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
       warn(ctx, cell.node, 'COMPONENT_DEFINITION_MISSING', 'sketchdrawComponent', 'The component is not part of the built-in library; it is represented by an editable rectangle with its text.');
     // Own exports draw notes, tables, rich text and web pages as a picture and name the kind (#260).
     const ownPicture = namesComponent || ['sticky-note', 'table', 'annotation', 'web-embed'].includes(s['sketchdrawKind'] ?? '');
-    let kind: SketchElement['kind'] = ownComponent ? 'component' : namesComponent || s['sketchdrawKind'] === 'web-embed' ? 'rectangle' : s['sketchdrawKind'] === 'sticky-note' ? 'sticky-note' : group ? 'container' : shapeVariant ? shapeBaseKind(shapeVariant) : s['sketchdrawKind'] === 'table' ? 'table' : s['sketchdrawKind'] === 'annotation' ? 'annotation' : s['shape'] === 'note' ? 'sticky-note' : s['ellipse'] === '1' || s['shape'] === 'ellipse' ? 'ellipse' : s['rhombus'] === '1' || s['shape'] === 'rhombus' ? 'diamond' : s['text'] === '1' || s['shape'] === 'text' ? 'text' : s['shape'] === 'image' || s['image'] === '1' ? 'image' : hasChildren || s['group'] === '1' || s['container'] === '1' || s['swimlane'] === '1' ? 'container' : 'rectangle';
+    let kind: SketchElement['kind'] = ownComponent ? 'component' : namesComponent || s['sketchdrawKind'] === 'web-embed' ? 'rectangle' : s['sketchdrawKind'] === 'sticky-note' ? 'sticky-note' : group ? 'container' : shapeVariant ? shapeBaseKind(shapeVariant) : s['sketchdrawKind'] === 'table' ? 'table' : s['sketchdrawKind'] === 'annotation' ? 'annotation' : s['shape'] === 'note' ? 'sticky-note' : s['ellipse'] === '1' || s['shape'] === 'ellipse' ? 'ellipse' : s['rhombus'] === '1' || s['shape'] === 'rhombus' ? 'diamond' : isFreeText(s) ? 'text' : s['shape'] === 'image' || s['image'] === '1' ? 'image' : hasChildren || s['group'] === '1' || s['container'] === '1' || s['swimlane'] === '1' ? 'container' : 'rectangle';
     const iconReference = !group && !ownPicture ? libraryIcon(s) : undefined;
     if (iconReference)
       warn(ctx, cell.node, 'DRAWIO_LIBRARY_ICON', s['image'] ? 'image' : 'shape', 'The icon belongs to a draw.io library and is not part of the file; the cell is a labelled box unless the app has the icon in its own library.');
-    else if (!group && !shapeVariant && s['shape'] && !['rectangle', 'ellipse', 'rhombus', 'text', 'image', 'note', 'table'].includes(s['shape']))
+    else if (!group && !shapeVariant && s['shape'] && !['rectangle', 'ellipse', 'rhombus', 'text', 'image', 'note', 'table'].includes(s['shape']) && s['shape'] !== 'triangle' && !(s['shape'].startsWith('stencil(') && stencilOf(s['shape'])))
       warn(ctx, cell.node, 'UNSUPPORTED_SHAPE', 'shape', 'Foreign stencil represented by an editable rectangle.');
     const rotation = number(s['rotation']);
-    if (kind === 'container' && (rotation !== 0 || cell.node.attributes['collapsed'] === '1'))
+    // What follows reads a cell the way draw.io draws it. Cells of an own export keep the reading they always had.
+    const foreign = !group && !ownPicture && !shapeVariant && !iconReference && !s['sketchdrawKind'];
+    const plainBox = foreign && (kind === 'rectangle' || kind === 'container') && (!s['shape'] || s['shape'] === 'rectangle' || s['shape'] === 'text');
+    const triangle = foreign && (kind === 'rectangle' || kind === 'container') && (s['triangle'] === '1' || s['shape'] === 'triangle');
+    const upright: ShapeVariant | undefined = triangle && kind === 'rectangle' ? (s['direction'] === 'north' ? 'triangle' : s['direction'] === 'south' ? 'triangle-down' : undefined) : undefined;
+    const outline = !foreign || !(kind === 'rectangle' || kind === 'container') ? undefined : s['shape']?.startsWith('stencil(') ? stencilOf(s['shape']) : triangle && !upright ? triangleStencil(s['direction']) : undefined;
+    if (kind === 'container' && !outline && (rotation !== 0 || cell.node.attributes['collapsed'] === '1'))
       warn(ctx, cell.node, 'CONTAINER_LAYOUT_APPROXIMATED', 'geometry', 'Container is expanded/unrotated; child positions retained.');
     const bounds = world(cell);
     if (bounds.width <= 0 || bounds.height <= 0)
       fail('INVALID_GEOMETRY', 'Vertex bounds must be positive.');
+    if (outline) {
+      const style = styleOf(cell, ctx);
+      let made: SketchElement[] = [];
+      try { made = vector(cell, outline, style, bounds, rotation); }
+      catch (error) {
+        if (!(error instanceof InteropError) || error.code !== 'LIMIT_EXCEEDED') throw error;
+        warn(ctx, cell.node, 'UNSUPPORTED_SHAPE', 'shape', 'The outline of the shape exceeds the point budget of the import and is left out.', 'omitted');
+      }
+      if (outline.approximated)
+        warn(ctx, cell.node, 'STYLE_APPROXIMATED', 'shape', 'The shape carries text, pictures or colours of its own that are not drawn.');
+      const [first, ...rest] = made;
+      if (first) elements.set(cell.id, first);
+      for (const part of rest) extra(cell, part);
+      const caption = label(cell, ctx);
+      if (caption) {
+        const text = add(ctx, freeLabel(caption, style, bounds, labelBox(drawioLabel(s, bounds, caption, style, false)), rotation, ctx.ids.resolveId(`${cell.id}:label`, 'label', ctx.diagnostics)));
+        if (first) extra(cell, text); else elements.set(cell.id, text);
+      }
+      return;
+    }
     const assetId = kind === 'image' && !iconReference ? imageAsset(ctx, s['image']?.replace(/^data:(image\/(?:png|jpeg|webp)),/, 'data:$1;base64,'), cell.node) : undefined;
     if (kind === 'image' && !assetId)
       kind = 'rectangle';
@@ -379,13 +527,35 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
     const importedText = kind === 'sticky-note' && s['sketchdrawListStyle'] === 'bullet'
       ? importedLabel.split('\n').map(line => line.replace(/^•\s?/, '')).join('\n')
       : importedLabel;
-    const outerStyle = styleOf(cell, ctx);
+    // draw.io draws a rectangle with sharp corners unless it is rounded. A rectangle of the app has slightly soft
+    // corners, so a cell that states its corners becomes a rounded rectangle with that radius, zero included.
+    const rounded = plainBox && (s['rounded'] === '1' || s['rounded'] === '0');
+    const outerStyle = styleOf(cell, ctx, rounded ? ROUNDED_SHOWN : NOTHING_SHOWN);
+    if (rounded) outerStyle.cornerRadius = s['rounded'] === '1' ? cornerRadiusOf(s, bounds.width, bounds.height) : 0;
     // draw.io places text in the middle unless the style says otherwise. A shape of ours does the same without
     // the field and free text without it starts at the top, so only the difference is stored (#296).
     if (supportsVerticalAlign(kind) && !ownPicture) {
       const vertical = ['top', 'middle', 'bottom'].includes(s['verticalAlign'] ?? '') ? s['verticalAlign'] as 'top' | 'middle' | 'bottom' : 'middle';
       if (vertical !== (kind === 'text' ? 'top' : 'middle')) outerStyle.verticalAlign = vertical;
     }
+    // A cell whose author placed the text with spacings shows it at that place (#314): inside the shape where the
+    // canvas draws it there anyway, else as a free text on the shape. Free text is moved to where draw.io starts it.
+    let frame = bounds, standalone: { x: number; y: number; width: number; height: number } | undefined;
+    if (foreign && importedText && hasExplicitSpacing(s) && ['text', 'rectangle', 'ellipse', 'diamond', 'container'].includes(kind) && s['noLabel'] !== '1') {
+      const drawn = drawioLabel(s, bounds, importedText, outerStyle, s['text'] === '1' || s['shape'] === 'text');
+      if (kind === 'text') {
+        frame = placed(bounds, labelBox(drawn), rotation);
+        delete outerStyle.verticalAlign;
+      }
+      else {
+        const inside = shapeAlignmentFor(drawn, bounds, kind === 'container');
+        if (!inside) standalone = labelBox(drawn);
+        else if (kind !== 'container') { if (inside === 'middle') delete outerStyle.verticalAlign; else outerStyle.verticalAlign = inside; }
+      }
+    }
+    // A box that carries its text as a free text holds it as a container does, so both move together.
+    if (standalone && kind === 'rectangle' && plainBox && rotation === 0) kind = 'container';
+    const variant: ShapeVariant | undefined = shapeVariant ?? (kind !== 'rectangle' ? undefined : rounded ? 'rounded' : upright);
     if (kind === 'table' && importedText.length > DOMAIN_LIMITS.MAX_TEXT_LENGTH)
       fail('LIMIT_EXCEEDED', 'Table text exceeds the document text limit.');
     const tableRows = kind === 'table' ? importedText.split('\n').map(row => row.split('\t')) : undefined;
@@ -405,10 +575,16 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
     if (ownComponent && !ctx.document.componentSets.some(set => set.id === ownComponent.set.id))
       ctx.document.componentSets.push(JSON.parse(JSON.stringify(ownComponent.set)) as ComponentSet);
     const description = ownComponent ? safeDecode(s['sketchdrawDescription']) : undefined;
-    const element = createElement(kind, { ...bounds, id: ctx.ids.resolveId(cell.id, 'cell', ctx.diagnostics, { sourcePath: cell.node.path }), rotation: kind === 'container' ? 0 : rotation, style: outerStyle, ...(ownComponent ? { componentType: ownComponent.definition.type, label: ownComponent.definition.name, ...(description ? { description } : {}) } : {}), text: table ? tablePlainText(table) : importedText || (s['shape'] === 'image' && !assetId && !ownPicture && !iconReference ? 'Blocked image' : ''), ...(table ? { table } : {}), ...(shapeVariant ? { shapeVariant } : {}), ...(assetId ? { assetId } : {}), ...(author ? { author } : {}), ...(group ? { metadata: { [GROUP_METADATA_KEY]: group.id } } : iconReference ? { metadata: { [DRAWIO_LIBRARY_ICON_KEY]: iconReference } } : {}) });
+    const element = createElement(kind, { ...frame, id: ctx.ids.resolveId(cell.id, 'cell', ctx.diagnostics, { sourcePath: cell.node.path }), rotation: kind === 'container' ? 0 : rotation, style: outerStyle, ...(ownComponent ? { componentType: ownComponent.definition.type, label: ownComponent.definition.name, ...(description ? { description } : {}) } : {}), text: table ? tablePlainText(table) : standalone ? '' : importedText || (s['shape'] === 'image' && !assetId && !ownPicture && !iconReference ? 'Blocked image' : ''), ...(standalone ? { label: importedText } : {}), ...(table ? { table } : {}), ...(variant ? { shapeVariant: variant } : {}), ...(assetId ? { assetId } : {}), ...(author ? { author } : {}), ...(group ? { metadata: { [GROUP_METADATA_KEY]: group.id } } : iconReference ? { metadata: { [DRAWIO_LIBRARY_ICON_KEY]: iconReference } } : {}) });
     add(ctx, element, cell.wrapper ?? cell.node);
     elements.set(cell.id, element);
-  }
+    if (standalone) {
+      const text = add(ctx, freeLabel(importedText, outerStyle, bounds, standalone, rotation, ctx.ids.resolveId(`${cell.id}:label`, 'label', ctx.diagnostics)));
+      if (kind === 'container') text.parentId = element.id;
+      extra(cell, text, kind === 'container');
+    }
+  };
+  for (const cell of cells.filter(c => c.vertex && !byId.get(c.parent ?? '')?.edge)) vertexOf(cell);
   for (const cell of cells.filter(c => c.edge)) {
     const origin = cell.parent ? world(byId.get(cell.parent)!) : { x: 0, y: 0 };
     const edgeStyle = styleOf(cell, ctx);
@@ -416,27 +592,47 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
       point?: Point;
       binding?: Endpoint;
     }> = [];
-    for (const [attr, side, pointName] of [['source', 'exit', 'sourcePoint'], ['target', 'entry', 'targetPoint']] as const) {
+    const waypointArray = cell.geometry && children(cell.geometry).find(n => named(n, 'Array') && n.attributes['as'] === 'points');
+    const waypoints = waypointArray ? children(waypointArray).filter(n => named(n, 'mxPoint')).map(n => ({ x: number(n.attributes['x']) + origin.x, y: number(n.attributes['y']) + origin.y })) : [];
+    const ends = ([['source', 'exit', 'sourcePoint'], ['target', 'entry', 'targetPoint']] as const).map(([attr, side, pointName]) => {
       const targetId = cell.node.attributes[attr], target = targetId ? elements.get(targetId) : undefined;
+      // The connection point counts from the cell as draw.io sees it; its element can be smaller (a vector shape) or stand elsewhere (a placed text).
+      const frame = target ? world(byId.get(targetId!)!) : undefined;
       const free = pointNode(cell.geometry, pointName);
       const anchorX = cell.style[`${side}X`], anchorY = cell.style[`${side}Y`];
-      if (target) {
-        const exact = anchorX !== undefined && anchorY !== undefined && cell.style[`${side}Perimeter`] === '0';
-        const stated = exact ? { x: number(anchorX), y: number(anchorY) } : { x: .5, y: .5 };
+      const stated = frame && anchorX !== undefined && anchorY !== undefined
+        ? { x: number(anchorX) + number(cell.style[`${side}Dx`]) / frame.width, y: number(anchorY) + number(cell.style[`${side}Dy`]) / frame.height } : undefined;
+      return { attr, targetId, target, frame, free: free ? { x: free.x + origin.x, y: free.y + origin.y } : undefined, stated };
+    });
+    const centre = (frame: { x: number; y: number; width: number; height: number }) => ({ x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 });
+    for (const [index, end] of ends.entries()) {
+      const { attr, targetId, target, frame, free } = end;
+      if (target && frame) {
+        let stated = end.stated;
+        if (!stated) {
+          // draw.io lets such a line end on the outline, on the way to the next point of the line. The middle of
+          // the shape would hide the line and its arrow under the shape.
+          const other = ends[1 - index]!;
+          const toward = (index === 0 ? waypoints[0] : waypoints.at(-1)) ?? (other.frame ? (other.stated ? { x: other.frame.x + other.stated.x * other.frame.width, y: other.frame.y + other.stated.y * other.frame.height } : centre(other.frame)) : other.free);
+          stated = (toward && outlineAnchor(frame, target.kind, toward, cell.style['edgeStyle'] === 'orthogonalEdgeStyle' && !waypoints.length)) ?? { x: .5, y: .5 };
+          warn(ctx, cell.node, 'ROUTING_APPROXIMATED', attr, 'Automatic terminal/perimeter routing uses the nearest point of the terminal outline.');
+        }
         // draw.io writes anchors a little outside the shape (1.005, -0.007) when an arrow was dropped next to an
         // edge, and allows any offset. Such an end is put on the nearest point of the shape; it is no reason to
         // refuse the whole file.
-        const anchor = { x: Math.min(1, Math.max(0, stated.x)), y: Math.min(1, Math.max(0, stated.y)) };
+        let anchor = { x: Math.min(1, Math.max(0, stated.x)), y: Math.min(1, Math.max(0, stated.y)) };
         if (anchor.x !== stated.x || anchor.y !== stated.y)
           warn(ctx, cell.node, 'ROUTING_APPROXIMATED', attr, 'Connection point outside its shape was moved onto the edge of the shape.');
-        if (!exact)
-          warn(ctx, cell.node, 'ROUTING_APPROXIMATED', attr, 'Automatic terminal/perimeter routing uses the terminal center.');
+        if (target.x !== frame.x || target.y !== frame.y || target.width !== frame.width || target.height !== frame.height) {
+          const at = { x: frame.x + anchor.x * frame.width, y: frame.y + anchor.y * frame.height };
+          anchor = { x: target.width > 0 ? Math.min(1, Math.max(0, (at.x - target.x) / target.width)) : .5, y: target.height > 0 ? Math.min(1, Math.max(0, (at.y - target.y) / target.height)) : .5 };
+        }
         endpoints.push({ point: resolveAnchorWorldPoint(target, anchor), binding: { elementId: target.id, anchor } });
       }
       else if (free) {
         if (targetId)
           warn(ctx, cell.node, 'INVALID_REFERENCE', attr, 'Missing terminal detached using explicit free endpoint.');
-        endpoints.push({ point: { x: free.x + origin.x, y: free.y + origin.y } });
+        endpoints.push({ point: free });
       }
       else
         endpoints.push({});
@@ -446,11 +642,16 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
       placeholder(ctx, cell.node, label(cell, ctx) || 'Unresolved edge');
       continue;
     }
-    const waypointArray = cell.geometry && children(cell.geometry).find(n => named(n, 'Array') && n.attributes['as'] === 'points');
-    const waypoints = waypointArray ? children(waypointArray).filter(n => named(n, 'mxPoint')).map(n => ({ x: number(n.attributes['x']) + origin.x, y: number(n.attributes['y']) + origin.y })) : [];
     if (cell.style['edgeStyle'] && !['none', 'orthogonalEdgeStyle'].includes(cell.style['edgeStyle']))
       warn(ctx, cell.node, 'ROUTING_APPROXIMATED', 'edgeStyle', 'Stored waypoints are retained without executing a foreign router.');
-    const element = pointsElement(ctx, [endpoints[0]!.point!, ...waypoints, endpoints[1]!.point!], cell.node, edgeStyle, 'connector', ctx.ids.resolveId(cell.id, 'edge', ctx.diagnostics));
+    // draw.io bends a curved line towards its stored points: one point is the control point of a quadratic
+    // curve, two are passed between them. The curve of the app has two control points; these give the same line
+    // for one point and a line through the same middle for two.
+    const from = endpoints[0]!.point!, to = endpoints[1]!.point!;
+    const lean = (end: Point, toward: Point, share: number) => ({ x: end.x + (toward.x - end.x) * share, y: end.y + (toward.y - end.y) * share });
+    const route = cell.style['curved'] !== '1' || waypoints.length < 1 || waypoints.length > 2 ? waypoints
+      : waypoints.length === 1 ? [lean(from, waypoints[0]!, 2 / 3), lean(to, waypoints[0]!, 2 / 3)] : [lean(from, waypoints[0]!, 4 / 3), lean(to, waypoints[1]!, 4 / 3)];
+    const element = pointsElement(ctx, [from, ...route, to], cell.node, edgeStyle, 'connector', ctx.ids.resolveId(cell.id, 'edge', ctx.diagnostics));
     element.connectorRouting = cell.style['curved'] === '1' ? 'curved' : cell.style['edgeStyle'] === 'orthogonalEdgeStyle' ? 'elbowed' : 'straight';
     element.startMarker = markerOf(cell.style, 'start');
     element.endMarker = markerOf(cell.style, 'end');
@@ -458,8 +659,13 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
       element.from = endpoints[0]!.binding;
     if (endpoints[1]!.binding)
       element.to = endpoints[1]!.binding;
-    if (cell.value)
+    if (cell.value) {
       element.text = label(cell, ctx);
+      // draw.io gives the place of the text as -1 (start) to 1 (end) along the line, with an offset beside it.
+      const along = Math.min(1, Math.max(-1, number(cell.geometry?.attributes['x']))), beside = pointNode(cell.geometry, 'offset');
+      const placement = !beside ? undefined : beside.y <= -6 ? 'above' : beside.x >= 10 ? 'right' : undefined;
+      element.metadata = { ...element.metadata, ...(along ? { [CONNECTOR_LABEL_POSITION_KEY]: String(Math.round((along + 1) / 2 * 1000) / 1000) } : {}), ...(placement ? { [CONNECTOR_LABEL_PLACEMENT_KEY]: placement } : {}) };
+    }
     elements.set(cell.id, element);
   }
   for (const cell of cells.filter(c => c.vertex && byId.get(c.parent ?? '')?.edge)) {
@@ -469,19 +675,32 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
       placeholder(ctx, cell.node, label(cell, ctx));
       continue;
     }
-    const points = edge.points, first = points[0]!, last = points.at(-1)!, fraction = (number(cell.geometry?.attributes['x']) + 1) / 2;
-    warn(ctx, cell.node, 'TEXT_BOUNDS_APPROXIMATED', 'geometry', 'Edge label placed along endpoint chord; foreign label routing/offset approximated.');
-    const e = createElement('text', { id: ctx.ids.resolveId(cell.id, 'label', ctx.diagnostics), x: edge.x + first.x + (last.x - first.x) * fraction, y: edge.y + first.y + (last.y - first.y) * fraction, text: label(cell, ctx), style: styleOf(cell, ctx) });
+    // draw.io places such a cell on the line: -1 is its start, 1 its end, and the offset leads from that point to
+    // the top left corner of the cell.
+    const along = (Math.min(1, Math.max(-1, number(cell.geometry?.attributes['x']))) + 1) / 2, at = pointAlong(edge.points, along), offset = pointNode(cell.geometry, 'offset') ?? { x: 0, y: 0 };
+    const width = number(cell.geometry?.attributes['width']), height = number(cell.geometry?.attributes['height']);
+    if (width > 0 && height > 0) {
+      cell.world = { x: edge.x + at.x + offset.x, y: edge.y + at.y + offset.y, width, height };
+      vertexOf(cell);
+      continue;
+    }
+    warn(ctx, cell.node, 'TEXT_BOUNDS_APPROXIMATED', 'geometry', 'Edge label without a size is centred on its point of the line.');
+    const style = styleOf(cell, ctx), text = label(cell, ctx), lines = text.split('\n');
+    const box = { width: Math.ceil(Math.max(1, ...lines.map(line => line.length)) * style.fontSize * .6) + 2, height: Math.ceil(lines.length * style.fontSize * 1.25 + 8) };
+    const e = createElement('text', { id: ctx.ids.resolveId(cell.id, 'label', ctx.diagnostics), x: edge.x + at.x + offset.x - box.width / 2, y: edge.y + at.y + offset.y - lines.length * style.fontSize * .625, ...box, text, style: { ...style, textAlign: 'center' } });
     add(ctx, e, cell.node);
     elements.set(cell.id, e);
   }
   for (const cell of cells) {
     const el = elements.get(cell.id), parent = elements.get(cell.parent ?? '');
-    if (el && parent?.kind === 'container')
-      el.parentId = parent.id;
+    if (parent?.kind !== 'container') continue;
+    if (el) el.parentId = parent.id;
+    for (const part of extras.get(cell.id) ?? []) if (!part.inside) part.element.parentId = parent.id;
   }
-  // Match the source cell stacking order; placeholders retain their insertion order at the end.
-  const order = new Map(cells.map((c, i) => [elements.get(c.id)?.id, i]));
+  // Match the source cell stacking order; placeholders retain their insertion order at the end. What a cell became
+  // besides its first element follows that element directly.
+  const order = new Map<string | undefined, number>(cells.map((c, i) => [elements.get(c.id)?.id, i]));
+  cells.forEach((c, i) => (extras.get(c.id) ?? []).forEach((part, at, all) => order.set(part.element.id, i + (at + 1) / (all.length + 1))));
   const imported = ctx.document.elements.splice(firstOfPage).sort((a, b) => (order.get(a.id) ?? cells.length) - (order.get(b.id) ?? cells.length));
   ctx.document.elements.push(...imported);
   return undefined;

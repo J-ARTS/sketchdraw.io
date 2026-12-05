@@ -132,6 +132,8 @@ const connectorLabelWidth = computed(() => connectorLabel.value.width);
 const shape = computed(() => shapeEntryForElement(e.value));
 /** Rounded rectangles: the radius is capped to half the shorter side; the default matches the former icon-based corner. */
 const cornerRadius = computed(() => roundedCornerRadius(e.value));
+/** A container has slightly rounded corners unless a corner radius was set for it (imported rounded frames, #314). */
+const containerRadius = computed(() => Math.max(0, Math.min(e.value.style.cornerRadius ?? 3, Math.min(e.value.width, e.value.height) / 2)));
 /** Diamond and triangles are sharp by default; the corner radius is capped to half the shorter side. */
 const polygonRadius = computed(() => Math.max(0, Math.min(e.value.style.cornerRadius ?? 0, Math.min(e.value.width, e.value.height) / 2)));
 const embedHost = computed(() => {
@@ -189,12 +191,12 @@ const frameTitle = computed(() => e.value.label?.trim() || t('Folie'));
       <rect v-else-if="cloudCard" data-testid="cloud-component-surface" :width="e.width" :height="e.height" rx="14" :fill="cloudFill" :stroke="cloudStroke" :stroke-width="Math.max(1, e.style.strokeWidth)" />
       <rect v-else-if="group" data-testid="aws-group-surface" :data-group="group.id" :width="e.width" :height="e.height" rx="0" />
       <rect v-else-if="iconFigure" data-testid="icon-figure-surface" :width="e.width" :height="e.height" fill="transparent" stroke="none" />
-      <rect v-else-if="['container', 'component'].includes(e.kind)" :width="e.width" :height="e.height" :rx="e.kind === 'component' ? 10 : 3" />
+      <rect v-else-if="['container', 'component'].includes(e.kind)" :width="e.width" :height="e.height" :rx="e.kind === 'component' ? 10 : containerRadius" />
       <rect v-else-if="e.kind === 'sticky-note'" data-testid="sticky-note-surface" :width="e.width" :height="e.height" :fill="fill" stroke="none" :filter="`url(#${uid}-sticky-shadow)`" />
       <rect v-else-if="e.kind === 'annotation'" data-testid="annotation-surface" :width="e.width" :height="e.height" rx="8" :fill="fill" :stroke="stroke" :filter="`url(#${uid}-annotation-shadow)`" />
       <TableContent v-else-if="e.kind === 'table'" :element="e" :theme="theme" />
       <rect v-else-if="e.kind === 'web-embed'" data-testid="web-embed-surface" :width="e.width" :height="e.height" rx="8" :fill="fill" :stroke="stroke" />
-      <polyline v-else-if="e.kind === 'path'" :points="e.points?.map(p => `${p.x},${p.y}`).join(' ')" fill="none" />
+      <polyline v-else-if="e.kind === 'path'" data-testid="path-line" :points="e.points?.map(p => `${p.x},${p.y}`).join(' ')" :fill="fill" />
       <path v-else-if="e.kind === 'connector'" :d="connectorPath" fill="none" :marker-start="markerUrl(startMarker)" :marker-end="markerUrl(endMarker)" />
       <image v-else-if="e.kind === 'image' && asset" :href="asset?.dataUrl" :width="e.width" :height="e.height" preserveAspectRatio="none" />
     </g>

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
+import { deflateSync, strToU8 } from 'fflate';
 import { createDocument, createElement } from '../../src/domain';
 import { prepareMermaidExport } from '../../src/interop/mermaid';
 
@@ -59,6 +60,28 @@ test('draw.io multi-page source requires explicit selection and unsafe XML never
   await expect(page.getByRole('alert')).toContainText('konnte nicht verarbeitet');
   await expect(page.getByRole('button', { name: 'Als neues Dokument öffnen' })).toHaveCount(0);
   await expect(page.getByTestId('whiteboard-canvas')).toContainText('Zweite Seite');
+});
+
+test('a draw.io file drawn by a script shows its outlines filled, its frames rounded and its texts whole (#314)', async ({ page }) => {
+  // base64 of the deflated, URI-encoded stencil: a triangle that is filled and has no line.
+  const stencil = Buffer.from(deflateSync(strToU8(encodeURIComponent('<shape w="16" h="12" aspect="variable" strokewidth="inherit"><foreground><path><move x="3" y="2"/><line x="13" y="2"/><line x="8" y="12"/><close/></path><fill/></foreground></shape>')))).toString('base64');
+  const text = 'html=0;whiteSpace=nowrap;fontFamily=Geist Mono;fontSize=8;fontColor=#4f5d75;spacing=0;';
+  const cells = `<mxCell id="frame" value="public.orders" style="rounded=1;arcSize=12;absoluteArcSize=1;${text}align=left;verticalAlign=top;spacingLeft=12;spacingTop=4;strokeColor=#2d3142;fillColor=#ffffff;container=1;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="240" height="80" as="geometry"/></mxCell>`
+    + `<mxCell id="stripe" style="rounded=0;fillColor=#2d3142;fillOpacity=4;strokeColor=none;" vertex="1" parent="frame"><mxGeometry y="28" width="240" height="24" as="geometry"/></mxCell>`
+    + `<mxCell id="chip" value="PK" style="rounded=1;arcSize=4;absoluteArcSize=1;${text}align=center;verticalAlign=middle;strokeColor=#2d3142;fillColor=none;strokeWidth=0.8;" vertex="1" parent="frame"><mxGeometry x="120" y="34" width="20" height="12" as="geometry"/></mxCell>`
+    + `<mxCell id="type" value="uuid" style="text;${text}align=right;verticalAlign=middle;strokeColor=none;fillColor=none;" vertex="1" parent="frame"><mxGeometry x="148" y="28" width="80" height="24" as="geometry"/></mxCell>`
+    + `<mxCell id="mark" style="shape=stencil(${stencil});fillColor=#bf4520;strokeColor=none;" vertex="1" parent="1"><mxGeometry x="320" y="60" width="32" height="24" as="geometry"/></mxCell>`;
+  await menu(page, 'import');
+  await file(page, 'design.drawio', `<mxfile><diagram name="design"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></diagram></mxfile>`);
+  await page.getByRole('button', { name: 'Als neues Dokument öffnen', exact: true }).click();
+  const canvas = page.getByTestId('whiteboard-canvas');
+  await expect(canvas.locator('[data-kind=path] [data-testid=path-line]')).toHaveAttribute('fill', '#bf4520');
+  // The frame keeps the radius draw.io draws (half of arcSize); the stripe keeps its share of opacity and its sharp corners.
+  await expect(canvas.locator('[data-kind=container] > g > rect').first()).toHaveAttribute('rx', '6');
+  await expect(canvas.locator('[data-kind=rectangle] [data-testid=rounded-surface]')).toHaveAttribute('rx', '0');
+  await expect(canvas.locator('[data-kind=rectangle] > g').first()).toHaveAttribute('fill', '#2d31420a');
+  // Short texts in narrow cells and right-aligned texts stay whole.
+  for (const whole of ['PK', 'uuid', 'public.orders']) await expect(canvas.locator('[data-kind] > text', { hasText: whole }).first()).toHaveText(whole);
 });
 
 test('SVG export uses real download and own metadata roundtrip; edits invalidate prepared export', async ({ page }) => {

@@ -136,6 +136,18 @@ export function drawnFrame(element: SketchElement): { cx: number; cy: number; wi
   return { cx: middle.x, cy: middle.y, width: right - left, height: bottom - top, rotation: element.rotation };
 }
 
+/** Whether `point` lies in the area a filled line covers: the winding of the closed line around it is not zero, as the canvas fills it. */
+export function insideOutline(point: Point, points: readonly Point[]): boolean {
+  let winding = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]!, b = points[(i + 1) % points.length]!;
+    const side = (b.x - a.x) * (point.y - a.y) - (point.x - a.x) * (b.y - a.y);
+    if (a.y <= point.y) { if (b.y > point.y && side > 0) winding++; }
+    else if (b.y <= point.y && side < 0) winding--;
+  }
+  return winding !== 0;
+}
+
 export function hitElement(element: SketchElement, point: Point, tolerance: number): boolean {
   const p = rotatePoint(point, center(element), -element.rotation);
   const x = p.x - element.x;
@@ -144,6 +156,8 @@ export function hitElement(element: SketchElement, point: Point, tolerance: numb
     // A connector is hit where it is drawn. The route of a curved one holds the two control points of its curve,
     // which lie beside the line; testing against them missed the visible curve and hit empty space (#255).
     const points = element.kind === 'connector' ? connectorPolyline(element) : (element.points ?? []);
+    // A line that is filled (an imported outline) is also hit inside, where its fill is drawn.
+    if (element.kind === 'path' && !fillless(element.style.fill) && insideOutline({ x, y }, points)) return true;
     return points.some((b, i) => i > 0 && segmentDistance({ x, y }, points[i - 1]!, b) <= tolerance + element.style.strokeWidth / 2);
   }
   // Frames are viewports around ordinary canvas elements. Only their outline is selectable so
