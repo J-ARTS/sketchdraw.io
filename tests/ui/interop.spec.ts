@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { deflateSync, strToU8 } from 'fflate';
 import { createDocument, createElement } from '../../src/domain';
 import { prepareMermaidExport } from '../../src/interop/mermaid';
+import { prepareSvgExport } from '../../src/interop/export';
+import { validateDocument, type ElementStyle, type SketchElement } from '../../src/domain';
 
 async function menu(page: Page, kind: 'import' | 'export') {
   await page.getByTestId('file-menu-button').click(); await page.getByTestId(kind === 'import' ? 'file-menu-interopImport' : 'file-menu-interopExport').click();
@@ -444,4 +446,104 @@ test('the import file is chosen with a button of the app, in the language of the
   await page.getByTestId('file-menu-button').click(); await page.getByTestId('file-menu-interopImport').click();
   await expect(page.getByTestId('interop-panel').getByRole('button', { name: 'Choose file', exact: true })).toBeVisible();
   await expect(page.getByTestId('interop-file-name')).toHaveText('No file chosen');
+});
+
+/**
+ * A document with what an imported diagram is made of: shapes of every outline, containers, free text in the four
+ * fonts, lines with every kind of end and with text along them, a note, opacity, colours with their own opacity and
+ * a turned shape.
+ */
+function pictureDocument() {
+  const document = createDocument('Bild der Zeichenfläche');
+  const base = createElement('rectangle').style;
+  const style = (value: Partial<ElementStyle>): ElementStyle => ({ ...base, ...value });
+  const element = (kind: SketchElement['kind'], id: string, box: [number, number, number, number], rest: Partial<SketchElement> = {}) => createElement(kind, { id, pageId: document.pages[0]!.id, x: box[0], y: box[1], width: box[2], height: box[3], ...rest });
+  const line = (id: string, from: [number, number], points: Array<[number, number]>, rest: Partial<SketchElement> = {}) => {
+    const xs = points.map((point) => point[0]), ys = points.map((point) => point[1]);
+    return createElement('connector', { id, pageId: document.pages[0]!.id, x: from[0], y: from[1], width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), points: points.map(([x, y]) => ({ x, y })), ...rest });
+  };
+  document.elements = [
+    element('container', 'frame', [20, 20, 1000, 620], { text: 'Rahmen', style: style({ fill: '#2d31420a', stroke: '#2d31424d', strokeDash: 'dashed', cornerRadius: 12, fontSize: 12 }) }),
+    element('rectangle', 'box', [60, 70, 160, 64], { text: 'Rechteck mit Text', style: style({ fontWeight: 'bold', textAlign: 'center' }) }),
+    element('rectangle', 'rounded', [260, 70, 160, 64], { shapeVariant: 'rounded', text: 'Abgerundet, unten rechts', style: style({ cornerRadius: 20, textAlign: 'right', verticalAlign: 'bottom', fill: '#e0f2fe', fontSize: 13 }) }),
+    element('ellipse', 'ellipse', [460, 70, 140, 64], { text: 'Ellipse', style: style({ fill: '#22c55e55', stroke: '#15803d', textAlign: 'center', textDecoration: 'line-through' }) }),
+    element('diamond', 'diamond', [640, 60, 150, 90], { text: 'Raute?', style: style({ textAlign: 'center', strokeWidth: 3 }) }),
+    element('diamond', 'round-diamond', [830, 60, 150, 90], { style: style({ cornerRadius: 14, fill: '#fde68a', strokeDash: 'dotted' }) }),
+    element('rectangle', 'triangle', [60, 180, 120, 90], { shapeVariant: 'triangle', style: style({ fill: '#fecaca' }) }),
+    element('rectangle', 'hexagon', [220, 180, 140, 90], { shapeVariant: 'hexagon', text: 'Sechseck', style: style({ textAlign: 'center', fill: '#ddd6fe' }) }),
+    element('rectangle', 'cylinder', [400, 180, 110, 90], { shapeVariant: 'cylinder', style: style({ fill: '#bae6fd' }) }),
+    element('rectangle', 'turned', [560, 190, 150, 60], { rotation: 17, text: 'Gedreht, halb deckend', style: style({ opacity: .5, fill: '#f97316', textAlign: 'center', fontSize: 12 }) }),
+    element('text', 'sans', [760, 180, 240, 40], { text: 'Freier Text → mit Pfeil · und Punkt', style: style({ fontSize: 14 }) }),
+    element('text', 'mono', [760, 225, 240, 40], { text: 'const x = { a: 1 };\nzweite Zeile', style: style({ fontFamily: 'mono', fontSize: 11, textColor: '#4f5d75' }) }),
+    element('text', 'roboto', [760, 275, 240, 30], { text: 'Roboto, zentriert', style: style({ fontFamily: 'roboto', fontSize: 15, textAlign: 'center' }) }),
+    element('text', 'caveat', [760, 310, 240, 40], { text: 'Handschrift ganz rechts', style: style({ fontFamily: 'scribbled', fontSize: 22, textAlign: 'right' }) }),
+    element('text', 'bullets', [760, 360, 240, 70], { text: 'erstens\nzweitens, mit einem langen Text der umbricht', style: style({ listStyle: 'bullet', fontSize: 12 }) }),
+    element('path', 'outline', [60, 310, 150, 90], { points: [{ x: 0, y: 90 }, { x: 40, y: 0 }, { x: 150, y: 30 }, { x: 110, y: 90 }, { x: 0, y: 90 }], style: style({ fill: '#a7f3d0aa', stroke: '#047857' }) }),
+    element('sticky-note', 'note', [250, 310, 200, 200], { text: 'Eine Notiz mit Text, der umbricht', author: 'Ada' }),
+    line('straight', [500, 320], [[0, 0], [200, 0]], { text: 'HTTPS', endMarker: 'solid-arrow', style: style({ fontSize: 11 }) }),
+    line('elbowed', [500, 360], [[0, 0], [100, 0], [100, 70], [200, 70]], { connectorRouting: 'elbowed', text: 'oben', startMarker: 'circle', endMarker: 'line-arrow', metadata: { 'connector:label-position': '0.2', 'connector:label-placement': 'above' }, style: style({ fontSize: 10, strokeDash: 'dashed', stroke: '#b45309' }) }),
+    line('curved', [500, 460], [[0, 0], [200, 60]], { connectorRouting: 'curved', startMarker: 'zero-or-many', endMarker: 'exactly-one', style: style({ strokeWidth: 3 }) }),
+    line('open-ends', [500, 550], [[0, 0], [200, 0]], { text: 'zwei\nZeilen', startMarker: 'diamond', endMarker: 'triangle', style: style({ fill: '#fde047', fontSize: 10 }) }),
+    line('more-ends', [60, 440], [[0, 0], [150, 50]], { startMarker: 'solid-circle', endMarker: 'reverse-triangle' }),
+    line('er-ends', [60, 530], [[0, 0], [150, 0]], { startMarker: 'one-or-many', endMarker: 'zero-or-one', style: style({ strokeDash: 'dotted' }) }),
+    line('many-end', [60, 580], [[0, 0], [150, 0]], { startMarker: 'many', endMarker: 'solid-triangle' }),
+  ];
+  return validateDocument(document);
+}
+
+test('the SVG file shows what the canvas shows, pixel for pixel (#316)', async ({ page }) => {
+  // A picture has no paper of its own: the canvas is compared on plain white paper.
+  await page.evaluate(() => localStorage.setItem('sketchdraw.preferences.v1', JSON.stringify({ theme: 'light', canvasBackground: '#ffffff', language: 'de', smartGuides: true, paperPattern: 'plain' })));
+  await page.reload();
+  await menu(page, 'import'); await file(page, 'bild.svg', prepareSvgExport(pictureDocument()).contents);
+  await expect(page.getByTestId('interop-panel')).toContainText('Eigener unveränderter Roundtrip');
+  await page.getByRole('button', { name: 'Als neues Dokument öffnen', exact: true }).click();
+  await expect(page.getByTestId('interop-panel')).not.toBeVisible();
+  await expect(page.getByTestId('whiteboard-canvas').locator('[data-element-id]')).toHaveCount(pictureDocument().elements.length);
+  await page.keyboard.press('Escape');
+
+  await menu(page, 'export'); await select(page, 'Format', 'SVG');
+  await expect(page.getByTestId('interop-embed-fonts')).toBeChecked();
+  await page.getByRole('button', { name: 'Exportvorschau erstellen', exact: true }).click();
+  const output = page.getByRole('button', { name: 'Datei exportieren', exact: true });
+  await expect(output).toBeEnabled();
+  await expect(page.getByTestId('interop-fonts-unread')).toHaveCount(0);
+  const downloadEvent = page.waitForEvent('download'); await output.click();
+  const svg = await readFile((await (await downloadEvent).path())!, 'utf8');
+  // The four fonts of the canvas are in the file.
+  for (const family of ['Inter Variable', 'JetBrains Mono Variable', 'Roboto Variable', 'Caveat Variable']) expect(svg, family).toContain(`@font-face{font-family:"${family}"`);
+  await page.keyboard.press('Escape');
+
+  // The elements of the canvas and the file as a picture, each alone on white, in the size of the picture.
+  const box = /viewBox="([^"]+)"/.exec(svg)![1]!.split(' ').map(Number);
+  const width = Math.ceil(box[2]!), height = Math.ceil(box[3]!);
+  await page.setViewportSize({ width: Math.max(1280, width), height: Math.max(800, height) });
+  await page.evaluate(async ({ svg, box, width, height }) => {
+    const layer = (id: string) => { const div = document.createElement('div'); div.id = id; div.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;background:#fff;z-index:2147483647;display:none`; document.querySelector('.canvas-wrap')!.append(div); return div; };
+    const canvas = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    canvas.setAttribute('viewBox', box.join(' ')); canvas.setAttribute('width', String(width)); canvas.setAttribute('height', String(height)); canvas.style.cssText = 'display:block;position:static';
+    for (const element of document.querySelectorAll('[data-testid=whiteboard-canvas] > g > g[data-element-id]')) canvas.append(element.cloneNode(true));
+    layer('picture-of-canvas').append(canvas);
+    const image = new Image(); image.width = width; image.height = height; image.style.display = 'block';
+    image.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); await image.decode();
+    layer('picture-of-file').append(image);
+    layer('picture-of-nothing');
+  }, { svg, box, width, height });
+  const shot = async (id: string) => {
+    await page.evaluate((shown) => { for (const layer of document.querySelectorAll<HTMLElement>('[id^=picture-of-]')) layer.style.display = layer.id === shown ? 'block' : 'none'; }, id);
+    return page.screenshot({ clip: { x: 0, y: 0, width, height } });
+  };
+  const canvas = await shot('picture-of-canvas');
+  // The picture draws something: a white page would also equal a white page.
+  expect(canvas.equals(await shot('picture-of-nothing'))).toBe(false);
+  await expect.poll(async () => (await shot('picture-of-file')).equals(canvas), { timeout: 10_000, message: 'the picture of the SVG file differs from the canvas' }).toBe(true);
+  // Without the fonts in the file the picture only names them; the option says so and the file has no style sheet.
+  await page.evaluate(() => { for (const layer of document.querySelectorAll('[id^=picture-of-]')) layer.remove(); });
+  await menu(page, 'export'); await select(page, 'Format', 'SVG');
+  await page.getByTestId('interop-embed-fonts').uncheck();
+  await expect(page.getByTestId('interop-panel')).toContainText('Die Datei nennt ihre Schriften nur.');
+  await page.getByRole('button', { name: 'Exportvorschau erstellen', exact: true }).click();
+  await expect(output).toBeEnabled();
+  const plainEvent = page.waitForEvent('download'); await output.click();
+  expect(await readFile((await (await plainEvent).path())!, 'utf8')).not.toContain('<style>');
 });

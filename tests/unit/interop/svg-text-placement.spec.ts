@@ -15,7 +15,11 @@ function lines(svg: string, index: number) {
   return [...group.matchAll(/<tspan x="([^"]+)" y="([^"]+)">([^<]*)<\/tspan>/g)].map((match) => ({ x: Number(match[1]), y: Number(match[2]), text: match[3]! }));
 }
 const anchor = (svg: string, index: number) => new RegExp(`<g id="sd-${index}"[^>]*>.*?text-anchor="([a-z]+)"`, 's').exec(svg)![1];
-const BASELINE = 16 * .93;
+// Picture 5 (#316): the baseline lies the ascent of the font below the top of the line, in whole pixels, as a
+// browser draws text that hangs from that top. Inter: 0.96875 of 16 px.
+const BASELINE = Math.round(16 * .96875);
+/** Pictures 3 and 4 wrote the baseline 0.93 of the font size below the top. */
+const BASELINE_BEFORE = 16 * .93;
 
 describe('SVG export: text of shapes', () => {
   it('stands in the middle of a shape, across and down', () => {
@@ -70,7 +74,9 @@ describe('SVG export: text of shapes', () => {
     const document = page([{ kind: 'rectangle', text: 'API', style: style({ textAlign: 'left' }) }]);
     const before = svgProjectionForValidation(document, 2), now = svgProjectionForValidation(document, 3);
     expect(lines(before, 0)).toEqual([{ x: 0, y: 16, text: 'API' }]);
-    expect(lines(now, 0)).toEqual([{ x: 8, y: 35 + BASELINE, text: 'API' }]);
+    expect(lines(now, 0)).toEqual([{ x: 8, y: 35 + BASELINE_BEFORE, text: 'API' }]);
+    expect(lines(svgProjectionForValidation(document, 4), 0)).toEqual([{ x: 8, y: 35 + BASELINE_BEFORE, text: 'API' }]);
+    expect(lines(svgProjectionForValidation(document, 5), 0)).toEqual([{ x: 8, y: 35 + BASELINE, text: 'API' }]);
   });
 
   it('a file of today comes back from its embedded document', () => {
@@ -80,9 +86,10 @@ describe('SVG export: text of shapes', () => {
     expect(result.document.elements[0]).toMatchObject({ text: 'Ein langer Text, der umbrochen wird', style: { verticalAlign: 'bottom' } });
   });
 
-  it('notes and components keep their picture; the pictures inside a draw.io file do not follow the SVG picture', () => {
+  it('notes and components kept their picture up to picture 4; the pictures inside a draw.io file do not follow the SVG picture', () => {
     const document = page([{ kind: 'sticky-note', width: 240, height: 240, text: 'Eine Notiz mit einem langen Text, der im Bild nicht umbrochen wird', author: 'Ada' }]);
     expect(lines(svgProjectionForValidation(document, 3), 0)).toEqual(lines(svgProjectionForValidation(document, 2), 0));
+    expect(lines(svgProjectionForValidation(document, 4), 0)).toEqual(lines(svgProjectionForValidation(document, 2), 0));
     const picture = /image=data:image\/svg\+xml,([^;"]+)/.exec(prepareDrawioExport(document, { embedDocument: false }).contents)![1]!;
     const inner = Buffer.from(picture, 'base64').toString('utf8');
     expect(inner).toContain('<svg');

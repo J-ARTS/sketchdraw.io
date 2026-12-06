@@ -33,7 +33,8 @@ export function renderSlidePictures(document: SketchDocument, pageId: string, fr
   let inner = '';
   if (elements.some((element) => element.pageId === pageId)) {
     const exported = prepareSvgExport({ ...document, elements }, { pageId, embedDocument: false }).contents;
-    const root = /^<svg xmlns="[^"]*" viewBox="[^"]*">/.exec(exported);
+    // The root of the picture names its box, and since SVG picture 5 also its size and the smoothing of its text.
+    const root = /^<svg xmlns="[^"]*" viewBox="[^"]*"[^>]*>/.exec(exported);
     if (!root || !exported.endsWith('</svg>')) throw new Error('The SVG export has an unexpected shape.');
     inner = exported.slice(root[0].length, -'</svg>'.length).replace(/^<title>[^<]*<\/title>/, '');
   }
@@ -66,11 +67,16 @@ const LATIN_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+
 const LATIN_EXT_RANGE = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
 const NEEDS_LATIN_EXT = /[Ā-ʺḀ-ỿⱠ-Ɀ꜠-ꟿ]/;
 
+/**
+ * The name a picture asks for first: since SVG picture 5 (#316) the name the canvas uses, `Inter Variable`; the
+ * pictures before named `Inter`.
+ */
+const firstName = (family: SlideFontFamily): string => `${family} Variable`;
 /** The families whose name stands first in a `font-family` of the picture. */
 export function slideFontFamilies(svg: string): SlideFontFamily[] {
   const used = new Set<string>();
   for (const match of svg.matchAll(/font-family="([^",]+)/g)) used.add(match[1]!.trim());
-  return SLIDE_FONT_FAMILIES.filter((family) => used.has(family));
+  return SLIDE_FONT_FAMILIES.filter((family) => used.has(firstName(family)) || used.has(family));
 }
 
 /** The `<style>` with the fonts of these pictures; empty when no picture names one of our fonts or none could be loaded. */
@@ -81,7 +87,7 @@ export async function slideFontStyle(pictures: readonly SlidePicture[], load: Sl
   for (const family of slideFontFamilies(all)) {
     for (const subset of subsets) {
       const data = await load(family, subset).catch(() => null);
-      if (data) rules.push(`@font-face{font-family:"${family}";font-style:normal;font-weight:100 900;src:url(data:font/woff2;base64,${data}) format("woff2");unicode-range:${subset === 'latin' ? LATIN_RANGE : LATIN_EXT_RANGE}}`);
+      if (data) rules.push(`@font-face{font-family:"${firstName(family)}";font-style:normal;font-weight:100 900;src:url(data:font/woff2;base64,${data}) format("woff2");unicode-range:${subset === 'latin' ? LATIN_RANGE : LATIN_EXT_RANGE}}`);
     }
   }
   return rules.length ? `<style>${rules.join('')}</style>` : '';

@@ -42,9 +42,11 @@ describe('fontFamily contract (#43)', () => {
   it('exports CSS font stacks to SVG and draw.io', () => {
     const svg = (f: Family) => prepareSvgExport(docWith(f), { embedDocument: false }).contents;
     const dio = (f: Family) => prepareDrawioExport(docWith(f), { embedDocument: false }).contents;
-    expect(svg('roboto')).toContain('font-family="Roboto, sans-serif"');
-    expect(svg('scribbled')).toContain('font-family="Caveat, cursive"');
-    expect(svg('sans')).toContain('font-family="Inter, sans-serif"');
+    // The names and the order of the canvas (#316): its font, the installed font of that name, its replacements.
+    expect(svg('roboto')).toContain('font-family="Roboto Variable, Roboto, system-ui, sans-serif"');
+    expect(svg('scribbled')).toContain('font-family="Caveat Variable, Caveat, cursive"');
+    expect(svg('sans')).toContain('font-family="Inter Variable, Inter, system-ui, sans-serif"');
+    expect(svg('mono')).toContain('font-family="JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"');
     expect(dio('roboto')).toContain('fontFamily=Roboto, sans-serif');
     expect(dio('scribbled')).toContain('fontFamily=Caveat, cursive');
     expect(dio('mono')).toContain('fontFamily=monospace');

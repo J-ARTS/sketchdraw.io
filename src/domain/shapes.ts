@@ -1,4 +1,4 @@
-import type { ElementKind, ShapeVariant, SketchElement } from './types';
+import type { ElementKind, Point, ShapeVariant, SketchElement } from './types';
 
 export const SHAPE_VARIANTS: readonly ShapeVariant[] = [
   'circle', 'square', 'diamond', 'triangle', 'triangle-down', 'rounded',
@@ -54,4 +54,57 @@ export function shapeBaseKind(variant: ShapeVariant): 'rectangle' | 'ellipse' | 
 export function roundedCornerRadius(element: Pick<SketchElement, 'width' | 'height' | 'style'>): number {
   const shorter = Math.min(element.width, element.height);
   return Math.max(0, Math.min(element.style.cornerRadius ?? shorter / 6, shorter / 2));
+}
+
+/**
+ * The corner radius a diamond or triangle is drawn with: sharp unless one was chosen, never more than half of the
+ * shorter side. The canvas and the SVG export both use it.
+ */
+export function polygonCornerRadius(element: Pick<SketchElement, 'width' | 'height' | 'style'>): number {
+  return Math.max(0, Math.min(element.style.cornerRadius ?? 0, Math.min(element.width, element.height) / 2));
+}
+
+/**
+ * The corner radius a container is drawn with: slightly rounded unless one was chosen (imported rounded frames,
+ * #314), never more than half of the shorter side. The canvas and the SVG export both use it.
+ */
+export function containerCornerRadius(element: Pick<SketchElement, 'width' | 'height' | 'style'>): number {
+  return Math.max(0, Math.min(element.style.cornerRadius ?? 3, Math.min(element.width, element.height) / 2));
+}
+
+/** The outlines of the shapes that are polygons, as corners in a unit square. */
+export const POLYGON_OUTLINES: Readonly<Partial<Record<ShapeVariant, readonly Point[]>>> = {
+  diamond: [{ x: .5, y: 0 }, { x: 1, y: .5 }, { x: .5, y: 1 }, { x: 0, y: .5 }],
+  triangle: [{ x: .5, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
+  'triangle-down': [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: .5, y: 1 }],
+  chevron: [{ x: 0, y: 0 }, { x: .75, y: 0 }, { x: 1, y: .5 }, { x: .75, y: 1 }, { x: 0, y: 1 }, { x: .2, y: .5 }],
+  'manual-input': [{ x: 0, y: .25 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
+  hexagon: [{ x: .2, y: 0 }, { x: .8, y: 0 }, { x: 1, y: .5 }, { x: .8, y: 1 }, { x: .2, y: 1 }, { x: 0, y: .5 }],
+  parallelogram: [{ x: .2, y: 0 }, { x: 1, y: 0 }, { x: .8, y: 1 }, { x: 0, y: 1 }],
+  'parallelogram-reverse': [{ x: 0, y: 0 }, { x: .8, y: 0 }, { x: 1, y: 1 }, { x: .2, y: 1 }],
+  trapezoid: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: .8, y: 1 }, { x: .2, y: 1 }],
+  'off-page': [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: .65 }, { x: .5, y: 1 }, { x: 0, y: .65 }],
+  pentagon: [{ x: .5, y: 0 }, { x: 1, y: .38 }, { x: .82, y: 1 }, { x: .18, y: 1 }, { x: 0, y: .38 }],
+  'loop-limit': [{ x: .25, y: 0 }, { x: .75, y: 0 }, { x: 1, y: .25 }, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 0, y: .25 }],
+};
+
+/** Shapes that are drawn as a polygon with an adjustable corner radius (diamond and triangles). */
+export const ROUNDED_POLYGON_VARIANTS: readonly ShapeVariant[] = ['diamond', 'triangle', 'triangle-down'];
+
+/** SVG path of a unit polygon scaled to width x height with every corner rounded by `radius` (capped per corner). */
+export function roundedPolygonOutline(variant: ShapeVariant, width: number, height: number, radius: number): string {
+  const unit = POLYGON_OUTLINES[variant];
+  if (!unit) return '';
+  const points = unit.map((point) => ({ x: point.x * width, y: point.y * height }));
+  const count = points.length;
+  const parts: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const prev = points[(index + count - 1) % count]!; const current = points[index]!; const next = points[(index + 1) % count]!;
+    const toPrev = Math.hypot(prev.x - current.x, prev.y - current.y); const toNext = Math.hypot(next.x - current.x, next.y - current.y);
+    const reach = Math.max(0, Math.min(radius, toPrev / 2, toNext / 2));
+    const start = { x: current.x + (prev.x - current.x) / toPrev * reach, y: current.y + (prev.y - current.y) / toPrev * reach };
+    const end = { x: current.x + (next.x - current.x) / toNext * reach, y: current.y + (next.y - current.y) / toNext * reach };
+    parts.push(`${index === 0 ? 'M' : 'L'}${start.x} ${start.y}`, `Q${current.x} ${current.y} ${end.x} ${end.y}`);
+  }
+  return `${parts.join(' ')} Z`;
 }

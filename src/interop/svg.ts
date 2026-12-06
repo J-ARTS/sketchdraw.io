@@ -3,11 +3,24 @@ import type { ElementStyle, Point, ShapeVariant } from '../domain';
 import { context, importBoundary, add, baseStyle, color, decodeEnvelopeWithProjection, fail, findOwnSvgEnvelope, finish, imageAsset, length, number, placeholder, pointsElement, SVG_NS, textOf, warn } from './common';
 import { flattenPath, IDENTITY, multiply, parseNumbers, parseTransform, rectangleTransform, transformPoint, type Matrix } from './geometry';
 import { INTEROP_LIMITS as L } from './limits';
-import { svgProjectionsForValidation } from './export';
+import { CANVAS_FONT_FAMILY, isEmbeddedFontSheet, svgProjectionsForValidation } from './export';
 import { areXmlTreesEquivalent, stripSvgEnvelopeFromXmlRoot as stripEnvelope, getElementChildren as children, parseXmlDocument, type XmlElementNode } from './xml';
 import { InteropError, type ImportOptions, type InteropImportResult } from './types';
 const presentation = new Set(['fill', 'stroke', 'stroke-width', 'opacity', 'font-size', 'font-family', 'text-anchor', 'stroke-dasharray', 'display', 'visibility', 'color', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'stroke-linecap', 'stroke-linejoin', 'clip-path', 'filter', 'mask', 'marker-start', 'marker-mid', 'marker-end', 'mix-blend-mode', 'font-weight', 'font-style', 'text-decoration', 'writing-mode', 'direction']);
 const shapeVariants = new Set<ShapeVariant>(SHAPE_VARIANTS);
+const OWN_FONT_STACKS: ReadonlyMap<string, NonNullable<ElementStyle['fontFamily']>> = new Map([
+  ...(Object.entries(CANVAS_FONT_FAMILY) as Array<[NonNullable<ElementStyle['fontFamily']>, string]>).map(([family, stack]) => [stack.toLowerCase(), family] as const),
+  ['inter, sans-serif', 'sans'], ['jetbrains mono, monospace', 'mono'], ['roboto, sans-serif', 'roboto'], ['caveat, cursive', 'scribbled'],
+]);
+/** A style sheet that holds nothing but the font files a Sketchdraw picture embeds (#316). */
+const isFontSheet = (node: XmlElementNode): boolean => node.uri === SVG_NS && node.local === 'style' && node.attributeList.length === 0 && isEmbeddedFontSheet(textOf(node));
+/**
+ * The picture without its embedded font files. They are no part of what the picture shows of the document: a file
+ * with them and a file without them are the same picture, so both are compared with what the exporter draws.
+ */
+function withoutFontSheets(root: XmlElementNode): XmlElementNode {
+  return { ...root, children: root.children.filter(child => !(child.kind === 'element' && isFontSheet(child))) };
+}
 function convertSvg(xml: string, options: ImportOptions = {}): InteropImportResult {
   const root = parseXmlDocument(xml);
   if (root.uri !== SVG_NS || root.local !== 'svg')
@@ -31,7 +44,7 @@ function convertSvg(xml: string, options: ImportOptions = {}): InteropImportResu
         throw new Error('Bad envelope');
       const { document: doc, projectionVersion } = decodeEnvelopeWithProjection(textOf(envelope[0]!), 'svg');
       // Compared with the picture of the version that wrote the file, so a release file stays restorable (#272).
-      const visible = stripEnvelope(root);
+      const visible = withoutFontSheets(stripEnvelope(root));
       if (svgProjectionsForValidation(doc, projectionVersion).some(draw => areXmlTreesEquivalent(visible, stripEnvelope(parseXmlDocument(draw())))))
         return finish(ctx, options, doc);
       warn(ctx, envelope[0], 'EMBEDDED_MODEL_STALE', 'metadata', 'Visible projection changed; embedded document ignored.');
@@ -63,6 +76,9 @@ function convertSvg(xml: string, options: ImportOptions = {}): InteropImportResu
           continue;
         const at = declaration.indexOf(':');
         const key = declaration.slice(0, at).trim(), value = declaration.slice(at + 1).trim();
+        // The smoothing of text a Sketchdraw picture asks for changes no shape and no text.
+        if (key === '-webkit-font-smoothing' && value === 'antialiased')
+          continue;
         if (at < 1 || !presentation.has(key) || /!important|var\(|url\(|@import/i.test(value)) {
           warn(ctx, node, 'STYLE_APPROXIMATED', 'style', 'Unsupported or resource-bearing CSS declaration omitted.', 'omitted');
           continue;
@@ -89,19 +105,24 @@ function convertSvg(xml: string, options: ImportOptions = {}): InteropImportResu
     result.textAlign = values['text-anchor'] === 'middle' ? 'center' : values['text-anchor'] === 'end' ? 'right' : 'left';
     if (values['font-family']) {
       const family = values['font-family'].trim();
-      result.fontFamily = /^Roboto, sans-serif$/i.test(family) ? 'roboto' : /^Caveat, cursive$/i.test(family) ? 'scribbled' : /mono|JetBrains/i.test(family) ? 'mono' : 'sans';
-      if (!/^(?:Inter, sans-serif|JetBrains Mono, monospace|sans-serif|monospace|Roboto, sans-serif|Caveat, cursive)$/i.test(family))
+      // The fonts a picture of Sketchdraw names: the names of the canvas (picture 5) and the shorter ones before it.
+      const own = OWN_FONT_STACKS.get(family.toLowerCase());
+      result.fontFamily = own ?? (/mono|JetBrains/i.test(family) ? 'mono' : 'sans');
+      if (!own && !/^(?:sans-serif|monospace)$/i.test(family))
         warn(ctx, node, 'FONT_RENDERING_DEPENDENT', 'font-family', 'Foreign font mapped to bundled sans/mono.');
     }
     const dash = values['stroke-dasharray'];
     if (dash && dash !== 'none') {
       const a = parseNumbers(dash);
-      result.strokeDash = a.length === 2 && a[0] === 2 && a[1] === 4 ? 'dotted' : 'dashed';
-      if (a.length !== 2 || !(a[0] === 8 && a[1] === 6 || a[0] === 2 && a[1] === 4))
+      // Dots are `2 5` on the canvas and in a picture of it (picture 5), `2 4` in the pictures before.
+      const dotted = a.length === 2 && a[0] === 2 && (a[1] === 4 || a[1] === 5);
+      result.strokeDash = dotted ? 'dotted' : 'dashed';
+      if (!dotted && !(a.length === 2 && a[0] === 8 && a[1] === 6))
         report('stroke-dasharray')();
     }
     for (const key of ['fill-opacity', 'stroke-opacity', 'clip-path', 'filter', 'mask', 'marker-start', 'marker-mid', 'marker-end', 'mix-blend-mode', 'font-weight', 'font-style', 'text-decoration', 'writing-mode', 'direction', 'stroke-linecap', 'stroke-linejoin'])
-      if (values[key] !== undefined)
+      // Round line ends and corners are what the canvas draws; a picture that names them loses nothing.
+      if (values[key] !== undefined && !((key === 'stroke-linecap' || key === 'stroke-linejoin') && values[key] === 'round'))
         warn(ctx, node, 'STYLE_APPROXIMATED', key, `Presentation ${key} is not fully represented.`);
     const effectiveOpacity = result.opacity;
     if (values['display'] === 'none')
@@ -123,6 +144,9 @@ function convertSvg(xml: string, options: ImportOptions = {}): InteropImportResu
       return;
     }
     if (['defs', 'metadata', 'title', 'desc'].includes(node.local))
+      return;
+    // The font files of a Sketchdraw picture are not read: the document names its fonts, the app has them.
+    if (isFontSheet(node))
       return;
     if (['script', 'animate', 'animateMotion', 'animateTransform', 'set', 'style'].includes(node.local)) {
       warn(ctx, node, node.local === 'style' ? 'STYLE_APPROXIMATED' : 'ACTIVE_CONTENT_OMITTED', node.local, 'Active content or stylesheet omitted.', 'omitted');
@@ -242,7 +266,9 @@ function convertSvg(xml: string, options: ImportOptions = {}): InteropImportResu
       // A rounded rectangle of Sketchdraw (SVG picture 4) comes back as one, with its corner radius.
       const roundedShape = node.local === 'rect' && attrs['data-sketchdraw-shape'] === 'rounded';
       const cornerRadius = roundedShape ? length(attrs['rx'], 0, view.width) : 0;
-      if (!roundedShape && (attrs['rx'] && !ellipse || attrs['ry'] && !ellipse))
+      // A rectangle is drawn with slightly rounded corners on the canvas, and so in a picture of it (picture 5).
+      const canvasCorner = node.local === 'rect' && attrs['rx'] === '3' && attrs['ry'] === undefined;
+      if (!roundedShape && !canvasCorner && (attrs['rx'] && !ellipse || attrs['ry'] && !ellipse))
         warn(ctx, node, 'STYLE_APPROXIMATED', 'radius', 'Rounded corners approximated by square corners.');
       if (node.local === 'image') {
         const asset = imageAsset(ctx, attrs['href'] ?? node.attributeList.find(a => a.uri === 'http://www.w3.org/1999/xlink' && a.local === 'href')?.value, node);

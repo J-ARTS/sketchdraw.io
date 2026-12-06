@@ -19,7 +19,7 @@ const codes = (result: { diagnostics: ReadonlyArray<{ code: string }> }) => resu
 describe('ticket cards in exports (#283)', () => {
   it('the SVG shows the card of the canvas: key, state, title, assignee, estimate, labels, components and the time of the read', () => {
     const svg = prepareSvgExport(document()).contents;
-    expect(svgProjection(svg)).toBe('svg-v4');
+    expect(svgProjection(svg)).toBe('svg-v5');
     const visible = svg.replace(/<metadata>.*<\/metadata>/s, '');
     for (const text of ['>ARCH-12<', '>In Progress<', 'Warenkorb übersteht den', 'Mara Lind  ·  Schätzung: 5', '>checkout<', '>q1<', '>Storefront<', '>Stand 2026-11-22 08:12 UTC<', '>#4711<', '>New<', '>Checkout absichern<', '>Niemand zugewiesen<', '>Form<'])
       expect(visible, text).toContain(text);

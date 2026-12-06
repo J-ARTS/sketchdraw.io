@@ -1,4 +1,4 @@
-import { alignedTextTop, annotationPlainText, roundedCornerRadius, isTicketCard, readTicketCard, TICKET_CARD_COLORS, TICKET_CARD_TYPE, ticketCardFetchedText, ticketCardLayout, ticketCardPlainText, connectorEndMarker, tablePlainText, extractPage, connectorPathData, connectorRouting, connectorStartMarker, effectiveShapeVariant, SHAPE_PATHS, SHAPE_TEXT_SIDE_INSET, serializeDocument, supportsVerticalAlign, TEXT_LINE_HEIGHT, validateDocument, verticalAlignOf, verticalTextInset, visibleLineCount, wrapTextLines } from '../domain';
+import { alignedTextTop, annotationPlainText, connectorLabelCentre, connectorLabelSize, containerCornerRadius, polygonCornerRadius, ROUNDED_POLYGON_VARIANTS, roundedCornerRadius, roundedPolygonOutline, TEXT_CHAR_WIDTH, isTicketCard, readTicketCard, TICKET_CARD_COLORS, TICKET_CARD_TYPE, ticketCardFetchedText, ticketCardLayout, ticketCardPlainText, connectorEndMarker, tablePlainText, extractPage, connectorPathData, connectorRouting, connectorStartMarker, effectiveShapeVariant, SHAPE_PATHS, SHAPE_TEXT_SIDE_INSET, serializeDocument, supportsVerticalAlign, TEXT_LINE_HEIGHT, validateDocument, verticalAlignOf, verticalTextInset, visibleLineCount, wrapTextLines } from '../domain';
 import type { ComponentSet, ConnectorMarker, Point, SketchDocument, SketchElement } from '../domain';
 import { resolveAnchorWorldPoint, syncConnectorEndpoints } from '../domain/geometry';
 import { mergeLayout } from '../domain/table-merge';
@@ -8,7 +8,7 @@ import { DiagnosticCollector, XmlOutputBuilder, escapeXmlAttr, escapeXmlText, ha
 import { SVG_NS, OWN_NS, color, CURRENT_PROJECTION, encodeEnvelope, type ProjectionVersion } from './common';
 import { parseXmlDocument } from './xml';
 import { encodeBytesToBase64 } from './compression';
-import { InteropError, type InteropExportOptions, type InteropExportResult, type InteropFormat } from './types';
+import { InteropError, type InteropEmbeddedFont, type InteropExportOptions, type InteropExportResult, type InteropFontFamily, type InteropFontNeed, type InteropFormat } from './types';
 const n = (v: number): string => String(Object.is(v, -0) ? 0 : v);
 export function worldPoint(el: SketchElement, point: Point): Point {
   return resolveAnchorWorldPoint({ ...el, width: 2, height: 2, x: el.x + el.width / 2 - 1, y: el.y + el.height / 2 - 1 }, { x: (point.x - el.width / 2) / 2 + 0.5, y: (point.y - el.height / 2) / 2 + 0.5 });
@@ -32,7 +32,18 @@ function svgPaint(el: SketchElement, d: DiagnosticCollector): string {
   return attrs({ stroke: safeColor(el.style.stroke, d, el), fill: safeColor(el.style.fill, d, el), 'stroke-width': el.style.strokeWidth, opacity: el.style.opacity,
     ...(el.style.strokeDash === 'solid' ? {} : { 'stroke-dasharray': el.style.strokeDash === 'dotted' ? '2 4' : '8 6' }) });
 }
-const SVG_FONT_FAMILY = { sans: 'Inter, sans-serif', mono: 'JetBrains Mono, monospace', roboto: 'Roboto, sans-serif', scribbled: 'Caveat, cursive' } as const;
+type FontFamilies = Readonly<Record<InteropFontFamily, string>>;
+const SVG_FONT_FAMILY: FontFamilies = { sans: 'Inter, sans-serif', mono: 'JetBrains Mono, monospace', roboto: 'Roboto, sans-serif', scribbled: 'Caveat, cursive' };
+/**
+ * The fonts of picture 5 (#316): the names and the order the canvas asks for, so a character a font lacks (an
+ * arrow, a bullet) comes from the same replacement font as on the canvas. The first name is the one the font files
+ * of a picture are embedded under; the second is the name the font has when it is installed.
+ */
+export const CANVAS_FONT_FAMILY: FontFamilies = { sans: 'Inter Variable, Inter, system-ui, sans-serif', mono: 'JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace', roboto: 'Roboto Variable, Roboto, system-ui, sans-serif', scribbled: 'Caveat Variable, Caveat, cursive' };
+/** The name the font files of a picture are embedded under, per font of an element style. */
+const EMBEDDED_FONT_NAME: FontFamilies = { sans: 'Inter Variable', mono: 'JetBrains Mono Variable', roboto: 'Roboto Variable', scribbled: 'Caveat Variable' };
+/** The fonts of the picture that is being drawn; `nativeSvg` sets them for its picture number and puts them back. */
+let fontFamilies: FontFamilies = SVG_FONT_FAMILY;
 const DRAWIO_FONT_FAMILY = { sans: 'sans-serif', mono: 'monospace', roboto: 'Roboto, sans-serif', scribbled: 'Caveat, cursive' } as const;
 /** The text an element shows. Up to SVG picture 1 and draw.io picture 2 an emptied text fell back to the label. */
 const shownText = (el: SketchElement, legacyLabel: boolean): string => legacyLabel ? el.text || el.label || '' : el.text ?? el.label ?? '';
@@ -58,7 +69,80 @@ function placedText(el: SketchElement, plainText: string, d: DiagnosticCollector
   const x = align === 'center' ? el.width / 2 : align === 'right' ? el.width - SHAPE_TEXT_SIDE_INSET : free ? 0 : SHAPE_TEXT_SIDE_INSET;
   const step = font * TEXT_LINE_HEIGHT;
   const y = alignedTextTop(verticalAlignOf(el), el.height, lines.length * step, verticalTextInset(el.kind)) + font * .93;
-  return `<text${attrs({ x, y, 'font-size': font, 'font-family': SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', stroke: 'none', fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${lines.map((line, i) => `<tspan${attrs({ x, y: y + i * step })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
+  return `<text${attrs({ x, y, 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', stroke: 'none', fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${lines.map((line, i) => `<tspan${attrs({ x, y: y + i * step })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
+}
+/**
+ * How far the baseline of a font lies below the top of its line, as a share of the font size (the ascent of the
+ * fonts the app ships). The canvas hangs a line of text from its top; the picture names the baseline instead, which
+ * every program that reads SVG understands. A browser rounds this distance to whole pixels, so the picture does too.
+ */
+const FONT_ASCENT = { sans: 0.96875, mono: 1.02, roboto: 0.927734375, scribbled: 0.96 } as const;
+/** The colour the canvas shows behind a text on a line and inside an open line end; the picture has no paper. */
+const PICTURE_PAPER = '#ffffff';
+/** Line and fill of an element as the canvas sets them (picture 5): round line ends and corners, its dash patterns. */
+function canvasPaint(el: SketchElement, d: DiagnosticCollector, fill = true): string {
+  const group = awsGroupOf(el), line = el.style.strokeDash, unit = Math.max(1, el.style.strokeWidth);
+  // AWS group frames (#143) carry draw.io's fine dash pattern, scaled by the line width.
+  const dash = line === 'solid' ? undefined : group ? (line === 'dotted' ? `${unit} ${3 * unit}` : `${3 * unit} ${3 * unit}`) : line === 'dotted' ? '2 5' : '8 6';
+  return attrs({ stroke: safeColor(el.style.stroke, d, el), fill: fill ? safeColor(el.style.fill, d, el) : 'none', 'stroke-width': el.style.strokeWidth, 'stroke-dasharray': dash, 'stroke-linecap': group ? 'butt' : 'round', 'stroke-linejoin': group ? 'miter' : 'round' });
+}
+/** Whether the canvas writes the text of an element as plain lines inside its box (picture 5). */
+function hasCanvasText(el: SketchElement): boolean {
+  if (['connector', 'frame', 'image', 'annotation', 'table', 'web-embed'].includes(el.kind)) return false;
+  const part = el.metadata?.['sequence:role'];
+  return !(part === 'fragment' || part === 'divider' || (part === 'head' && el.metadata?.['sequence:head'] === 'actor'));
+}
+/**
+ * The text of an element as the canvas draws it (picture 5, #316): the same lines, the same place for every kind of
+ * element, the line height of the canvas, and cut off at the box of the element. `clip` names that box.
+ */
+function canvasText(el: SketchElement, plainText: string, d: DiagnosticCollector, clip: string): string {
+  const font = el.style.fontSize, align = el.style.textAlign, sticky = el.kind === 'sticky-note';
+  const group = awsGroupOf(el), chrome = group ? groupChrome(group, el.width, font) : null, iconFigure = isIconFigure(el);
+  const inset = chrome ? chrome.label.left + (el.width - chrome.label.right) : sticky ? 40 : el.kind === 'text' || iconFigure ? 0 : 2 * SHAPE_TEXT_SIDE_INSET;
+  // Group labels and the labels of free-standing symbols count on narrower characters, like draw.io.
+  const lines = wrapTextLines(xmlText(plainText, d, el), el.width, font, inset, group || iconFigure ? .55 : TEXT_CHAR_WIDTH)
+    .slice(0, visibleLineCount(el.height - (sticky ? 68 : 0), font))
+    .map(line => el.style.listStyle === 'bullet' && line.text !== '' ? `• ${line.text}` : line.text);
+  const step = font * TEXT_LINE_HEIGHT;
+  const figure = iconFigure ? figureLayout(el, lines.length) : null;
+  const x = chrome ? (align === 'center' ? (chrome.label.left + chrome.label.right) / 2 : align === 'right' ? chrome.label.right : chrome.label.left)
+    : align === 'center' ? el.width / 2 : align === 'right' ? el.width - (sticky ? 20 : SHAPE_TEXT_SIDE_INSET) : el.kind === 'text' ? 0 : sticky ? 20 : SHAPE_TEXT_SIDE_INSET;
+  const top = chrome ? chrome.label.top : sticky ? 20 : el.kind === 'container' ? 8 : figure ? figure.labelTop : el.kind === 'component' ? el.height * .58
+    : alignedTextTop(verticalAlignOf(el), el.height, lines.length * step, verticalTextInset(el.kind));
+  const y = top + Math.round(FONT_ASCENT[el.style.fontFamily ?? 'sans'] * font);
+  return `<text${attrs({ 'clip-path': `url(#${clip})`, fill: safeTextColor(el, d), 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start' })}>${lines.map((line, i) => `<tspan${attrs({ x, y: y + i * step })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
+}
+/** The text of a connector as the canvas draws it (picture 5): on its place along the line, on a field that covers the line. */
+function canvasConnectorText(el: SketchElement, d: DiagnosticCollector): string {
+  const text = shownText(el, false);
+  if (text === '') return '';
+  const size = connectorLabelSize(text, el.style.fontSize), centre = connectorLabelCentre(el);
+  const field = `<rect${attrs({ x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height, rx: 4, fill: PICTURE_PAPER })}/>`;
+  return `${field}<text${attrs({ x: centre.x, fill: safeTextColor(el, d), 'font-size': el.style.fontSize, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'text-anchor': 'middle', 'dominant-baseline': 'central' })}>${size.lines.map((line, i) => `<tspan${attrs({ x: centre.x, y: centre.y + (i - (size.lines.length - 1) / 2) * size.lineHeight })}>${escapeXmlText(xmlText(line, d, el))}</tspan>`).join('')}</text>`;
+}
+/** A line end as the canvas draws it (picture 5). An open end is filled with the fill of the line, or with paper. */
+function canvasMarker(id: string, marker: ConnectorMarker, stroke: string, fill: string, width: number): string {
+  if (marker === 'none') return '';
+  const box = (w: number, h: number, refX: number) => `id="${id}" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto-start-reverse" markerUnits="userSpaceOnUse"`;
+  const line = `fill="none" stroke="${escapeXmlAttr(stroke)}" stroke-width="${n(Math.max(1.5, width))}"`;
+  const solid = `fill="${escapeXmlAttr(stroke)}" stroke="${escapeXmlAttr(stroke)}"`;
+  const open = (colour: string) => `fill="${escapeXmlAttr(colour)}" stroke="${escapeXmlAttr(stroke)}" stroke-width="${n(Math.max(1, width * .75))}"`;
+  const ring = (cx: number) => `<circle cx="${cx}" cy="7" r="3.5" fill="${PICTURE_PAPER}" stroke="${escapeXmlAttr(stroke)}" stroke-width="${n(Math.max(1.5, width))}"/>`;
+  switch (marker) {
+    case 'line-arrow': return `<marker ${box(12, 12, 10)}><path d="M2 1.5 L10 6 L2 10.5" ${line}/></marker>`;
+    case 'solid-arrow': case 'solid-triangle': return `<marker ${box(12, 12, 10)}><path d="M1 1 L11 6 L1 11 Z" ${solid}/></marker>`;
+    case 'triangle': return `<marker ${box(12, 12, 10)}><path d="M1 1 L11 6 L1 11 Z" ${open(fill)}/></marker>`;
+    case 'reverse-triangle': return `<marker ${box(14, 14, 11)}><path d="M11 1 L1 7 L11 13 Z" ${open(PICTURE_PAPER)}/></marker>`;
+    case 'circle': return `<marker ${box(12, 12, 10)}><circle cx="6" cy="6" r="4.5" ${open(fill)}/></marker>`;
+    case 'solid-circle': return `<marker ${box(12, 12, 10)}><circle cx="6" cy="6" r="4.5" ${solid}/></marker>`;
+    case 'diamond': return `<marker ${box(14, 14, 12)}><path d="M1 7 L7 1 L13 7 L7 13 Z" ${open(fill)}/></marker>`;
+    case 'exactly-one': return `<marker ${box(18, 14, 14)}><path d="M7 2V12M14 2V12" ${line}/></marker>`;
+    case 'many': return `<marker ${box(18, 14, 15)}><path d="M5 7H9M9 7L15 1M9 7L15 7M9 7L15 13" ${line}/></marker>`;
+    case 'zero-or-one': return `<marker ${box(18, 14, 13)}>${ring(5)}<path d="M13 2V12" ${line}/></marker>`;
+    case 'zero-or-many': return `<marker ${box(20, 14, 17)}>${ring(4.5)}<path d="M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" ${line}/></marker>`;
+    case 'one-or-many': return `<marker ${box(20, 14, 17)}><path d="M5 2V12M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" ${line}/></marker>`;
+  }
 }
 function nativeText(el: SketchElement, d: DiagnosticCollector, legacyLabel = false, placed = false, earlyComponents = false): string {
   // An emptied text stays empty; the label stands in only where no text was set (#258).
@@ -86,11 +170,14 @@ function nativeText(el: SketchElement, d: DiagnosticCollector, legacyLabel = fal
   const figure = isIconFigure(el) ? figureLayout(el, visibleText.split('\n').length) : null;
   const y = label ? label.top + font * .93 : figure ? figure.labelTop + font * .93 : el.kind === 'connector' ? el.height / 2 : plainComponent ? el.height * .58 + font * .93 : font + inset;
   const text = xmlText(visibleText, d, el);
-  return `<text${attrs({ x, y, 'font-size': font, 'font-family': SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', ...(el.kind === 'connector' ? { 'dominant-baseline': 'middle', 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 8, 'stroke-linejoin': 'round' } : { stroke: 'none' }), fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${text.split('\n').map((line, i) => `<tspan${attrs({ x, y: y + i * font * 1.2 })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
+  return `<text${attrs({ x, y, 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', ...(el.kind === 'connector' ? { 'dominant-baseline': 'middle', 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 8, 'stroke-linejoin': 'round' } : { stroke: 'none' }), fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${text.split('\n').map((line, i) => `<tspan${attrs({ x, y: y + i * font * 1.2 })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
 }
-function stickyAuthor(el: SketchElement, d: DiagnosticCollector): string {
+function stickyAuthor(el: SketchElement, d: DiagnosticCollector, canvas = false): string {
   if (el.kind !== 'sticky-note' || !el.author) return '';
-  return `<text${attrs({ x: 20, y: el.height - 20, 'font-size': Math.max(12, el.style.fontSize * .72), 'font-family': SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'], fill: safeTextColor(el, d), opacity: el.style.opacity * .82 })}>${escapeXmlText(xmlText(el.author, d, el))}</text>`;
+  // Picture 5 thins the fill of the name as the canvas does; thinning the whole text blends its edges differently.
+  if (canvas)
+    return `<text${attrs({ x: 20, y: el.height - 20, fill: safeTextColor(el, d), 'fill-opacity': .82, 'font-size': Math.max(12, el.style.fontSize * .72), 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'] })}>${escapeXmlText(xmlText(el.author, d, el))}</text>`;
+  return `<text${attrs({ x: 20, y: el.height - 20, 'font-size': Math.max(12, el.style.fontSize * .72), 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], fill: safeTextColor(el, d), opacity: el.style.opacity * .82 })}>${escapeXmlText(xmlText(el.author, d, el))}</text>`;
 }
 function annotationSvgContent(el: SketchElement, d: DiagnosticCollector): string {
   if (el.kind !== 'annotation' || !el.annotation) return '';
@@ -105,7 +192,7 @@ function annotationSvgContent(el: SketchElement, d: DiagnosticCollector): string
     const prefix = block.type === 'bullet' ? '• ' : block.type === 'numbered' ? `${numbered}. ` : block.type === 'quote' ? '❝ ' : '';
     y += size;
     const runs = block.runs.map((run, index) => `<tspan${attrs({ ...(index === 0 ? { x: 28 } : {}), 'font-weight': run.bold ? 700 : undefined, 'font-style': run.italic ? 'italic' : undefined, 'text-decoration': run.underline ? 'underline' : undefined, fill: run.color ? safeColor(run.color, d, el) : undefined })}>${index === 0 ? escapeXmlText(prefix) : ''}${escapeXmlText(xmlText(run.text, d, el))}</tspan>`).join('');
-    const output = `<text${attrs({ x: 28, y, 'font-size': size, 'font-family': SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'], 'font-weight': weight, fill: safeTextColor(el, d), opacity: el.style.opacity })}>${runs}</text>`;
+    const output = `<text${attrs({ x: 28, y, 'font-size': size, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': weight, fill: safeTextColor(el, d), opacity: el.style.opacity })}>${runs}</text>`;
     y += size * .65;
     return output;
   }).join('');
@@ -135,7 +222,7 @@ function tableSvgContent(el: SketchElement, d: DiagnosticCollector, merged: bool
       if (merges?.covered.has(cell.id)) { x += widths[columnIndex]!; return ''; }
       const align = cell.style.textAlign; const tx = align === 'center' ? x + width / 2 : align === 'right' ? x + width - 10 : x + 10;
       const value = cell.style.listStyle === 'bullet' && cell.text ? `• ${cell.text}` : cell.text;
-      const markup = `<rect${attrs({ x, y, width, height, fill: safeColor(cell.style.fill, d, el), stroke: '#cbd5e1', 'stroke-width': 1 })}/>${value ? `<text${attrs({ x: tx, y: y + 10 + cell.style.fontSize, fill: safeColor(cell.style.color, d, el), 'font-size': cell.style.fontSize, 'font-family': SVG_FONT_FAMILY[cell.style.fontFamily], 'font-weight': cell.style.fontWeight, 'text-decoration': cell.style.textDecoration, 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start' })}>${escapeXmlText(xmlText(value, d, el))}</text>` : ''}`;
+      const markup = `<rect${attrs({ x, y, width, height, fill: safeColor(cell.style.fill, d, el), stroke: '#cbd5e1', 'stroke-width': 1 })}/>${value ? `<text${attrs({ x: tx, y: y + 10 + cell.style.fontSize, fill: safeColor(cell.style.color, d, el), 'font-size': cell.style.fontSize, 'font-family': fontFamilies[cell.style.fontFamily], 'font-weight': cell.style.fontWeight, 'text-decoration': cell.style.textDecoration, 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start' })}>${escapeXmlText(xmlText(value, d, el))}</text>` : ''}`;
       x += widths[columnIndex]!; return markup;
     }).join('');
     y += heights[rowIndex]!; return output;
@@ -155,7 +242,7 @@ function cloudCardExport(el: SketchElement, componentSets: readonly ComponentSet
   const definition = componentSets.flatMap(set => set.components).find(c => c.type === el.componentType);
   const layout = cloudCardLayout(el, (el.text ?? el.label) || definition?.name || 'Component');
   const themed = cloudCardUsesThemeSurface(el, definition);
-  const fontFamily = SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'];
+  const fontFamily = fontFamilies[el.style.fontFamily ?? 'sans'];
   const titleFill = el.style.textColor ? safeColor(el.style.textColor, d, el) : CLOUD_CARD_EXPORT_COLORS.text;
   const title = layout.title.lines.map((line, index) => `<tspan${attrs({ x: layout.title.x, y: layout.title.y + index * layout.title.lineHeight })}>${escapeXmlText(xmlText(line, d, el))}</tspan>`).join('');
   const titleText = `<text${attrs({ 'font-size': CLOUD_CARD_TITLE_SIZE, 'font-family': fontFamily, 'font-weight': 650, 'text-anchor': 'middle', fill: titleFill, opacity: el.style.opacity })}>${title}</text>`;
@@ -172,7 +259,7 @@ function cloudCardExport(el: SketchElement, componentSets: readonly ComponentSet
 /** The resource card of SVG picture 1 (releases up to 0.1.8): one line per text. Only drawn to verify such a file. */
 function resourceCardSvgContentV1(el: SketchElement, d: DiagnosticCollector): string {
   if (!isResourceCard(el)) return '';
-  const fontFamily = SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'];
+  const fontFamily = fontFamilies[el.style.fontFamily ?? 'sans'];
   const titleSize = Math.max(14, el.style.fontSize);
   const descriptionSize = Math.max(10, el.style.fontSize * .65);
   const footerHeight = Math.max(28, Math.min(36, el.height * .24));
@@ -200,7 +287,7 @@ function resourceCardSvgContent(el: SketchElement, d: DiagnosticCollector, witho
   // The same layout as on the canvas: several lines per text (#254) and both looks of the card (#257).
   const layout = resourceCardLayout(el);
   const dashed = layout.look === 'dashed';
-  const fontFamily = SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'];
+  const fontFamily = fontFamilies[el.style.fontFamily ?? 'sans'];
   // Without a chosen text colour the card is written in black, as on the canvas (#189), not in its frame colour.
   const fill = el.style.textColor ? safeColor(el.style.textColor, d, el) : RESOURCE_CARD_TEXT_COLOR;
   const lines = (block: typeof layout.title, values: string[]) => values.map((line, index) => `<tspan${attrs({ x: layout.textX, y: block.y + index * block.lineHeight })}>${escapeXmlText(xmlText(line, d, el))}</tspan>`).join('');
@@ -238,7 +325,7 @@ function ticketCardSvgContent(el: SketchElement, d: DiagnosticCollector): string
   const ticket = readTicketCard(el);
   if (!ticket) return '';
   const layout = ticketCardLayout(el, ticket), colors = TICKET_CARD_COLORS, type = TICKET_CARD_TYPE;
-  const fontFamily = SVG_FONT_FAMILY[el.style.fontFamily ?? 'sans'];
+  const fontFamily = fontFamilies[el.style.fontFamily ?? 'sans'];
   const write = (value: string): string => escapeXmlText(xmlText(value, d, el));
   const line = (x: number, y: number, size: number, weight: number, fill: string, value: string, anchor?: 'middle'): string =>
     `<text${attrs({ x, y, 'font-size': size, 'font-family': fontFamily, 'font-weight': weight, 'text-anchor': anchor, 'dominant-baseline': 'central', fill })}>${write(value)}</text>`;
@@ -289,7 +376,64 @@ function svgMarker(id: string, marker: ConnectorMarker, stroke: string, width: n
 function safeIcon(node: SafeSvgElementNode): string {
   return `<${node.tag}${attrs(node.attributes)}>${node.children.map(safeIcon).join('')}</${node.tag}>`;
 }
-function nativeSvg(document: SketchDocument, d: DiagnosticCollector, embed: boolean, projectionVersion: ProjectionVersion = CURRENT_PROJECTION.svg, picture: { withoutTitle?: boolean; earlyComponents?: boolean } = {}): string {
+/** One embedded font file as a style rule. Only this form is written, and only this form is read back as fonts. */
+const FONT_RULE = /@font-face\{font-family:"[A-Za-z ]{1,40}";font-style:(?:normal|italic);font-weight:\d{1,4}(?: \d{1,4})?;src:url\(data:font\/woff2;base64,[A-Za-z0-9+/]+={0,2}\) format\("woff2"\);(?:unicode-range:U\+[0-9A-Fa-f?]{1,6}(?:-[0-9A-Fa-f]{1,6})?(?:,U\+[0-9A-Fa-f?]{1,6}(?:-[0-9A-Fa-f]{1,6})?)*;)?\}/y;
+/** Whether a style sheet holds nothing but embedded font files of a Sketchdraw picture. Such a sheet changes no shape and no text. */
+export function isEmbeddedFontSheet(css: string): boolean {
+  if (!css) return false;
+  let at = 0;
+  while (at < css.length) {
+    FONT_RULE.lastIndex = at;
+    if (!FONT_RULE.test(css)) return false;
+    at = FONT_RULE.lastIndex;
+  }
+  return true;
+}
+/** The font files of a picture as a style sheet. A file that is not what it says is refused, not written. */
+function embeddedFontSheet(fonts: readonly InteropEmbeddedFont[], used: ReadonlySet<InteropFontFamily>): string {
+  const refuse = (): never => { throw new InteropError('INVALID_FONT', 'A font to embed is not a font file of the canvas.'); };
+  // Every file is checked, also one the picture has no use for: what a caller hands over is either fonts or refused.
+  const rules = fonts.map((font) => {
+    const name = Object.hasOwn(EMBEDDED_FONT_NAME, font.family) ? EMBEDDED_FONT_NAME[font.family] : undefined;
+    const range = font.unicodeRange?.replace(/\s+/g, '');
+    if (!name || !/^(?:normal|italic)$/.test(font.style) || !/^\d{1,4}(?: \d{1,4})?$/.test(font.weight) || !/^[A-Za-z0-9+/]+={0,2}$/.test(font.data))
+      return refuse();
+    const rule = `@font-face{font-family:"${name}";font-style:${font.style};font-weight:${font.weight};src:url(data:font/woff2;base64,${font.data}) format("woff2");${range ? `unicode-range:${range};` : ''}}`;
+    return isEmbeddedFontSheet(rule) ? { family: font.family, rule } : refuse();
+  });
+  return [...new Set(rules.filter(entry => used.has(entry.family)).map(entry => entry.rule))].join('');
+}
+/** The fonts the picture of a page writes in, and the characters it writes in each (picture 5). */
+function fontNeeds(document: SketchDocument): InteropFontNeed[] {
+  const written = new Map<InteropFontFamily, string[]>();
+  const add = (family: InteropFontFamily | undefined, ...texts: Array<string | undefined>) => {
+    const filled = texts.filter((text): text is string => !!text);
+    if (filled.length) written.set(family ?? 'sans', [...(written.get(family ?? 'sans') ?? []), ...filled]);
+  };
+  for (const el of document.elements) {
+    // More than the picture shows of an element does no harm: the characters only choose the parts of a font.
+    add(el.style.fontFamily, el.text, el.label, el.description, el.author, el.annotation ? annotationPlainText(el.annotation) : undefined, isTicketCard(el) ? ticketCardPlainText(el) : undefined, ...(isResourceCard(el) ? resourceCardLinks(el).map(link => link.label) : []));
+    for (const cell of el.table?.cells ?? []) add(cell.style.fontFamily, cell.text);
+  }
+  // The signs a picture adds itself (bullets, counts, times) are Latin; so is every font's first part.
+  return [...written].map(([family, texts]) => ({ family, text: `${[...new Set(Array.from(texts.join('')))].join('')}•0123456789` }));
+}
+/**
+ * The fonts an SVG picture of the document writes in and the characters it writes, so the caller can hand the font
+ * files that hold them to the export (`fonts`).
+ */
+export function svgFontNeeds(document: SketchDocument, options: Pick<InteropExportOptions, 'pageId'> = {}): InteropFontNeed[] {
+  const full = validateDocument(document);
+  const pageId = options.pageId ?? full.pages[0]!.id;
+  return fontNeeds(full.pages.length > 1 && full.pages.some(page => page.id === pageId) ? extractPage(full, pageId) : full);
+}
+function nativeSvg(document: SketchDocument, d: DiagnosticCollector, embed: boolean, projectionVersion: ProjectionVersion = CURRENT_PROJECTION.svg, picture: { withoutTitle?: boolean; earlyComponents?: boolean; fonts?: readonly InteropEmbeddedFont[] } = {}): string {
+  const before = fontFamilies;
+  fontFamilies = projectionVersion >= 5 ? CANVAS_FONT_FAMILY : SVG_FONT_FAMILY;
+  try { return drawSvg(document, d, embed, projectionVersion, picture); }
+  finally { fontFamilies = before; }
+}
+function drawSvg(document: SketchDocument, d: DiagnosticCollector, embed: boolean, projectionVersion: ProjectionVersion, picture: { withoutTitle?: boolean; earlyComponents?: boolean; fonts?: readonly InteropEmbeddedFont[] }): string {
   // Picture 1 is what releases up to 0.1.8 wrote; it is drawn again only to verify a file of that version (#272).
   const legacy = projectionVersion < 2;
   // Picture 3 places the text of shapes and of free text as the canvas does (#277) and draws merged table cells
@@ -300,6 +444,11 @@ function nativeSvg(document: SketchDocument, d: DiagnosticCollector, embed: bool
   // Picture 4 also draws a rounded rectangle over its whole box with its corner radius, as the canvas does. Before,
   // it was the outline of its toolbar symbol, a ninth of the size smaller on every side.
   const roundedBox = projectionVersion >= 4;
+  // Picture 5 draws shapes, containers, lines, line ends and text as the canvas draws them, pixel for pixel (#316):
+  // round line ends and corners, the corner radii, dash patterns and line ends of the canvas, text hung from the top
+  // of its line and cut off at its box, the text of a connector on its field along the line, and the opacity of an
+  // element on the element as a whole. Up to picture 4 these were drawn alike, not the same.
+  const canvas = projectionVersion >= 5;
   const out = new XmlOutputBuilder();
   const map = new Map(document.elements.map(el => [el.id, el]));
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -317,24 +466,50 @@ function nativeSvg(document: SketchDocument, d: DiagnosticCollector, embed: bool
     }
   }
   const bounds = document.elements.length ? [minX, minY, maxX - minX, maxY - minY] : [0, 0, 1, 1];
-  out.append(`<svg xmlns="${SVG_NS}" viewBox="${bounds.map(n).join(' ')}"><title>${escapeXmlText(xmlText(document.title, d))}</title>`);
+  // Picture 5 states the size of the picture, so a program that shows the file shows it in its own size, and asks
+  // for the smoothing of text the app asks for on its canvas (it matters on macOS only).
+  out.append(`<svg xmlns="${SVG_NS}" viewBox="${bounds.map(n).join(' ')}"${canvas ? attrs({ width: bounds[2], height: bounds[3], style: '-webkit-font-smoothing:antialiased' }) : ''}><title>${escapeXmlText(xmlText(document.title, d))}</title>`);
   if (embed)
     out.append(`<metadata><sd:document xmlns:sd="${OWN_NS}">${encodeEnvelope(document, 'svg', projectionVersion)}</sd:document></metadata>`);
+  // The font files of the canvas, when the caller hands them over: the file then shows its text in them wherever
+  // it is opened. They are no part of the picture that is compared with the embedded document.
+  const fontSheet = canvas && picture.fonts?.length ? embeddedFontSheet(picture.fonts, new Set(fontNeeds(document).map(need => need.family))) : '';
+  if (fontSheet)
+    out.append(`<style>${fontSheet}</style>`);
+  /** The text of an element of picture 5: on a connector, in the box of an element, or as its kind always wrote it. */
+  const canvasTextOf = (el: SketchElement, index: number): string => {
+    if (el.kind === 'connector') {
+      if (shownText(el, false) !== '') diagnostic(d, el, 'FONT_RENDERING_DEPENDENT', 'Editable text depends on fonts available in the receiving application.');
+      return canvasConnectorText(el, d);
+    }
+    // The canvas writes no text onto a picture.
+    if (el.kind === 'image') return '';
+    if (!hasCanvasText(el)) return nativeText(el, d, false, true);
+    const plainText = shownText(el, false);
+    if (plainText === '') return '';
+    diagnostic(d, el, 'FONT_RENDERING_DEPENDENT', 'Editable text depends on fonts available in the receiving application.');
+    return `<defs><clipPath id="sd-${index}-clip"><rect${attrs({ width: el.width, height: el.height })}/></clipPath></defs>${canvasText(el, plainText, d, `sd-${index}-clip`)}`;
+  };
   for (let index = 0; index < document.elements.length; index++) {
-    const el = syncConnectorEndpoints(document.elements[index]!, map);
-    out.append(`<g${attrs({ id: `sd-${index}`, transform: `translate(${n(el.x)} ${n(el.y)}) rotate(${n(el.rotation)} ${n(el.width / 2)} ${n(el.height / 2)})` })}>`);
+    const synced = syncConnectorEndpoints(document.elements[index]!, map);
+    // The canvas sets the opacity on the element as a whole: text over a shape does not shine through it twice.
+    const el: SketchElement = canvas ? { ...synced, style: { ...synced.style, opacity: 1 } } : synced;
+    out.append(`<g${attrs({ id: `sd-${index}`, transform: `translate(${n(el.x)} ${n(el.y)}) rotate(${n(el.rotation)} ${n(el.width / 2)} ${n(el.height / 2)})`, opacity: canvas && synced.style.opacity !== 1 ? synced.style.opacity : undefined })}>`);
     if (el.label !== undefined)
       out.append(`<title>${escapeXmlText(xmlText(el.label, d, el))}</title>`);
     if (el.description !== undefined)
       out.append(`<desc>${escapeXmlText(xmlText(el.description, d, el))}</desc>`);
-    const paint = svgPaint(el, d);
+    const paint = canvas ? canvasPaint(el, d) : svgPaint(el, d);
     const cloud = legacy ? null : cloudCardExport(el, componentSets, d);
     const shapeVariant = effectiveShapeVariant(el);
     const markerStart = el.kind === 'connector' ? connectorStartMarker(el) : 'none';
     const markerEnd = el.kind === 'connector' ? connectorEndMarker(el) : 'none';
     if (el.kind === 'connector' && (markerStart !== 'none' || markerEnd !== 'none')) {
       const markerColor = safeColor(el.style.stroke, d, el);
-      out.append(`<defs>${svgMarker(`sd-${index}-start`, markerStart, markerColor, el.style.strokeWidth)}${svgMarker(`sd-${index}-end`, markerEnd, markerColor, el.style.strokeWidth)}</defs>`);
+      const open = el.style.fill === 'transparent' ? PICTURE_PAPER : safeColor(el.style.fill, d, el);
+      out.append(canvas
+        ? `<defs>${canvasMarker(`sd-${index}-start`, markerStart, markerColor, open, el.style.strokeWidth)}${canvasMarker(`sd-${index}-end`, markerEnd, markerColor, open, el.style.strokeWidth)}</defs>`
+        : `<defs>${svgMarker(`sd-${index}-start`, markerStart, markerColor, el.style.strokeWidth)}${svgMarker(`sd-${index}-end`, markerEnd, markerColor, el.style.strokeWidth)}</defs>`);
     }
     if (el.kind === 'sticky-note') {
       out.append(`<defs><filter id="sd-${index}-shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#18251d" flood-opacity=".18"/></filter></defs>`);
@@ -355,9 +530,10 @@ function nativeSvg(document: SketchDocument, d: DiagnosticCollector, embed: bool
       diagnostic(d, el, 'FRAME_PROJECTED_AS_VIEWPORT', 'Frame is exported as an editable outline; slide order remains in embedded document metadata.', false);
     }
     else if (shapeVariant) {
-      if (shapeVariant === 'square') out.append(`<rect x="0" y="0" width="${n(el.width)}" height="${n(el.height)}" data-sketchdraw-shape="square"${paint}/>`);
+      if (shapeVariant === 'square') out.append(`<rect x="0" y="0" width="${n(el.width)}" height="${n(el.height)}"${canvas ? ' rx="3"' : ''} data-sketchdraw-shape="square"${paint}/>`);
       else if (shapeVariant === 'circle') out.append(`<ellipse cx="${n(el.width / 2)}" cy="${n(el.height / 2)}" rx="${n(el.width / 2)}" ry="${n(el.height / 2)}" data-sketchdraw-shape="circle"${paint}/>`);
       else if (shapeVariant === 'rounded' && roundedBox) { const radius = n(roundedCornerRadius(el)); out.append(`<rect x="0" y="0" width="${n(el.width)}" height="${n(el.height)}" rx="${radius}" ry="${radius}" data-sketchdraw-shape="rounded"${paint}/>`); }
+      else if (canvas && ROUNDED_POLYGON_VARIANTS.includes(shapeVariant) && (shapeVariant !== 'diamond' || polygonCornerRadius(el) > 0)) out.append(`<g${attrs({ width: el.width, height: el.height, 'data-sketchdraw-shape': shapeVariant })}${paint}><path d="${escapeXmlAttr(roundedPolygonOutline(shapeVariant, el.width, el.height, polygonCornerRadius(el)))}"/></g>`);
       else if (shapeVariant === 'diamond') out.append(`<polygon points="${n(el.width / 2)},0 ${n(el.width)},${n(el.height / 2)} ${n(el.width / 2)},${n(el.height)} 0,${n(el.height / 2)}" data-sketchdraw-shape="diamond"${paint}/>`);
       else {
         const paths = SHAPE_PATHS[shapeVariant];
@@ -380,10 +556,13 @@ function nativeSvg(document: SketchDocument, d: DiagnosticCollector, embed: bool
       // while its colours are untouched.
       out.append(`<rect${attrs({ x: 0, y: 0, width: el.width, height: el.height, rx: cloud.layout.radius, fill: cloud.fill, stroke: cloud.stroke, 'stroke-width': Math.max(1, el.style.strokeWidth), opacity: el.style.opacity, ...(el.style.strokeDash === 'solid' ? {} : { 'stroke-dasharray': el.style.strokeDash === 'dotted' ? '2 4' : '8 6' }) })}/>`);
     }
-    else if (['container', 'component'].includes(el.kind))
+    else if (canvas && awsGroupOf(el))
       out.append(`<rect x="0" y="0" width="${n(el.width)}" height="${n(el.height)}"${paint}/>`);
+    else if (canvas && isIconFigure(el)) { /* A free-standing symbol has no box. */ }
+    else if (['container', 'component'].includes(el.kind))
+      out.append(`<rect x="0" y="0" width="${n(el.width)}" height="${n(el.height)}"${canvas ? ` rx="${n(el.kind === 'component' ? 10 : containerCornerRadius(el))}"` : ''}${paint}/>`);
     else if (el.kind === 'connector')
-      out.append(`<path d="${escapeXmlAttr(connectorPathData(el))}"${paint}${attrs({ 'marker-start': markerStart === 'none' ? undefined : `url(#sd-${index}-start)`, 'marker-end': markerEnd === 'none' ? undefined : `url(#sd-${index}-end)` })}/>`);
+      out.append(`<path d="${escapeXmlAttr(connectorPathData(el))}"${canvas ? canvasPaint(el, d, false) : paint}${attrs({ 'marker-start': markerStart === 'none' ? undefined : `url(#sd-${index}-start)`, 'marker-end': markerEnd === 'none' ? undefined : `url(#sd-${index}-end)` })}/>`);
     else if (el.kind === 'path')
       out.append(`<polyline points="${el.points!.map(p => `${n(p.x)},${n(p.y)}`).join(' ')}"${paint}/>`);
     else if (el.kind === 'image')
@@ -405,7 +584,7 @@ function nativeSvg(document: SketchDocument, d: DiagnosticCollector, embed: bool
       const tree = resolveCatalogIcon(groupTileSvg(group, safeColor(el.style.stroke, d, el))).tree;
       out.append(`<svg${attrs({ ...tree.attributes, x: groupIcon.x, y: groupIcon.y, width: groupIcon.size, height: groupIcon.size, viewBox: tree.viewBox, opacity: el.style.opacity })}>${tree.children.map(safeIcon).join('')}</svg>`);
     }
-    const visibleText = cards && isTicketCard(el) ? ticketCardSvgContent(el, d) : isResourceCard(el) ? legacy ? resourceCardSvgContentV1(el, d) : resourceCardSvgContent(el, d, picture.withoutTitle) : cloud ? picture.withoutTitle ? cloud.providerText : cloud.text : el.kind === 'annotation' ? annotationSvgContent(el, d) : ['table', 'web-embed'].includes(el.kind) ? '' : `${picture.withoutTitle ? '' : nativeText(el, d, legacy, placed, picture.earlyComponents)}${stickyAuthor(el, d)}`;
+    const visibleText = cards && isTicketCard(el) ? ticketCardSvgContent(el, d) : isResourceCard(el) ? legacy ? resourceCardSvgContentV1(el, d) : resourceCardSvgContent(el, d, picture.withoutTitle) : cloud ? picture.withoutTitle ? cloud.providerText : cloud.text : el.kind === 'annotation' ? annotationSvgContent(el, d) : ['table', 'web-embed'].includes(el.kind) ? '' : `${picture.withoutTitle ? '' : canvas ? canvasTextOf(el, index) : nativeText(el, d, legacy, placed, picture.earlyComponents)}${stickyAuthor(el, d, canvas)}`;
     const exportLink = el.kind === 'sticky-note' ? el.documentationUrl : undefined;
     out.append(exportLink
       ? `<a href="${escapeXmlAttr(exportLink)}">${visibleText}</a>`
@@ -668,11 +847,11 @@ export function prepareExport(document: SketchDocument, format: Exclude<InteropF
     diagnostic(d, undefined, 'PAGE_EXPORTED_SINGLE', `SVG contains one page ("${full.pages.find((page) => page.id === svgPageId)!.name}"); the other ${full.pages.length - 1} page(s) are not part of this file.`, false);
   if (doc.componentSets.length || (doc.commentThreads?.length ?? 0) || (doc.tasks?.length ?? 0) || Object.keys(doc.metadata).length || Object.keys(doc.assets).length || doc.elements.some(e => e.parentId || e.from || e.to || e.metadata || e.label || e.description || e.componentType || e.author || e.annotation || e.table))
     diagnostic(d, undefined, embed ? 'SEMANTICS_IN_METADATA' : 'SEMANTICS_OMITTED', embed ? 'Additional document semantics and resources are embedded as data, including information not visible on the canvas.' : 'Portable projection omits native document identity, catalog, binding and metadata semantics.', !embed);
-  const contents = format === 'svg' ? nativeSvg(doc, d, embed) : nativeDrawio(doc, d, embed);
+  const contents = format === 'svg' ? nativeSvg(doc, d, embed, CURRENT_PROJECTION.svg, options.fonts?.length ? { fonts: options.fonts } : {}) : nativeDrawio(doc, d, embed);
   // Do not produce an output whose native projection exceeds our import limits.
   parseXmlDocument(contents);
   const diagnostics = d.finalize();
-  return { format, contents, mimeType: format === 'svg' ? 'image/svg+xml' : 'application/xml', suggestedExtension: format === 'svg' ? '.svg' : '.drawio', diagnostics, requiresConfirmation: hasWarningDiagnostics(diagnostics), embedsDocument: embed };
+  return { format, contents, mimeType: format === 'svg' ? 'image/svg+xml' : 'application/xml', suggestedExtension: format === 'svg' ? '.svg' : '.drawio', diagnostics, requiresConfirmation: hasWarningDiagnostics(diagnostics), embedsDocument: embed, ...(format === 'svg' ? { embedsFonts: contents.includes('<style>@font-face{') } : {}) };
 }
 export const prepareSvgExport = (doc: SketchDocument, options?: InteropExportOptions): InteropExportResult => prepareExport(doc, 'svg', options);
 export const prepareDrawioExport = (doc: SketchDocument, options?: InteropExportOptions): InteropExportResult => prepareExport(doc, 'drawio', options);

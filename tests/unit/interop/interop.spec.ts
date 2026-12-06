@@ -74,9 +74,11 @@ describe('native projection and validated own metadata', () => {
     const walk = (node: XmlElementNode): XmlElementNode[] => [node, ...getElementChildren(node).flatMap(walk)];
     const nodes = walk(parseXmlDocument(prepareSvgExport(doc, { embedDocument: false }).contents));
     const visibleTexts = nodes.filter(n => n.local === 'text');
-    const expected = ['Label only', 'Readable component', 'Preferred text'];
+    // The name of a component is broken into the lines of the canvas (#316): two lines, each a part of the text.
+    const expected = ['Label only', 'Readablecomponent', 'Preferred text'];
     expect(visibleTexts.map(getElementTextContent)).toEqual(expected);
-    expect(visibleTexts.at(-1)!.attributes['opacity']).toBe('0');
+    // The opacity of an element stands on the element as a whole, as on the canvas.
+    expect(nodes.find(n => n.attributes['id'] === 'sd-3')!.attributes['opacity']).toBe('0');
     expect(visibleTexts.at(-1)!.attributes['fill']).toBe('#ff0000');
     const drawio = prepareDrawioExport(doc, { embedDocument: false }).contents;
     const cells = walk(parseXmlDocument(drawio)).filter(n => n.local === 'mxCell' && n.attributes['vertex'] === '1');

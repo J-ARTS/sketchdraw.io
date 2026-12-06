@@ -19,12 +19,14 @@ function connectorDocument(startMarker: ConnectorMarker = 'circle', endMarker: C
 }
 
 describe('connector interoperability', () => {
-  test('native SVG contains the routed path, endpoint markers and centered label', () => {
+  test('native SVG contains the routed path, endpoint markers and the label on its field', () => {
     const result = prepareSvgExport(connectorDocument(), { embedDocument: false });
     expect(result.contents).toContain('<path d="M 0 0 C');
     expect(result.contents).toContain('marker-start="url(#sd-2-start)"');
     expect(result.contents).toContain('marker-end="url(#sd-2-end)"');
-    expect(result.contents).toContain('dominant-baseline="middle"');
+    expect(result.contents).toContain('dominant-baseline="central"');
+    // The field that covers the line behind the text, as on the canvas (#316).
+    expect(result.contents).toMatch(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="4" fill="#ffffff"\/><text/);
     expect(result.contents).toContain('>HTTPS</tspan>');
   });
 
@@ -63,7 +65,7 @@ describe('connector interoperability', () => {
     const document = connectorDocument('solid-circle', 'solid-triangle');
     const svg = prepareSvgExport(document, { embedDocument: false });
     expect(svg.contents).toMatch(/<circle[^>]+fill="#1e293b"/);
-    expect(svg.contents).toMatch(/<path d="M1 1L12 7L1 13Z" fill="#1e293b"/);
+    expect(svg.contents).toMatch(/<path d="M1 1 L11 6 L1 11 Z" fill="#1e293b"/);
 
     const drawio = prepareDrawioExport(document, { embedDocument: false });
     expect(drawio.contents).toContain('startArrow=oval');

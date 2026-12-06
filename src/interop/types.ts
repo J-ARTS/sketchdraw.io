@@ -77,11 +77,37 @@ export interface InteropImportResult extends ImportResult {
   source: { format: InteropFormat; page?: DrawioPageInfo; /** Verified document page shown by the source projection. */ pageId?: string };
 }
 
+/** The fonts of the canvas an element style can name. */
+export type InteropFontFamily = 'sans' | 'mono' | 'roboto' | 'scribbled';
+
+/**
+ * One font file of the canvas to put into an SVG picture, so the file shows its text in that font wherever it is
+ * opened and not in a font the opening program happens to have (#316).
+ */
+export interface InteropEmbeddedFont {
+  family: InteropFontFamily;
+  /** The file as base64; WOFF2. */
+  data: string;
+  /** The weights the file holds, as CSS: one weight or a range such as `100 900`. */
+  weight: string;
+  style: 'normal' | 'italic';
+  /** The characters the file holds, as a CSS `unicode-range`; without it the file is used for every character. */
+  unicodeRange?: string;
+}
+
+/** A font an SVG picture writes text in, and the characters it writes in it. */
+export interface InteropFontNeed {
+  family: InteropFontFamily;
+  text: string;
+}
+
 export interface InteropExportOptions {
   /** SVG and Mermaid show one page: the page with this id (default: the first page). draw.io always exports every page. */
   pageId?: string;
   /** Default true; explicit false creates a portable projection without embedded envelope. */
   embedDocument?: boolean;
+  /** SVG only: font files of the canvas to embed, see `svgFontNeeds`. Without them the picture only names its fonts. */
+  fonts?: readonly InteropEmbeddedFont[];
 }
 
 export interface InteropExportResult {
@@ -92,6 +118,8 @@ export interface InteropExportResult {
   diagnostics: InteropDiagnostic[];
   requiresConfirmation: boolean;
   embedsDocument: boolean;
+  /** SVG only: whether the file holds the fonts of the canvas. */
+  embedsFonts?: boolean;
 }
 
 export function cloneDiagnostic(diag: InteropDiagnostic): InteropDiagnostic {

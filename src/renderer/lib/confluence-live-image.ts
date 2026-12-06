@@ -49,7 +49,8 @@ export async function renderLivePages(document: SketchDocument, text: { empty: s
   for (const page of document.pages) {
     if (pageIds && !pageIds.includes(page.id)) continue;
     const exported = prepareSvgExport(document, { pageId: page.id, embedDocument: false }).contents;
-    const root = /^<svg xmlns="[^"]*" viewBox="(-?[\d.e+-]+) (-?[\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)">/.exec(exported);
+    // The root names its box, and since SVG picture 5 also its size and the smoothing of its text.
+    const root = /^<svg xmlns="[^"]*" viewBox="(-?[\d.e+-]+) (-?[\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)"[^>]*>/.exec(exported);
     if (!root || !exported.endsWith('</svg>')) throw new Error('The SVG export has an unexpected shape.');
     const empty = !document.elements.some((element) => element.pageId === page.id);
     const contentWidth = empty ? 0 : Number(root[3]); const contentHeight = empty ? 0 : Number(root[4]);

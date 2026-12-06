@@ -69,7 +69,8 @@ describe('SVG export of a cloud component (#259)', () => {
   it('exports a small cloud component like the canvas draws it: no card, the symbol centred at the top', () => {
     const document = withCloudCard({ width: 100, height: 60 });
     const { surface, icon } = exported(document);
-    expect(surface.attributes['rx']).toBeUndefined();
+    // No card of a cloud component (radius 14): the plain box of a component, rounded by 10 as on the canvas (#316).
+    expect(surface.attributes['rx']).toBe('10');
     // 32 px wide, centred: (100 - 32) / 2; 15 % of the height from the top, at least 8 px.
     expect(Number(icon.attributes['x'])).toBe(34);
     expect(Number(icon.attributes['y'])).toBe(9);

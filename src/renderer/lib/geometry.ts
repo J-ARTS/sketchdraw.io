@@ -1,4 +1,4 @@
-import { effectiveShapeVariant, type Point, type ShapeVariant, type SketchElement } from '@/domain';
+import { effectiveShapeVariant, POLYGON_OUTLINES, ROUNDED_POLYGON_VARIANTS, roundedPolygonOutline, type Point, type ShapeVariant, type SketchElement } from '@/domain';
 import { connectorPolyline } from './connector-label';
 import { awsGroupOf, groupChrome } from '@/catalog/aws-groups';
 import type { Rect } from '@/renderer/state/contract';
@@ -44,40 +44,15 @@ function segmentDistance(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
-const POLYGON_SHAPES: Partial<Record<ShapeVariant, readonly Point[]>> = {
-  diamond: [{ x: .5, y: 0 }, { x: 1, y: .5 }, { x: .5, y: 1 }, { x: 0, y: .5 }],
-  triangle: [{ x: .5, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
-  'triangle-down': [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: .5, y: 1 }],
-  chevron: [{ x: 0, y: 0 }, { x: .75, y: 0 }, { x: 1, y: .5 }, { x: .75, y: 1 }, { x: 0, y: 1 }, { x: .2, y: .5 }],
-  'manual-input': [{ x: 0, y: .25 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
-  hexagon: [{ x: .2, y: 0 }, { x: .8, y: 0 }, { x: 1, y: .5 }, { x: .8, y: 1 }, { x: .2, y: 1 }, { x: 0, y: .5 }],
-  parallelogram: [{ x: .2, y: 0 }, { x: 1, y: 0 }, { x: .8, y: 1 }, { x: 0, y: 1 }],
-  'parallelogram-reverse': [{ x: 0, y: 0 }, { x: .8, y: 0 }, { x: 1, y: 1 }, { x: .2, y: 1 }],
-  trapezoid: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: .8, y: 1 }, { x: .2, y: 1 }],
-  'off-page': [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: .65 }, { x: .5, y: 1 }, { x: 0, y: .65 }],
-  pentagon: [{ x: .5, y: 0 }, { x: 1, y: .38 }, { x: .82, y: 1 }, { x: .18, y: 1 }, { x: 0, y: .38 }],
-  'loop-limit': [{ x: .25, y: 0 }, { x: .75, y: 0 }, { x: 1, y: .25 }, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 0, y: .25 }],
-};
+/** The unit polygons of the shapes; the domain owns them, so the SVG export draws the same outlines. */
+const POLYGON_SHAPES: Partial<Record<ShapeVariant, readonly Point[]>> = { ...POLYGON_OUTLINES };
 
 /** Shapes that are drawn as a polygon with an adjustable corner radius (diamond and triangles). */
-export const ROUNDABLE_POLYGONS: readonly ShapeVariant[] = ['diamond', 'triangle', 'triangle-down'];
+export const ROUNDABLE_POLYGONS: readonly ShapeVariant[] = ROUNDED_POLYGON_VARIANTS;
 
 /** SVG path of a unit polygon scaled to width x height with every corner rounded by `radius` (capped per corner). */
 export function roundedPolygonPath(variant: ShapeVariant, width: number, height: number, radius: number): string {
-  const unit = POLYGON_SHAPES[variant];
-  if (!unit) return '';
-  const points = unit.map((point) => ({ x: point.x * width, y: point.y * height }));
-  const count = points.length;
-  const parts: string[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const prev = points[(index + count - 1) % count]!; const current = points[index]!; const next = points[(index + 1) % count]!;
-    const toPrev = Math.hypot(prev.x - current.x, prev.y - current.y); const toNext = Math.hypot(next.x - current.x, next.y - current.y);
-    const reach = Math.max(0, Math.min(radius, toPrev / 2, toNext / 2));
-    const start = { x: current.x + (prev.x - current.x) / toPrev * reach, y: current.y + (prev.y - current.y) / toPrev * reach };
-    const end = { x: current.x + (next.x - current.x) / toNext * reach, y: current.y + (next.y - current.y) / toNext * reach };
-    parts.push(`${index === 0 ? 'M' : 'L'}${start.x} ${start.y}`, `Q${current.x} ${current.y} ${end.x} ${end.y}`);
-  }
-  return `${parts.join(' ')} Z`;
+  return roundedPolygonOutline(variant, width, height, radius);
 }
 
 function insidePolygon(point: Point, polygon: readonly Point[]): boolean {

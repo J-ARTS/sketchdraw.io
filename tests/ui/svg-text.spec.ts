@@ -62,8 +62,8 @@ test('rectangle, ellipse and diamond show the lines of the canvas in the SVG exp
     expect(exported.map((line) => line.text), shape.kind).toEqual(drawn.lines.map((line) => line.text));
     exported.forEach((line, at) => {
       expect(line.x, `${shape.kind} x ${at}`).toBeCloseTo(drawn.lines[at]!.x, 1);
-      // The canvas names the top of a line, the file its baseline.
-      expect(line.y - drawn.size * .93, `${shape.kind} y ${at}`).toBeCloseTo(drawn.lines[at]!.y, 1);
+      // The canvas names the top of a line, the file its baseline: the ascent of Inter below it, in whole pixels (#316).
+      expect(line.y - Math.round(drawn.size * .96875), `${shape.kind} y ${at}`).toBeCloseTo(drawn.lines[at]!.y, 1);
     });
   });
 });

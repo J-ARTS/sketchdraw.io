@@ -177,7 +177,9 @@ describe('slides as pictures (#266)', () => {
     const style = await slideFontStyle(pictures, load);
     expect(load.mock.calls).toEqual([['Inter', 'latin'], ['Inter', 'latin-ext'], ['Caveat', 'latin'], ['Caveat', 'latin-ext']]);
     expect(style.match(/@font-face/g)).toHaveLength(3);
-    expect(style).toContain('font-family:"Inter";font-style:normal;font-weight:100 900;src:url(data:font/woff2;base64,Inter/latin) format("woff2")');
+    // The fonts stand under the name the pictures ask for first: the name of the canvas (SVG picture 5, #316).
+    expect(pictures[0]!.svg).toContain('font-family="Inter Variable, Inter, system-ui, sans-serif"');
+    expect(style).toContain('font-family:"Inter Variable";font-style:normal;font-weight:100 900;src:url(data:font/woff2;base64,Inter/latin) format("woff2")');
     expect(withSlideFonts(pictures[0]!, style).startsWith(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><style>@font-face`)).toBe(true);
 
     const latin = renderSlidePictures({ ...document, elements: document.elements.filter((entry) => entry.id !== 'text:second') }, page, frames, () => '');
