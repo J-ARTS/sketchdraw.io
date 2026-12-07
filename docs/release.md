@@ -83,6 +83,18 @@ npm run sign:mac
 
 Der Befehl baut die Apple-Silicon-App aus dem aktuellen Quellstand und prüft Signatur und Hardened Runtime. Das Ergebnis liegt unter `release/local-signed/mac-arm64/Sketchdraw.app`. Bei mehreren Identitäten wählt `CSC_NAME` den SHA-1-Fingerabdruck aus der ersten Ausgabe. Für einen privaten lokalen Build genügt das Zertifikat. Zur Verteilung dient der nachfolgende Release-Weg mit Apple-Notarisierung.
 
+### Lokales Paket ohne Developer ID (nur für den eigenen Rechner)
+
+Ohne Developer-ID-Zertifikat lässt sich ein Paket bauen, das nur auf dem Rechner läuft, auf dem es gebaut wurde. Es ist ad hoc signiert, nicht notarisiert und nicht zur Weitergabe gedacht. Es genügt, damit macOS die Endung `.sketchdraw` kennt (#322): Die Verknüpfung und das Dokument-Icon wirken erst, wenn ein Paket mit diesen Einträgen installiert ist; die Entwickler-App (`npm run dev:electron`) meldet nichts beim System an.
+
+```bash
+npm run build
+npx electron-builder --mac dir --arm64 --config electron-builder.json --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false -c.directories.output=release/local-adhoc
+ditto release/local-adhoc/mac-arm64/Sketchdraw.app /Applications/Sketchdraw.app
+```
+
+Die Hardened Runtime ist dabei abgeschaltet, weil eine Ad-hoc-Signatur ohne Team die Bibliotheksprüfung der nativen Module nicht besteht. Nach dem Kopieren die App einmal öffnen; danach schlägt macOS sie für `.sketchdraw`-Dateien vor. Geprüft am 07.12.2026 auf macOS arm64: Standardprogramm `/Applications/Sketchdraw.app`, Typ `io.sketchdraw.document`, Art „Sketchdraw Document“.
+
 ### GitHub-Releases für macOS
 
 In **Settings → Environments → release-macos** die folgenden Environment-Secrets anlegen. Zertifikat und Schlüssel ausschließlich dort hinterlegen. Eine Release-Version muss auf einer Revision mit diesem Workflow getaggt werden.
