@@ -40,6 +40,9 @@ test('the built app opens the .sketchdraw file it is started with and the file t
     // Windows and Linux hand the file to the process as an argument.
     app = await electron.launch({ args: [root, first], env: cleanElectronEnv(), chromiumSandbox: true, timeout: 15_000 });
     const electronApp = app;
+    // What the main process writes: a start with a file must not leave an error of the agent access behind.
+    const mainLog: string[] = [];
+    electronApp.process().stderr?.on('data', (chunk: Buffer) => mainLog.push(chunk.toString('utf8')));
     const page = await electronApp.firstWindow();
     const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
     const canvas = page.getByTestId('whiteboard-canvas');
@@ -87,6 +90,10 @@ test('the built app opens the .sketchdraw file it is started with and the file t
     expect(await readFile(first, 'utf8')).toBe(firstText);
     expect(await readFile(second, 'utf8')).toBe(secondText);
     expect(errors).toEqual([]);
+    // The empty document the window starts with is registered for agent access and replaced at once by the file.
+    // That registration is outdated, not failed: main reports no error, and the opened documents are registered.
+    await page.waitForTimeout(500);
+    expect(mainLog.join('')).not.toContain('Error occurred in handler');
   } finally {
     if (app) await stopElectron(app);
     await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });

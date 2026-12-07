@@ -442,7 +442,8 @@ export type AgentWireServerFrame =
 
 export interface SketchdrawAgentAccessBridge {
   readonly isAvailable: boolean;
-  registerSession(session: { documentId: string; sessionEpoch: number }): Promise<AgentSessionDescriptor>;
+  /** Resolves without a descriptor when the registration was overtaken by a newer one of the same window: it is outdated, not failed. */
+  registerSession(session: { documentId: string; sessionEpoch: number }): Promise<AgentSessionDescriptor | null>;
   unregisterSession(session: { documentId: string; sessionEpoch: number }): Promise<void>;
   onRequest(handler: (request: AgentRendererRequest) => Promise<AgentRendererResponse>): () => void;
   onControl(handler: (message: AgentControlMessage) => Promise<AgentControlAck> | AgentControlAck): () => void;

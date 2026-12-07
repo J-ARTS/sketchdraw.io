@@ -34,6 +34,7 @@ export function attachRendererAgentSession(authority: DocumentAuthority, bridge:
   });
   const ready = bridge.registerSession({ documentId, sessionEpoch }).then(descriptor => {
     check();
+    if (!descriptor) throw new AgentAccessError('SESSION_CHANGED', 'Registration was overtaken by a newer one.');
     if (descriptor.documentId !== documentId || descriptor.sessionEpoch !== sessionEpoch || descriptor.webContentsGeneration !== generation) throw new AgentAccessError('SESSION_CHANGED', 'Application acknowledgment does not match.');
   }).catch(error => { dispose(); throw error; });
   function dispose(): void {

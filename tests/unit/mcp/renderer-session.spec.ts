@@ -80,3 +80,25 @@ it('does not resurrect a revoked grant when an install acknowledgment arrives la
   expect(handler.handleControl(revoke).ok).toBe(true);
   expect(handler.handleControl({ type: 'install-grant', controlId: 'late-install', ...session, grant })).toMatchObject({ ok: false, error: { code: 'ACCESS_DENIED' } });
 });
+it('a registration that was overtaken is answered without a descriptor: the session ends quietly and the next one is ready', async () => {
+  const f = await fixture();
+  const document = createDocument('Start');
+  // What Main does when the window asked for something newer while this registration was under way (#322):
+  // the first registration comes back without a descriptor, the following ones are registered as usual.
+  let calls = 0;
+  const bridge: SketchdrawAgentAccessBridge = { ...f.bridge, registerSession: session => (calls += 1) === 1 ? Promise.resolve(null) : f.bridge.registerSession(session) };
+  const first = attachRendererAgentSession(createDocumentAuthority({ controller: createController(document) }), bridge);
+  await expect(first.ready).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  // The overtaken session cleaned up after itself; disposing it again changes nothing.
+  expect(f.hasListeners()).toBe(false);
+  expect(() => first.dispose()).not.toThrow();
+  expect(f.getGrant()).toBeUndefined();
+
+  const opened = createDocument('Opened file');
+  const next = attachRendererAgentSession(createDocumentAuthority({ controller: createController(opened) }), bridge);
+  cleanup.push(() => next.dispose()); await next.ready;
+  const grant = f.getGrant(); if (!grant) throw new Error('Missing grant for the opened document.');
+  expect(grant.grant.documentId).toBe(opened.id);
+  const client = await connectAgent(grant.env); cleanup.push(() => client.close());
+  expect(await client.request('sketchdraw_read_document', { documentId: opened.id })).toMatchObject({ document: { title: 'Opened file' } });
+});

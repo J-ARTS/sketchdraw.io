@@ -66,8 +66,12 @@ export function installElectronAgentBridge(window: BrowserWindow, context: () =>
     return hostPromise;
   }
   const registerSchema = z.strictObject({ documentId: idSchema, sessionEpoch: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) });
+  // Counts what the renderer asks for, as it arrives: a registration that is still under way when the renderer has
+  // already asked for something newer belongs to a document the window no longer shows.
+  let lifecycleRequests = 0;
   ipcMain.handle(AGENT_IPC.REGISTER, async (event, raw: unknown) => {
     authorized(event); const value = registerSchema.parse(raw);
+    const request = ++lifecycleRequests;
     return serialize(async () => {
       const epoch = generation;
       const previous = active; active = undefined;
@@ -89,10 +93,17 @@ export function installElectronAgentBridge(window: BrowserWindow, context: () =>
         await host.revokeGrant(issued.grant.grantId).catch(() => {});
         throw error;
       }
+    }).catch((error: unknown) => {
+      // The window replaced its document while this registration was under way (a file opened at the start, #322):
+      // the renderer refused it because it is outdated. That is no failure, so it is answered without a descriptor
+      // instead of an error; the registration of the document the window shows now is already waiting.
+      if (request !== lifecycleRequests && error instanceof AgentAccessError) return null;
+      throw error;
     });
   });
   ipcMain.handle(AGENT_IPC.UNREGISTER, async (event, raw: unknown) => {
     authorized(event); const value = registerSchema.parse(raw);
+    lifecycleRequests += 1;
     await serialize(async () => {
       const current = active;
       if (!current || current.documentId !== value.documentId || current.sessionEpoch !== value.sessionEpoch) return;
