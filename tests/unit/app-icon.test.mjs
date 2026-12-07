@@ -106,3 +106,40 @@ test('the browser tab and the window use the shipped icon', () => {
   assert.match(file('index.html').toString('utf8'), /<link rel="icon" type="image\/png" href="\.\/app-icon\.png" \/>/);
   assert.match(file('electron/main.ts').toString('utf8'), /app-icon\.png/);
 });
+
+// Document icon (#322): what the file managers show for a `.sketchdraw` file once the app is installed.
+test('a Sketchdraw document has an icon of its own for macOS and Windows, linked from the file association', () => {
+  const config = JSON.parse(file('electron-builder.json').toString('utf8'));
+  assert.equal(config.fileAssociations[0].icon, 'document.icns');
+  assert.notDeepEqual(file('build/document.icns'), file('build/icon.icns'));
+
+  const icns = file('build/document.icns');
+  assert.equal(icns.toString('latin1', 0, 4), 'icns');
+  assert.equal(icns.readUInt32BE(4), icns.length);
+  const sizes = new Map();
+  for (let offset = 8; offset < icns.length;) {
+    const length = icns.readUInt32BE(offset + 4);
+    assert.ok(length > 8 && offset + length <= icns.length);
+    const info = pngInfo(icns.subarray(offset + 8, offset + length));
+    assert.deepEqual([info.width, info.colorType], [info.height, 6]);
+    sizes.set(icns.toString('latin1', offset, offset + 4), info.width);
+    offset += length;
+  }
+  // The same entries as the app icon, so every size the Finder asks for is there.
+  assert.deepEqual(Object.fromEntries(sizes), { ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 });
+
+  const ico = file('build/document.ico');
+  assert.deepEqual([ico.readUInt16LE(0), ico.readUInt16LE(2)], [0, 1]);
+  const declared = [];
+  for (let index = 0; index < ico.readUInt16LE(4); index++) {
+    const entry = 6 + index * 16;
+    const size = ico[entry] || 256;
+    const length = ico.readUInt32LE(entry + 8);
+    const offset = ico.readUInt32LE(entry + 12);
+    assert.ok(offset + length <= ico.length);
+    const info = pngInfo(ico.subarray(offset, offset + length));
+    assert.deepEqual([info.width, info.height, info.colorType], [size, size, 6]);
+    declared.push(size);
+  }
+  assert.deepEqual(declared, [16, 24, 32, 48, 64, 128, 256]);
+});

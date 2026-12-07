@@ -109,7 +109,13 @@ describe('file names (#322)', () => {
   });
 
   test('the installers link the ending to the app', () => {
-    const builder = JSON.parse(readFileSync('electron-builder.json', 'utf8')) as { fileAssociations?: Array<Record<string, string>> };
-    expect(builder.fileAssociations).toEqual([{ ext: 'sketchdraw', name: 'Sketchdraw Document', description: 'Sketchdraw Document', mimeType: 'application/vnd.sketchdraw+json', role: 'Editor' }]);
+    const builder = JSON.parse(readFileSync('electron-builder.json', 'utf8')) as { fileAssociations?: Array<Record<string, string>>; mac: { extendInfo?: { UTExportedTypeDeclarations?: Array<Record<string, unknown>> } } };
+    // The app is the owner of the ending, so the system suggests it by itself, and the files carry the document icon.
+    expect(builder.fileAssociations).toEqual([{ ext: 'sketchdraw', name: 'Sketchdraw Document', description: 'Sketchdraw Document', mimeType: 'application/vnd.sketchdraw+json', role: 'Editor', rank: 'Owner', icon: 'document.icns' }]);
+    // macOS learns the ending as a type of its own that is JSON, so previews and searches read it as text.
+    expect(builder.mac.extendInfo?.UTExportedTypeDeclarations).toEqual([{
+      UTTypeIdentifier: 'io.sketchdraw.document', UTTypeDescription: 'Sketchdraw Document', UTTypeConformsTo: ['public.json'], UTTypeIconFile: 'document.icns',
+      UTTypeTagSpecification: { 'public.filename-extension': ['sketchdraw'], 'public.mime-type': ['application/vnd.sketchdraw+json'] },
+    }]);
   });
 });

@@ -37,7 +37,9 @@
       "name": "Sketchdraw Document",
       "description": "Sketchdraw Document",
       "mimeType": "application/vnd.sketchdraw+json",
-      "role": "Editor"
+      "role": "Editor",
+      "rank": "Owner",
+      "icon": "document.icns"
     }
   ],
   "extraMetadata": {
@@ -49,6 +51,26 @@
     "icon": "build/icon.icns",
     "darkModeSupport": true,
     "hardenedRuntime": true,
+    "extendInfo": {
+      "UTExportedTypeDeclarations": [
+        {
+          "UTTypeIdentifier": "io.sketchdraw.document",
+          "UTTypeDescription": "Sketchdraw Document",
+          "UTTypeConformsTo": [
+            "public.json"
+          ],
+          "UTTypeIconFile": "document.icns",
+          "UTTypeTagSpecification": {
+            "public.filename-extension": [
+              "sketchdraw"
+            ],
+            "public.mime-type": [
+              "application/vnd.sketchdraw+json"
+            ]
+          }
+        }
+      ]
+    },
     "gatekeeperAssess": false,
     "artifactName": "${productName}-${version}-macos-${arch}.${ext}",
     "target": [
