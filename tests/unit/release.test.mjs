@@ -39,6 +39,10 @@ import {
 } from '../../scripts/release.mjs';
 
 const SAMPLE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+const MAC_SIGNING_ENV = { CSC_LINK: '/synthetic/app.p12', APPLE_KEYCHAIN_PROFILE: 'test-profile' };
+const MAC_SIGNING_EVIDENCE = {
+  teamId: '01234ABCDE', developerIdApplication: true, appVerified: true, dmgVerified: true, notarized: true
+};
 const OTHER_COMMIT = 'ffffffffffffffffffffffffffffffffffffffff';
 
 function createPeBuffer(machine = 0x8664, totalSize = 2048) {
@@ -153,15 +157,24 @@ function stageAllThreePlatforms(tempRoot, { version = '0.1.0', tag = 'v0.1.0', c
       releaseDir,
       stagingDir,
       minSizeBytes: 1024,
-      env: {},
+      env: fixture.platformKey === 'mac' ? MAC_SIGNING_ENV : {},
+      notarizeDmg(installerPath) {
+        assert.equal(fixture.platformKey, 'mac');
+        // Stapling changes the final bytes. Hashing and staging must happen afterwards.
+        const image = readFileSync(installerPath);
+        writeFileSync(installerPath, Buffer.concat([image.subarray(0, -512), Buffer.from('fixture ticket'), image.subarray(-512)]));
+      },
       actualPlatform: fixture.actualPlatform,
       actualArch: fixture.actualArch,
       // Unit fixture only: real installer smoke is exercised on each native release runner.
-      runInstallerSmoke({ installerPath }) {
+      runInstallerSmoke({ installerPath, env }) {
+        assert.equal(env.CSC_LINK, undefined);
+        assert.equal(env.APPLE_KEYCHAIN_PROFILE, undefined);
         return { schemaVersion: 1, passed: true, source: 'installer-extracted',
           platformKey: fixture.platformKey, version, commitSha, installerSha256: computeSha256(installerPath),
           appIsPackaged: true, appVersion: version, appArch: fixture.actualArch, sandbox: true,
           bundleHashes: Object.fromEntries(['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs'].map(file => [file, computeSha256(join(tempRoot,file))])),
+          ...(fixture.platformKey === 'mac' && { macSigning: MAC_SIGNING_EVIDENCE }),
           mcp: { initialized: true, deniedWithoutGrant: true, tools: ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document', 'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code'] } };
       },
       runElectronBuilder() {
@@ -201,7 +214,7 @@ test('electron-builder.json configures exact targets, deterministic artifact nam
   assert.deepEqual(config.mac?.target, [{ target: 'dmg', arch: ['arm64'] }]);
   assert.equal(config.dmg?.artifactName, '${productName}-${version}-macos-${arch}.${ext}');
   assert.equal(config.dmg?.writeUpdateInfo, false);
-  assert.equal(config.dmg?.sign, false);
+  assert.equal(config.mac?.hardenedRuntime, true);
 
   // Linux x64 .deb (explicit -linux-x64.${ext} so electron-builder does not emit -amd64.deb)
   assert.deepEqual(config.linux?.target, [{ target: 'deb', arch: ['x64'] }]);
@@ -323,22 +336,9 @@ test('verifyRunnerEnvironment enforces exact OS, process.arch (including arm64 o
   );
 });
 
-test('resolveSigningConfiguration uses honest ad-hoc/unsigned defaults and enables signing/notarization only when secrets exist', () => {
-  const macUnsigned = resolveSigningConfiguration('mac', {});
-  assert.equal(macUnsigned.mode, 'adhoc-unsigned');
-  assert.equal(macUnsigned.signed, false);
-  assert.equal(macUnsigned.notarized, false);
-  assert.ok(macUnsigned.extraCliArgs.includes('-c.mac.identity=-'));
-  assert.ok(macUnsigned.extraCliArgs.includes('-c.mac.notarize=false'));
-  assert.equal(macUnsigned.envOverrides.CSC_IDENTITY_AUTO_DISCOVERY, 'false');
-
-  const macSignedOnly = resolveSigningConfiguration('mac', {
-    CSC_LINK: 'base64-cert-placeholder'
-  });
-  assert.equal(macSignedOnly.mode, 'developer-id-signed');
-  assert.equal(macSignedOnly.signed, true);
-  assert.equal(macSignedOnly.notarized, false);
-
+test('macOS releases require Developer ID signing and notarization while Windows signing is optional', () => {
+  assert.throws(() => resolveSigningConfiguration('mac', {}), /Developer ID Application/);
+  assert.throws(() => resolveSigningConfiguration('mac', { CSC_LINK: 'base64-cert-placeholder' }), /notarization credentials/);
   const macNotarized = resolveSigningConfiguration('mac', {
     CSC_LINK: 'base64-cert-placeholder',
     APPLE_API_KEY: 'key',
@@ -348,7 +348,9 @@ test('resolveSigningConfiguration uses honest ad-hoc/unsigned defaults and enabl
   assert.equal(macNotarized.mode, 'developer-id-notarized');
   assert.equal(macNotarized.signed, true);
   assert.equal(macNotarized.notarized, true);
-  assert.ok(macNotarized.extraCliArgs.includes('-c.mac.notarize=true'));
+  for (const flag of ['-c.forceCodeSigning=true', '-c.mac.type=distribution', '-c.mac.notarize=true', '-c.dmg.sign=true']) {
+    assert.ok(macNotarized.extraCliArgs.includes(flag), flag);
+  }
 
   const winUnsigned = resolveSigningConfiguration('win', {});
   assert.equal(winUnsigned.mode, 'unsigned');
@@ -390,12 +392,12 @@ test('resolveSigningConfiguration signs Windows with Azure Artifact Signing only
 
   // Other platforms ignore the Azure values.
   assert.equal(resolveSigningConfiguration('linux', azure).mode, 'unsigned');
-  assert.equal(resolveSigningConfiguration('mac', azure).mode, 'adhoc-unsigned');
+  assert.throws(() => resolveSigningConfiguration('mac', azure), /Developer ID Application/);
 });
 
 test('resolveSigningConfiguration accepts a notarization profile from the default macOS keychain', () => {
   const signingIdentity = {
-    CSC_NAME: 'Developer ID Application: Test (TEAM)'
+    CSC_NAME: 'Test (01234ABCDE)'
   };
 
   const defaultKeychainProfile = resolveSigningConfiguration('mac', {
@@ -415,14 +417,9 @@ test('resolveSigningConfiguration accepts a notarization profile from the defaul
   assert.equal(explicitKeychainProfile.mode, 'developer-id-notarized');
   assert.equal(explicitKeychainProfile.notarized, true);
 
-  const keychainWithoutProfile = resolveSigningConfiguration('mac', {
-    ...signingIdentity,
-    APPLE_KEYCHAIN: '/synthetic/test.keychain-db'
-  });
-  assert.equal(keychainWithoutProfile.mode, 'developer-id-signed');
-  assert.equal(keychainWithoutProfile.signed, true);
-  assert.equal(keychainWithoutProfile.notarized, false);
-  assert.ok(keychainWithoutProfile.extraCliArgs.includes('-c.mac.notarize=false'));
+  assert.throws(() => resolveSigningConfiguration('mac', {
+    ...signingIdentity, APPLE_KEYCHAIN: '/synthetic/test.keychain-db'
+  }), /notarization credentials/);
 });
 
 function captureBuilderSettings(t, platformKey, env) {
@@ -453,26 +450,20 @@ const EMPTY_ACTIONS_SIGNING_SECRETS = Object.freeze({
   APPLE_ID: '', APPLE_APP_SPECIFIC_PASSWORD: '', APPLE_TEAM_ID: '',
 });
 
-for (const platformKey of ['mac', 'win']) {
-  test(`package ${platformKey}: unset GitHub Actions secrets never become empty certificate paths`, t => {
-    const input = { ...EMPTY_ACTIONS_SIGNING_SECRETS, PATH: '/synthetic/toolchain', UNRELATED_EMPTY: '',
-      CSC_INSTALLER_LINK: '  ', CSC_INSTALLER_KEY_PASSWORD: '', CSC_KEYCHAIN: '',
-      APPLE_KEYCHAIN: '', APPLE_KEYCHAIN_PROFILE: '\t', CSC_IDENTITY_AUTO_DISCOVERY: '' };
-    assert.deepEqual(resolveSigningConfiguration(platformKey, input), resolveSigningConfiguration(platformKey, {}));
-    const captured = captureBuilderSettings(t, platformKey, input);
-    for (const key of Object.keys(input).filter(key => /^(CSC_|WIN_CSC_|APPLE_)/.test(key))) {
-      if (key === 'CSC_IDENTITY_AUTO_DISCOVERY') continue;
-      assert.equal(Object.hasOwn(captured.env, key), false, `${key} must be absent, not empty`);
-    }
-    assert.equal(captured.env.CSC_IDENTITY_AUTO_DISCOVERY, 'false');
-    assert.equal(captured.env.PATH, input.PATH);
-    assert.equal(captured.env.UNRELATED_EMPTY, '');
-    if (platformKey === 'mac') {
-      assert.ok(captured.args.includes('-c.mac.identity=-'));
-      assert.ok(captured.args.includes('-c.mac.notarize=false'));
-    }
-  });
-}
+test('package win: unset GitHub Actions secrets never become empty certificate paths', t => {
+  const input = { ...EMPTY_ACTIONS_SIGNING_SECRETS, PATH: '/synthetic/toolchain', UNRELATED_EMPTY: '',
+    CSC_INSTALLER_LINK: '  ', CSC_INSTALLER_KEY_PASSWORD: '', CSC_KEYCHAIN: '',
+    APPLE_KEYCHAIN: '', APPLE_KEYCHAIN_PROFILE: '\t', CSC_IDENTITY_AUTO_DISCOVERY: '' };
+  assert.deepEqual(resolveSigningConfiguration('win', input), resolveSigningConfiguration('win', {}));
+  const captured = captureBuilderSettings(t, 'win', input);
+  for (const key of Object.keys(input).filter(key => /^(CSC_|WIN_CSC_|APPLE_)/.test(key))) {
+    if (key === 'CSC_IDENTITY_AUTO_DISCOVERY') continue;
+    assert.equal(Object.hasOwn(captured.env, key), false, `${key} must be absent, not empty`);
+  }
+  assert.equal(captured.env.CSC_IDENTITY_AUTO_DISCOVERY, 'false');
+  assert.equal(captured.env.PATH, input.PATH);
+  assert.equal(captured.env.UNRELATED_EMPTY, '');
+});
 
 test('package mac: complete signing and notarization values reach the builder unchanged', t => {
   const input = { ...EMPTY_ACTIONS_SIGNING_SECRETS,
@@ -511,9 +502,9 @@ test('package win: explicit empty password overrides the generic password when t
 
 test('package signing preserves deliberately empty certificate passwords and builder failures', t => {
   for (const [platformKey, input, passwordKey] of [
-    ['mac', { CSC_LINK: '/synthetic/passwordless.p12', CSC_KEY_PASSWORD: '' }, 'CSC_KEY_PASSWORD'],
+    ['mac', { ...MAC_SIGNING_ENV, CSC_LINK: '/synthetic/passwordless.p12', CSC_KEY_PASSWORD: '' }, 'CSC_KEY_PASSWORD'],
     ['win', { WIN_CSC_LINK: '/synthetic/passwordless.p12', WIN_CSC_KEY_PASSWORD: '', CSC_KEY_PASSWORD: 'wrong-global-password' }, 'WIN_CSC_KEY_PASSWORD'],
-    ['mac', { CSC_LINK: '/synthetic/app.p12', CSC_INSTALLER_LINK: '/synthetic/installer.p12', CSC_INSTALLER_KEY_PASSWORD: '' }, 'CSC_INSTALLER_KEY_PASSWORD'],
+    ['mac', { ...MAC_SIGNING_ENV, CSC_INSTALLER_LINK: '/synthetic/installer.p12', CSC_INSTALLER_KEY_PASSWORD: '' }, 'CSC_INSTALLER_KEY_PASSWORD'],
   ]) {
     const captured = captureBuilderSettings(t, platformKey, input);
     assert.equal(Object.hasOwn(captured.env, passwordKey), true);
@@ -522,13 +513,19 @@ test('package signing preserves deliberately empty certificate passwords and bui
   }
 });
 
-test('package mac: partial notarization retains the existing explicit non-notarized mode', t => {
-  const input = { ...EMPTY_ACTIONS_SIGNING_SECRETS, CSC_LINK: '/synthetic/app.p12', APPLE_API_KEY: '/synthetic/key.p8' };
-  const captured = captureBuilderSettings(t, 'mac', input);
-  assert.equal(captured.env.APPLE_API_KEY, input.APPLE_API_KEY);
-  assert.equal(Object.hasOwn(captured.env, 'APPLE_API_KEY_ID'), false);
-  assert.ok(captured.args.includes('-c.mac.notarize=false'));
-  assert.equal(resolveSigningConfiguration('mac', captured.env).mode, 'developer-id-signed');
+test('macOS packaging fails before the builder when signing or notarization is missing', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mac-release-preflight-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  createSyntheticProjectRoot(root);
+  for (const [env, expectedError] of [
+    [EMPTY_ACTIONS_SIGNING_SECRETS, /Developer ID Application/],
+    [{ ...EMPTY_ACTIONS_SIGNING_SECRETS, CSC_LINK: 'cert', APPLE_API_KEY: 'key' }, /notarization credentials/]
+  ]) {
+    assert.throws(() => packagePlatformInstaller({
+      platformKey: 'mac', rawTag: 'v0.1.0', commitSha: SAMPLE_COMMIT, rootDir: root, env,
+      actualPlatform: 'darwin', actualArch: 'arm64', runElectronBuilder: () => assert.fail('Builder started')
+    }), expectedError);
+  }
 });
 
 test('inspectBinaryFile and binary architecture verifiers validate PE, Mach-O arm64, UDIF DMG, ELF64, and Debian .deb', () => {
@@ -598,6 +595,9 @@ test('validateCollectedReleaseArtifacts accepts valid 3-platform bundle and reje
     });
 
     assert.equal(validated.length, 3);
+    const macDmg = validated.find(item => item.platformKey === 'mac');
+    assert.equal(readFileSync(macDmg.filePath).subarray(-526, -512).toString(), 'fixture ticket');
+    assert.equal(macDmg.signing.teamId, MAC_SIGNING_EVIDENCE.teamId);
     assert.deepEqual(
       validated.map((item) => item.fileName),
       [
@@ -949,6 +949,31 @@ test('missing MCP build and missing or unrelated installer smoke stop the releas
     const copy = structuredClone(manifest); corrupt(copy); writeFileSync(manifestPath, JSON.stringify(copy));
     assert.throws(() => validateCollectedReleaseArtifacts({ artifactsDir: f.artifactsDir,
       version: '0.1.0', tag: 'v0.1.0', commitSha: SAMPLE_COMMIT, minSizeBytes: 1024 }), /smoke evidence/);
+  }
+});
+
+test('publication refuses missing or inconsistent macOS signature evidence before accessing GitHub', t => {
+  const f = publishFixture(t);
+  const manifestPath = join(f.artifactsDir, 'mac', 'Sketchdraw-0.1.0-macos-arm64.dmg.manifest.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const breakEvidence = [
+    m => { delete m.signing; },
+    m => { m.signing.mode = 'adhoc-unsigned'; },
+    m => { m.signing.signed = false; },
+    m => { m.signing.notarized = false; },
+    m => { delete m.smokeVerification.macSigning; },
+    m => { m.smokeVerification.macSigning.appVerified = false; },
+    m => { m.smokeVerification.macSigning.dmgVerified = false; },
+    m => { m.smokeVerification.macSigning.developerIdApplication = false; },
+    m => { m.smokeVerification.macSigning.notarized = false; },
+    m => { m.smokeVerification.macSigning.teamId = '1234567890'; },
+    m => { m.signing.teamId = m.smokeVerification.macSigning.teamId = ''; }
+  ];
+  for (const change of breakEvidence) {
+    const copy = structuredClone(manifest);
+    change(copy);
+    writeFileSync(manifestPath, JSON.stringify(copy));
+    assert.throws(() => f.publish({ runGh: () => assert.fail('Called GitHub before signature verification') }), /Developer ID/);
   }
 });
 

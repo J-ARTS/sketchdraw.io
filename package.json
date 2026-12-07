@@ -54,6 +54,7 @@
     "build:electron": "node scripts/build-electron.mjs",
     "build": "npm run build:renderer && npm run build:electron && npm run build:mcp",
     "package": "npm run build && electron-builder --config electron-builder.json --dir",
+    "sign:mac": "node scripts/sign-local-mac.mjs",
     "package:dist": "npm run build && electron-builder --config electron-builder.json",
     "build:mcp": "node scripts/build-mcp.mjs",
     "icons:import": "node scripts/import-official-icons.mjs",

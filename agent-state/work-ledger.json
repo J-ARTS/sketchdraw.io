@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "J-ARTS/de.sketchdraw.io",
-  "updatedAt": "2026-11-22T22:57:59.777536+00:00",
+  "updatedAt": "2026-12-06T09:29:27.297574+00:00",
   "issues": [
     {
       "number": 1,
@@ -3557,6 +3557,49 @@
         "docs/contracts-interop.md"
       ],
       "nextStep": "Mit der Datei des Owners prüfen (16 Azure- und 27 Kubernetes-Icons); sie lag der Sitzung nicht vor."
+    },
+    {
+      "number": 317,
+      "title": "macOS-App lokal mit Developer ID signieren und Signatur für Releases verpflichtend machen",
+      "url": "https://github.com/J-ARTS/sketchdraw.io/issues/317",
+      "owner": "Antigravity",
+      "phase": "Release signing",
+      "status": "in_progress",
+      "estimatedEffort": {
+        "unit": "story_points",
+        "value": null,
+        "kind": "planning_estimate"
+      },
+      "dependencies": [],
+      "relatedIssues": [
+        24,
+        27
+      ],
+      "evidence": [
+        "agent-state/tasks/macos-developer-id-release.md"
+      ],
+      "nextStep": "Developer-ID-Identität verfügbar machen, Freigabe des Repositorynamens klären und signierte App sowie echten Actions-Lauf bestätigen."
+    },
+    {
+      "number": 318,
+      "title": "Quellprüfung vom 6. Dezember zu Tabellen, Jira, Fokus und draw.io-Import",
+      "url": "https://github.com/J-ARTS/sketchdraw.io/issues/318",
+      "owner": "Codex",
+      "phase": "Code review",
+      "status": "in_progress",
+      "estimatedEffort": {
+        "unit": "story_points",
+        "value": null,
+        "kind": "planning_estimate"
+      },
+      "dependencies": [],
+      "relatedIssues": [
+        267
+      ],
+      "evidence": [
+        "agent-state/tasks/2026-12-06-audit.md"
+      ],
+      "nextStep": "Vier Befunde nach Freigabe des Repositorynamens als Einzeltickets synchronisieren."
     }
   ],
   "runs": [
@@ -12193,6 +12236,30 @@
         "#265: The Electron tests were not run before 0beca7c was pushed; two of them failed in the CI on the exact key list of the bridge and were corrected afterwards."
       ],
       "nextStep": "Watch the macOS job for #297; open #266 once in PowerPoint; let Antigravity review the agent skill service."
+    },
+    {
+      "id": "codex-macos-signing-and-audit-20261206",
+      "tool": "OpenAI Codex",
+      "model": "GPT-6",
+      "issues": [
+        317,
+        318
+      ],
+      "status": "local_checks_passed_waiting_for_identity_and_repository_confirmation",
+      "startedAt": null,
+      "endedAt": null,
+      "observedSeconds": null,
+      "tokens": null,
+      "costUsd": null,
+      "artifacts": [
+        "agent-state/tasks/macos-developer-id-release.md",
+        "agent-state/tasks/2026-12-06-audit.md",
+        "docs/release.md"
+      ],
+      "concerns": [
+        "No usable Developer ID identity visible in the session. Positive Apple notarization and GitHub release evidence pending.",
+        "Repository-name approval pending for further GitHub writes."
+      ]
     }
   ],
   "evidencePolicy": {

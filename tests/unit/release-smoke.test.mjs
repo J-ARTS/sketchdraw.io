@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
+import { verifyDeveloperIdSignature, verifyMacReleaseSigning } from '../../scripts/mac-signing.mjs';
 import { cleanSmokeEnvironment, EXPECTED_MCP_TOOLS, extractInstaller, runInstallerSmoke, smokeMcpCli, withDeadline } from '../../scripts/release-installer-smoke.mjs';
 
 function fixture(t) {
@@ -12,6 +14,58 @@ function fixture(t) {
   return directory;
 }
 function write(path, text = 'fixture') { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); }
+
+const dmgPath = '/artifacts with spaces/Sketchdraw.dmg';
+const appPath = '/copied from image/Sketchdraw.app';
+const signatureDetails = 'CodeDirectory v=20500 size=520 flags=0x10000(runtime) hashes=20+7\nTeamIdentifier=01234ABCDE\n';
+
+test('release signing checks the image and extracted hardened app with Developer ID, stapler and Gatekeeper', () => {
+  const calls = [];
+  const evidence = verifyMacReleaseSigning({ dmgPath, appPath, run(command, args) {
+    calls.push([command, ...args]);
+    return args[0] === '--display' ? signatureDetails : '';
+  } });
+  assert.deepEqual(evidence, { teamId: '01234ABCDE', developerIdApplication: true, dmgVerified: true, appVerified: true, notarized: true });
+  const requirement = '-R=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
+  assert.deepEqual(calls, [
+    ['/usr/bin/codesign', '--verify', '--strict', requirement, dmgPath],
+    ['/usr/bin/codesign', '--display', '--verbose=4', dmgPath],
+    ['/usr/bin/codesign', '--verify', '--strict', '--deep', requirement, appPath],
+    ['/usr/bin/codesign', '--display', '--verbose=4', appPath],
+    ['/usr/bin/xcrun', 'stapler', 'validate', dmgPath],
+    ['/usr/bin/xcrun', 'stapler', 'validate', appPath],
+    ['/usr/sbin/spctl', '--assess', '--type', 'open', '--context', 'context:primary-signature', dmgPath],
+    ['/usr/sbin/spctl', '--assess', '--type', 'execute', appPath]
+  ]);
+});
+
+test('missing team or hardened runtime, another signer, and rejected Apple verification fail the signing gate', () => {
+  for (const [invalid, error] of [
+    [signatureDetails.replace('01234ABCDE', 'not set'), /Missing Apple signing team/],
+    [signatureDetails.replace('(runtime)', '(adhoc)'), /Missing hardened runtime/],
+    [signatureDetails.replace('01234ABCDE', 'ABCDE01234'), /different signing teams/]
+  ]) {
+    assert.throws(() => verifyMacReleaseSigning({ dmgPath, appPath, run: (_command, args) =>
+      args.at(-1) === appPath ? invalid : signatureDetails }), error);
+  }
+  for (const target of [appPath, dmgPath]) {
+    for (const step of ['--verify', 'stapler', '--assess']) {
+      assert.throws(() => verifyMacReleaseSigning({ dmgPath, appPath, run(_command, args) {
+        if (args.at(-1) === target && args[0] === step) throw new Error('Rejected by Apple tool');
+        return signatureDetails;
+      } }), /Rejected by Apple tool/);
+    }
+  }
+});
+
+test('codesign rejects the actual adhoc-signed macOS executable in the signing-only path', {
+  skip: process.platform !== 'darwin'
+}, t => {
+  const target = join(fixture(t), 'adhoc');
+  copyFileSync('/usr/bin/true', target);
+  execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', target], { stdio: 'pipe' });
+  assert.throws(() => verifyDeveloperIdSignature(target, { kind: 'app' }), /codesign --verify failed/);
+});
 
 test('DMG detach occurs even when copying the actual mounted app fails', t => {
   const directory = fixture(t);

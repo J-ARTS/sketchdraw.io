@@ -49,6 +49,12 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: node scripts/release.mjs preflight
 
+      - name: Require macOS signing support in the tagged packaging and publication scripts
+        if: steps.verify.outputs.mac_signing != 'developer-id-notarized'
+        run: |
+          echo "::error::The selected tag predates mandatory Developer ID signing and notarization."
+          exit 1
+
   ci-verification:
     name: Full CI Verification Suite
     needs: preflight
@@ -64,10 +70,10 @@ jobs:
       - preflight
       - ci-verification
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    # A fixed environment gives the OIDC token one subject (repo:<owner>/<repo>:environment:release) for tag
-    # pushes and manual runs alike, so the Azure federated credential needs only one entry (#311).
-    environment: release
+    timeout-minutes: ${{ matrix.platform == 'mac' && 120 || 45 }}
+    # Windows keeps the Azure OIDC subject for pushes and manual runs (#311).
+    # Store Apple secrets only in release-macos, outside the reach of the other legs and older workflows.
+    environment: ${{ matrix.platform == 'mac' && 'release-macos' || 'release' }}
     permissions:
       contents: read
       # Only used by the Windows leg to log in to Azure without a secret (OIDC, #311). A token is
@@ -94,6 +100,23 @@ jobs:
             artifact_name: installer-linux-x64
 
     steps:
+      - name: Check required macOS signing credentials
+        if: matrix.platform == 'mac'
+        shell: bash
+        env:
+          HAS_CERTIFICATE: ${{ secrets.CSC_LINK != '' }}
+          HAS_API_KEY: ${{ secrets.APPLE_API_KEY != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER != '' }}
+          HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          if [[ "$HAS_CERTIFICATE" != true ]]; then
+            echo "::error::Configure the Developer ID Application certificate in release-macos (CSC_LINK and its export password CSC_KEY_PASSWORD)."
+            exit 1
+          fi
+          if [[ "$HAS_API_KEY" != true && "$HAS_APPLE_ID" != true ]]; then
+            echo "::error::Configure complete Apple notarization credentials in release-macos."
+            exit 1
+          fi
+
       - name: Checkout verified commit revision
         uses: actions/checkout@v4
         with:
@@ -161,20 +184,15 @@ jobs:
           # The app only holds a role on the signing account, not on the subscription.
           allow-no-subscriptions: true
 
-      - name: Package platform installer (--publish never) and stage verified bundle
+      - name: Sign, notarize and verify macOS installer
+        if: matrix.platform == 'mac'
         env:
-          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
-          TARGET_PLATFORM: ${{ matrix.platform }}
+          TARGET_PLATFORM: mac
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.preflight.outputs.commit_sha }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           CSC_NAME: ${{ secrets.CSC_NAME }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -183,11 +201,40 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" node scripts/release.mjs package
+          if [[ -n "$APPLE_API_KEY" && -n "$APPLE_API_KEY_ID" && -n "$APPLE_API_ISSUER" ]]; then
+            key_directory=$(mktemp -d "$RUNNER_TEMP/sketchdraw-notary.XXXXXXXX")
+            trap 'rm -rf "$key_directory"' EXIT
+            (umask 077 && printf '%s\n' "$APPLE_API_KEY" > "$key_directory/AuthKey.p8")
+            export APPLE_API_KEY="$key_directory/AuthKey.p8"
+            unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD
           else
-            node scripts/release.mjs package
+            unset APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER
           fi
+          node scripts/release.mjs package
+
+      - name: Package Windows installer and stage verified bundle
+        if: matrix.platform == 'win'
+        env:
+          TARGET_PLATFORM: win
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.preflight.outputs.commit_sha }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: node scripts/release.mjs package
+
+      - name: Package Linux installer and stage verified bundle
+        if: matrix.platform == 'linux'
+        env:
+          TARGET_PLATFORM: linux
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.preflight.outputs.commit_sha }}
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" node scripts/release.mjs package
 
       - name: Upload installer smoke evidence
         if: always()

@@ -17,6 +17,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { notarizeMacDmg } from './notarize-mac-dmg.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -24,6 +25,7 @@ export const PROJECT_ROOT = resolve(__dirname, '..');
 
 export const PRODUCT_NAME = 'Sketchdraw';
 export const DEFAULT_REPOSITORY = 'J-ARTS/de.sketchdraw.io';
+const MAC_RELEASE_SIGNING = 'developer-id-notarized';
 
 /**
  * Minimum realistic installer size in bytes for production packaging (1 MB).
@@ -359,6 +361,11 @@ function hasNonEmptyEnv(env, key) {
   return typeof env[key] === 'string' && env[key].trim().length > 0;
 }
 
+export function cleanSmokeEnvironment(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([key, value]) => typeof value === 'string' &&
+    !/^(ELECTRON_RUN_AS_NODE|ELECTRON_NO_ASAR|ELECTRON_DISABLE_SANDBOX|NODE_OPTIONS|NODE_PATH|SKETCHDRAW_.*|GH_TOKEN|GITHUB_TOKEN|CSC_.*|WIN_CSC_.*|APPLE_.*)$/i.test(key)));
+}
+
 function normalizeOptionalSigningEnvironment(env) {
   const normalized = { ...env };
   const optionalKeys = [
@@ -410,39 +417,20 @@ export function resolveSigningConfiguration(platformKey, env = process.env) {
     const hasNotarizationCredentials =
       hasApiKeyNotarization || hasAppleIdNotarization || hasKeychainNotarization;
 
-    if (hasMacCert && hasNotarizationCredentials) {
-      return {
-        mode: 'developer-id-notarized',
-        signed: true,
-        notarized: true,
-        summary: 'Developer ID signed and Apple notarized',
-        extraCliArgs: ['-c.mac.notarize=true'],
-        envOverrides: {}
-      };
+    if (!hasMacCert) {
+      throw new Error('macOS releases require a Developer ID Application certificate (CSC_LINK or CSC_NAME).');
+    }
+    if (!hasNotarizationCredentials) {
+      throw new Error('macOS releases require complete Apple notarization credentials or a keychain profile.');
     }
 
-    if (hasMacCert) {
-      return {
-        mode: 'developer-id-signed',
-        signed: true,
-        notarized: false,
-        summary: 'Developer ID signed (notarization credentials not configured)',
-        extraCliArgs: ['-c.mac.notarize=false'],
-        envOverrides: {}
-      };
-    }
-
-    // Without Developer ID credentials, use ad-hoc signing ("-") so macOS arm64 (Apple Silicon)
-    // code-signature & JIT entitlement checks remain intact without fabricating certificates.
     return {
-      mode: 'adhoc-unsigned',
-      signed: false,
-      notarized: false,
-      summary: 'Ad-hoc signed for Apple Silicon arm64 compatibility (no Developer ID / notarization configured)',
-      extraCliArgs: ['-c.mac.identity=-', '-c.mac.notarize=false', '-c.mac.timestamp=none'],
-      envOverrides: {
-        CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      }
+      mode: MAC_RELEASE_SIGNING,
+      signed: true,
+      notarized: true,
+      summary: 'Developer ID signed and Apple notarized (app and DMG)',
+      extraCliArgs: ['-c.forceCodeSigning=true', '-c.mac.type=distribution', '-c.mac.notarize=true', '-c.dmg.sign=true'],
+      envOverrides: {}
     };
   }
 
@@ -836,6 +824,14 @@ export function verifyInstallerSmokeEvidence(smoke, expected) {
       smoke.mcp?.initialized !== true || smoke.mcp?.deniedWithoutGrant !== true || !Array.isArray(smoke.mcp.tools)) {
     throw new Error('Missing or mismatched real installer/app/MCP smoke evidence.');
   }
+  if (expected.platformKey === 'mac') {
+    const signing = smoke.macSigning;
+    if (typeof signing?.teamId !== 'string' || !/^[A-Z0-9]{10}$/.test(signing.teamId) || signing.developerIdApplication !== true ||
+        signing.appVerified !== true || signing.dmgVerified !== true || signing.notarized !== true ||
+        (expected.teamId && signing.teamId !== expected.teamId)) {
+      throw new Error('Missing or mismatched Developer ID signing and notarization evidence for the macOS app and DMG.');
+    }
+  }
   const tools = ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document',
     'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code'].sort();
   if (JSON.stringify([...smoke.mcp.tools].sort()) !== JSON.stringify(tools)) throw new Error('Incomplete packaged MCP tool surface.');
@@ -860,6 +856,7 @@ export function packagePlatformInstaller({
   actualPlatform = process.platform,
   actualArch = process.arch,
   runElectronBuilder = defaultRunElectronBuilder,
+  notarizeDmg = notarizeMacDmg,
   runInstallerSmoke = defaultRunInstallerSmoke,
 }) {
   const pkg = readPackageJson(rootDir);
@@ -909,6 +906,8 @@ export function packagePlatformInstaller({
     );
   }
 
+  // The builder staples the app inside the image. Staple the final DMG before measuring or hashing it.
+  if (platformKey === 'mac') notarizeDmg(installerPath, builderEnv);
   const installerStats = statSync(installerPath);
   if (!installerStats.isFile() || installerStats.size < minSizeBytes) {
     throw new Error(
@@ -928,9 +927,9 @@ export function packagePlatformInstaller({
 
   const sha256 = computeSha256(installerPath);
   const smoke = runInstallerSmoke({ platformKey, installerPath, version: verifiedEnv.version,
-    commitSha: verifiedEnv.commitSha, rootDir, releaseDir, env: builderEnv });
+    commitSha: verifiedEnv.commitSha, rootDir, releaseDir, env: cleanSmokeEnvironment(builderEnv) });
   verifyInstallerSmokeEvidence(smoke, { platformKey, version: verifiedEnv.version,
-    commitSha: verifiedEnv.commitSha, installerSha256: sha256, arch: targetSpec.arch });
+    commitSha: verifiedEnv.commitSha, installerSha256: sha256, arch: targetSpec.arch, teamId: env.APPLE_TEAM_ID });
   if (computeSha256(installerPath) !== sha256) throw new Error('Installer changed after smoke verification.');
 
   // Stage ONLY the single verified installer and its manifest file
@@ -961,7 +960,8 @@ export function packagePlatformInstaller({
       mode: signing.mode,
       signed: signing.signed,
       notarized: signing.notarized,
-      summary: signing.summary
+      summary: signing.summary,
+      ...(platformKey === 'mac' && { teamId: smoke.macSigning.teamId })
     },
     smokeVerification: smoke,
     binaryVerification: {
@@ -1207,9 +1207,14 @@ export function validateCollectedReleaseArtifacts({
       );
     }
 
+    if (platformKey === 'mac' && (manifest.signing?.mode !== MAC_RELEASE_SIGNING ||
+        manifest.signing.signed !== true || manifest.signing.notarized !== true ||
+        !/^[A-Z0-9]{10}$/.test(manifest.signing.teamId ?? ''))) {
+      throw new Error('macOS release manifest must record a notarized Developer ID signature and signing team.');
+    }
     verifyInstallerSmokeEvidence(manifest.smokeVerification, {
       platformKey, version: parsedTag.version, commitSha: normalizedCommitSha,
-      installerSha256: actualSha256, arch: spec.arch,
+      installerSha256: actualSha256, arch: spec.arch, teamId: manifest.signing?.teamId,
     });
 
     validatedArtifacts.push({
@@ -1300,7 +1305,7 @@ export function generateReleaseNotes({
     '',
     '## Hinweise zu Signierung und Ausführung',
     '',
-    '- **macOS Apple Silicon (M1/arm64 `.dmg`):** Nativ für `arm64` gebaut. Sofern keine Apple Developer ID / Notarisierungs-Secrets konfiguriert waren, ist das App-Bundle für die native Ausführung auf Apple Silicon ad-hoc signiert (`codesign --sign -`). Beim ersten Öffnen ohne Apple-Notarisierung kann macOS Gatekeeper eine Bestätigung über *Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen* erfordern.',
+    '- **macOS Apple Silicon (M1/arm64 `.dmg`):** App und Disk-Image sind mit Developer ID Application signiert und von Apple notarisiert.',
     '- **Windows x64 (NSIS `.exe`):** 64-Bit-Installer für Windows 10/11 (`x64`). Ohne hinterlegtes Authenticode-Zertifikat zeigt Windows SmartScreen beim ersten Start ggf. einen Hinweis für unsignierte Anwendungen an.',
     '- **Linux Debian/Ubuntu x64 (`.deb`):** 64-Bit-Debian-Paket (`x64`/`amd64`), installierbar über `sudo apt install ./Sketchdraw-' +
       `${version}-linux-x64.deb\`.`
@@ -1604,6 +1609,7 @@ export function runCli(argv = process.argv.slice(2)) {
       tag: verified.tag,
       version: verified.version,
       commit_sha: verified.commitSha,
+      mac_signing: MAC_RELEASE_SIGNING,
       is_prerelease: String(verified.isPrerelease)
     });
 

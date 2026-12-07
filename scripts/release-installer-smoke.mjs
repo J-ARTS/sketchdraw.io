@@ -1,22 +1,20 @@
 import assert from 'node:assert/strict';
 import { installCiSandboxProfile } from './linux-sandbox.mjs';
+import { MacSigningVerificationError, verifyMacReleaseSigning } from './mac-signing.mjs';
 import { stopElectron } from './stop-electron.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computeSha256, inspectBinaryFile, RELEASE_TARGETS } from './release.mjs';
+import { cleanSmokeEnvironment, computeSha256, inspectBinaryFile, RELEASE_TARGETS } from './release.mjs';
+
+export { cleanSmokeEnvironment };
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REQUIRED_BUNDLES = ['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs'];
 export const SHIPPED_SKILL = 'skills/sketchdraw-desktop/SKILL.md';
 export const EXPECTED_MCP_TOOLS = ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document', 'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code'];
-
-export function cleanSmokeEnvironment(env = process.env) {
-  return Object.fromEntries(Object.entries(env).filter(([key, value]) => typeof value === 'string' &&
-    !/^(ELECTRON_RUN_AS_NODE|ELECTRON_NO_ASAR|ELECTRON_DISABLE_SANDBOX|NODE_OPTIONS|NODE_PATH|SKETCHDRAW_.*|GH_TOKEN|GITHUB_TOKEN|CSC_.*|WIN_CSC_.*|APPLE_.*)$/i.test(key)));
-}
 
 export function runSmokeCommand(command, args, options = {}) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
@@ -67,7 +65,8 @@ export function extractInstaller({ platformKey, installerPath, directory, run = 
         console.warn('Owned DMG detach also failed; preserving the original extraction error.');
       }
     }
-    return { executablePath: contained(directory, join(destination, 'Sketchdraw.app/Contents/MacOS/Sketchdraw')),
+    return { appPath: contained(directory, join(destination, 'Sketchdraw.app')),
+      executablePath: contained(directory, join(destination, 'Sketchdraw.app/Contents/MacOS/Sketchdraw')),
       resourcesPath: contained(directory, join(destination, 'Sketchdraw.app/Contents/Resources')) };
   }
   if (platformKey === 'win') {
@@ -213,6 +212,9 @@ export async function runInstallerSmoke({ platformKey, installerPath, version, c
   let failure;
   try {
     const installed = extractInstaller({ platformKey, installerPath, directory, run });
+    if (platformKey === 'mac') {
+      report.macSigning = verifyMacReleaseSigning({ dmgPath: installerPath, appPath: installed.appPath });
+    }
     assert.equal(inspectBinaryFile(installed.executablePath).arch, target.arch);
     const smoke = await smokeInstalledApp({ ...installed, directory, version, arch: target.arch,
       env: cleanSmokeEnvironment(), run });
@@ -221,7 +223,8 @@ export async function runInstallerSmoke({ platformKey, installerPath, version, c
     return report;
   } catch (error) {
     failure = error;
-    report.error = `${error.name}: Installer extraction/start/adapter check failed`;
+    report.error = error instanceof MacSigningVerificationError ? error.message :
+      `${error.name}: Installer extraction/start/adapter check failed`;
     throw error;
   } finally {
     let cleanupFailed = false;
@@ -250,7 +253,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     await runInstallerSmoke({ platformKey: args.platform, installerPath: resolve(args.installer),
       version: args.version, commitSha: args.commit, outputPath: resolve(args.output) });
   } catch (error) {
-    console.error(`[release-smoke] ${error.name}: installer smoke failed (see report).`);
+    console.error(error instanceof MacSigningVerificationError ? `[release-smoke] ${error.message}` :
+      `[release-smoke] ${error.name}: installer smoke failed (see report).`);
     process.exitCode = 1;
   }
 }

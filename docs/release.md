@@ -26,7 +26,7 @@ Die App aktualisiert sich aus genau diesen drei Dateien (#237): Sie fragt `relea
 
 **Die Prüfsuite läuft nur noch beim Release (#304):** `.github/workflows/ci.yml` startet seit dem 23.11.2026 nicht mehr bei Push oder Pull Request, sondern als Teil des Release-Workflows und auf Wunsch von Hand (Actions → CI → „Run workflow“, optional mit Commit-SHA). Ein Fehler auf `main` fällt damit erst beim nächsten Release oder bei einem Handstart auf; vor dem Taggen lohnt sich deshalb ein Handstart oder der lokale Lauf der Prüfungen.
 
-CI und Packaging behalten die vorhandenen Graphify-, TypeScript-, Node-, Vitest-, Browser- und Electron-Prüfungen bei. `npm run build` erzeugt Renderer, Electron Main/Preload und den MCP-Adapter. Die drei Packaging-Jobs prüfen ihr tatsächliches Betriebssystem und ihre CPU-Architektur. Release-Parameter werden direkt über `process.env` gelesen; Windows hängt damit nicht von Bash-Variablensyntax in PowerShell ab. Nur der ausdrücklich mit `shell: bash` deklarierte Packaging-Schritt verzweigt anhand von `RUNNER_OS`, um Linux unter Xvfb auszuführen.
+CI und Packaging behalten die vorhandenen Graphify-, TypeScript-, Node-, Vitest-, Browser- und Electron-Prüfungen bei. `npm run build` erzeugt Renderer, Electron Main/Preload und den MCP-Adapter. Die drei Packaging-Jobs prüfen ihr tatsächliches Betriebssystem und ihre CPU-Architektur. Release-Parameter werden direkt über `process.env` gelesen; Windows hängt damit nicht von Bash-Variablensyntax in PowerShell ab. Der Linux-Paketierungsschritt startet unter Xvfb.
 
 `scripts/release.mjs package` verlangt diese Dateien vor dem Packaging:
 
@@ -70,13 +70,40 @@ Uploads und Veröffentlichung adressieren die geprüfte Release-ID. Es gibt kein
 
 Nach drei bestätigten Assets wird genau dieses Draft veröffentlicht und erneut gelesen. GitHub bietet hierfür keine Transaktion über Tag und Release; parallele manuelle Änderungen können weiterhin einen fehlgeschlagenen Lauf auslösen. Abweichungen werden nicht durch Überschreiben „repariert“.
 
-## Signing
+## Signierung
 
-Ohne Signing-Secrets erstellt macOS eine Ad-hoc-signierte, nicht notarisierte App; Windows ist unsigniert. Windows kann zusätzlich mit Azure Artifact Signing signiert werden (#311): Sind die Repository-Variablen `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` und `AZURE_SIGNING_PUBLISHER` gesetzt, meldet sich die Pipeline per OIDC an und signiert App und Installer (Modus `azure-artifact-signed`); eine nur teilweise Konfiguration bricht den Lauf ab. Einrichtung: [docs/signing/azure-artifact-signing.md](signing/azure-artifact-signing.md). Release-Notes weisen den Modus aus. Echte optionale `CSC_*`, `WIN_CSC_*` und `APPLE_*`-Secrets steuern Signing/Notarisierung gemäß `resolveSigningConfiguration()`. Zugangsdaten werden nicht in Manifeste oder Smoke-Berichte aufgenommen. Die Testprozesse erhalten keine Signing- oder GitHub-Zugangsdaten und keine geerbten Node-/Electron- oder Sketchdraw-Laufzeitüberschreibungen.
+### Lokale macOS-App
 
-GitHub Actions liefert fehlende Secrets als leere Strings. Vor Electron Builder werden diese optionalen leeren Pfade und Einstellungen entfernt, damit ein leeres `CSC_LINK` nicht als Checkoutverzeichnis interpretiert wird. Tatsächlich konfigurierte Werte werden unverändert weitergegeben; gültige leere Zertifikatpasswörter bleiben erhalten. Der unabhängige Review hat die optionale Erkennung eines Notarisierungsprofils im Standardkeychain als getrennten Folgefehler [#27](https://github.com/J-ARTS/de.sketchdraw.io/issues/27) erfasst. Die Ad-hoc-Auslieferung ohne Notarisierung ist davon nicht betroffen.
+Im Schlüsselbund „Anmeldung“ muss eine gültige Identität **Developer ID Application** einschließlich des privaten Schlüssels vorliegen. Der Account Holder kann sie in Xcode unter **Settings → Accounts → Team → Manage Certificates → +** erstellen. Alternativ eine passwortgeschützte `.p12` mit der vorhandenen Identität in den Schlüsselbund importieren. [Apple – Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)
 
-Native Starttests bestätigen keine Gatekeeper-/SmartScreen-Freigabe oder erfolgreichen interaktiven Installationsdialog. Linux muss die Sandbox auf dem vorgesehenen Runner tatsächlich unterstützen; ein Fehlschlag darf nicht durch Abschalten der Sandbox verborgen werden.
+```bash
+security find-identity -v -p codesigning
+npm run sign:mac
+```
+
+Der Befehl baut die Apple-Silicon-App aus dem aktuellen Quellstand und prüft Signatur und Hardened Runtime. Das Ergebnis liegt unter `release/local-signed/mac-arm64/Sketchdraw.app`. Bei mehreren Identitäten wählt `CSC_NAME` den SHA-1-Fingerabdruck aus der ersten Ausgabe. Für einen privaten lokalen Build genügt das Zertifikat. Zur Verteilung dient der nachfolgende Release-Weg mit Apple-Notarisierung.
+
+### GitHub-Releases für macOS
+
+In **Settings → Environments → release-macos** die folgenden Environment-Secrets anlegen. Zertifikat und Schlüssel ausschließlich dort hinterlegen. Eine Release-Version muss auf einer Revision mit diesem Workflow getaggt werden.
+
+| Secret | Inhalt |
+| --- | --- |
+| `CSC_LINK` | Base64-kodierte PKCS#12-Datei mit Developer-ID-Application-Zertifikat und privatem Schlüssel |
+| `CSC_KEY_PASSWORD` | Exportpasswort der PKCS#12-Datei |
+| `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | **Variante A.** Vollständiger PEM-Inhalt der `.p8` eines App-Store-Connect-Team-API-Schlüssels, Key-ID und Issuer-ID |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | **Variante B.** Apple-Account, anwendungsspezifisches Passwort und zehnstellige Team-ID |
+
+In der Schlüsselbundverwaltung unter „Meine Zertifikate“ die Signieridentität inklusive privatem Schlüssel exportieren. Das folgende Beispiel liest den Export über die Standardeingabe ein. Den Dateipfad anpassen, das Passwort in der anschließenden verdeckten Eingabe hinterlegen. Für die Notarisierung eine der beiden Varianten aus der Tabelle konfigurieren.
+
+```bash
+base64 -i "/Pfad/DeveloperID.p12" | gh secret set CSC_LINK --repo J-ARTS/sketchdraw.io --env release-macos
+gh secret set CSC_KEY_PASSWORD --repo J-ARTS/sketchdraw.io --env release-macos
+```
+
+Der macOS-Job signiert die App mit Hardened Runtime, notarisiert sie und heftet das Ticket an. Anschließend wird das signierte DMG bei Apple eingereicht und mit seinem Ticket versehen. Der Installer-Smoke prüft die Signatur der aus dem DMG kopierten App, die gemeinsame Team-ID, beide Tickets und beide Gatekeeper-Bewertungen. Erst danach wird das am SHA-256 gebundene Artefakt zur Veröffentlichung freigegeben. Bei fehlenden Secrets oder einer abgelehnten Prüfung stoppt der Release. Die Einrichtung ist beim ersten gültigen Release anhand von `smoke-mac.json` und dem heruntergeladenen DMG nachzuweisen. [Apple – Notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+Windows verwendet bei eingerichteter Azure-Konfiguration Artifact Signing mit OIDC (#311). Eine unvollständige Azure-Konfiguration bricht den Lauf ab. Die plattformspezifischen Smoke-Prozesse starten ohne Signing- oder GitHub-Zugangsdaten. [Einrichtung für Windows](signing/azure-artifact-signing.md)
 
 ## Lokale Prüfungen und native Abnahme
 

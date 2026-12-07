@@ -4168,6 +4168,70 @@
         "github-actions-agent-access-39054540682"
       ]
     },
+    "317": {
+      "exclusiveRuns": {
+        "costUsd": {
+          "knownRuns": 0,
+          "knownSubtotal": 0,
+          "total": null,
+          "unknownRuns": 0
+        },
+        "observedSeconds": {
+          "knownRuns": 0,
+          "knownSubtotal": 0,
+          "total": null,
+          "unknownRuns": 0
+        },
+        "runCount": 0,
+        "runIds": [],
+        "tokens": {
+          "knownRuns": 0,
+          "knownSubtotal": 0,
+          "total": null,
+          "unknownRuns": 0
+        }
+      },
+      "planning": {
+        "kind": "planning_estimate",
+        "unit": "story_points",
+        "value": null
+      },
+      "sharedUnallocatedRunIds": [
+        "codex-macos-signing-and-audit-20261206"
+      ]
+    },
+    "318": {
+      "exclusiveRuns": {
+        "costUsd": {
+          "knownRuns": 0,
+          "knownSubtotal": 0,
+          "total": null,
+          "unknownRuns": 0
+        },
+        "observedSeconds": {
+          "knownRuns": 0,
+          "knownSubtotal": 0,
+          "total": null,
+          "unknownRuns": 0
+        },
+        "runCount": 0,
+        "runIds": [],
+        "tokens": {
+          "knownRuns": 0,
+          "knownSubtotal": 0,
+          "total": null,
+          "unknownRuns": 0
+        }
+      },
+      "planning": {
+        "kind": "planning_estimate",
+        "unit": "story_points",
+        "value": null
+      },
+      "sharedUnallocatedRunIds": [
+        "codex-macos-signing-and-audit-20261206"
+      ]
+    },
     "32": {
       "exclusiveRuns": {
         "costUsd": {
@@ -6877,15 +6941,15 @@
         "knownRuns": 0,
         "knownSubtotal": 0,
         "total": null,
-        "unknownRuns": 14
+        "unknownRuns": 15
       },
       "observedSeconds": {
         "knownRuns": 1,
         "knownSubtotal": 2693.557,
         "total": null,
-        "unknownRuns": 13
+        "unknownRuns": 14
       },
-      "runCount": 14,
+      "runCount": 15,
       "runIds": [
         "codex-149-153-main-integration",
         "codex-149-fallback-review-fixes",
@@ -6900,13 +6964,14 @@
         "codex-2026-11-13-release-v0.1.4-186",
         "codex-2026-11-13-ticket-audit-root",
         "codex-audit-267-20261122",
+        "codex-macos-signing-and-audit-20261206",
         "codex-static-267-14001e6"
       ],
       "tokens": {
         "knownRuns": 0,
         "knownSubtotal": 0,
         "total": null,
-        "unknownRuns": 14
+        "unknownRuns": 15
       }
     },
     "OpenAI Codex + Chrome + SketchDraw npm dev:electron": {
@@ -7671,15 +7736,15 @@
       "knownRuns": 31,
       "knownSubtotal": 155.48319830000003,
       "total": null,
-      "unknownRuns": 269
+      "unknownRuns": 270
     },
     "observedSeconds": {
       "knownRuns": 127,
       "knownSubtotal": 65843.18700158296,
       "total": null,
-      "unknownRuns": 173
+      "unknownRuns": 174
     },
-    "runCount": 300,
+    "runCount": 301,
     "runIds": [
       "antigravity-annotation-attempt-056",
       "antigravity-architecture-001",
@@ -7843,6 +7908,7 @@
       "codex-laser-pointer-062",
       "codex-laser-pointer-ci-stability-064",
       "codex-live-ui-page-table-connectors-35-89-91",
+      "codex-macos-signing-and-audit-20261206",
       "codex-mcp-contract-review-001",
       "codex-mcp-independent-review-001",
       "codex-mcp-takeover-001",
@@ -7986,7 +8052,7 @@
       "knownRuns": 35,
       "knownSubtotal": 162172179,
       "total": null,
-      "unknownRuns": 265
+      "unknownRuns": 266
     }
   },
   "officialScoreClaimReady": false,
@@ -7996,9 +8062,9 @@
     "knownSubtotal": 73,
     "total": null,
     "unit": "story_points",
-    "unknownIssues": 178
+    "unknownIssues": 180
   },
   "policy": "Global/tool totals count each run once. Issue totals use exclusive runs only. Shared runs are unallocated. Elapsed run seconds are not human work hours or project elapsed time.",
   "repository": "J-ARTS/de.sketchdraw.io",
-  "updatedAt": "2026-11-22T22:57:59.777536+00:00"
+  "updatedAt": "2026-12-06T09:29:27.297574+00:00"
 }

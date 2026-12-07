@@ -26,7 +26,7 @@ The latest published release is [v0.1.10](https://github.com/J-ARTS/de.sketchdra
 - [macOS Apple Silicon / M1 – DMG](https://github.com/J-ARTS/de.sketchdraw.io/releases/download/v0.1.10/Sketchdraw-0.1.10-macos-arm64.dmg)
 - [Linux Debian/Ubuntu x64 – DEB](https://github.com/J-ARTS/de.sketchdraw.io/releases/download/v0.1.10/Sketchdraw-0.1.10-linux-x64.deb)
 
-The Windows installer is unsigned; the macOS app is ad-hoc signed and not notarized. Notes on the first start and the native checks that were run are in the release notes and in the [release process](docs/release.md).
+In v0.1.10 the Windows installer is unsigned and the macOS app carries an ad-hoc signature without notarization. Notes on the first start and the native checks that were run are in the release notes and in the [release process](docs/release.md).
 
 The pictures below show this release. The current state of `main` can be [started from source](#development).
 
