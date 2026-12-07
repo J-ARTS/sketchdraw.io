@@ -8,7 +8,7 @@ import {
   connectorEndMarker, connectorRoutePoints, connectorRoutePointsForRouting, connectorRouting, connectorStartMarker,
   moveElbowedSegment, copyPageContent, DOMAIN_LIMITS, serializeDocument,
   resolveAnchorWorldPoint, worldToElementLocalPoint,
-  type ComponentSet, type DocumentCommand, type DocumentSession, type ElementPatch,
+  type ComponentSet, type DocumentCommand, type DocumentSession, type ElementPatch, type OpenDocumentResult,
   type Point, type SketchDocument, type SketchElement, type ElementStyle, type AnnotationDocument, type TableCellStyle, type TableDocument,
   type ShapeVariant, type CommentTarget, type CommentThread, type CommentMessage, type SketchTask, effectiveShapeVariant, shapeBaseKind,
   FRAME_ORDER_METADATA_KEY, frameOrderForPage, frameOrderMetadata, nextFrameLabel, orderedFrames,
@@ -435,6 +435,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   let codeBase = snapshotSource().getSnapshot().document;
   let barrier: TransitionBarrier | null = null;
   let pendingImport: SketchDocument | null = null;
+  /** A document the operating system handed to the app, waiting for the transition that opens it (#322). */
+  let launchFile: OpenDocumentResult | null = null;
   let lastWrite: Promise<void> = Promise.resolve();
   let pendingWrites = 0;
   let spaceHeld = false;
@@ -1310,7 +1312,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   function settleTransition(success: boolean) { const resolve = transitionResult; transitionResult = null; pendingGuest = null; if (!success && pendingRoom) { pendingRoom.destroy(); } pendingRoom = null; pendingRoomRole = null; pendingRoomAccess = undefined; resolve?.(success); }
   function releaseTransition() {
     if (barrier) lifecycle().cancelTransition(barrier.token);
-    barrier = null; pendingImport = null; state.transitioning = false; settleTransition(false);
+    barrier = null; pendingImport = null; launchFile = null; state.transitioning = false; settleTransition(false);
   }
   function install(document: SketchDocument, file = freshFile(), nextGuest: GuestSession | null = null, room: CrdtDocumentController | null = null, roomRole: 'editor' | 'viewer' | null = null, access?: RoomAccess) {
     unsubscribe(); unsubscribeStatus();
@@ -1360,7 +1362,9 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       if (reason === 'open') {
         clearPluginContext();
         await bridge.plugins?.getSettings(null);
-        const result = await bridge.openDocument();
+        // A document the operating system handed to the app is already read; otherwise the user chooses one (#322).
+        const handed = launchFile; launchFile = null;
+        const result = handed ?? await bridge.openDocument();
         if (!lifecycle().isCurrent(active, draftGeneration)) throw new Error(t('Der Stand hat sich während des Öffnens geändert.'));
         if (result.status === 'opened') { const document = deserializeDocument(result.text); install(document, { ...freshFile(), handle: result.file, savedRevision: 0 }); await store.refreshPluginSettings(); notice(t('Geöffnet: {name}', { name: result.file.name })); return; }
         if (result.status === 'error') throw new Error(result.message);
@@ -3193,9 +3197,17 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     },
     whenIdle() { return lastWrite; },
     needsCloseWarning() { return needsClosePrompt(state.file, state.revision, state.hasDraft) || pendingWrites > 0 || Boolean(unknownWrite) || guest?.getStatus().hasUnresolvedOutcome === true; },
-    dispose() { disposed = true; disposeLive(); for (const timer of noticeTimers.values()) clearTimeout(timer); noticeTimers.clear(); settleTransition(false); authorityListeners.clear(); unsubscribe(); unsubscribeStatus(); if (guest) void guest.leave(); unsubscribeClose(); unsubscribeMenu(); unsubscribePluginEvents(); for (const binding of Object.values(bindings)) { try { authority?.revokeBinding(binding.bindingId); } catch (error) { if (!(error instanceof SessionAccessError && error.code === 'SESSION_CHANGED')) throw error; } } releaseLocalCrdt(); },
+    dispose() { disposed = true; disposeLive(); for (const timer of noticeTimers.values()) clearTimeout(timer); noticeTimers.clear(); settleTransition(false); authorityListeners.clear(); unsubscribe(); unsubscribeStatus(); if (guest) void guest.leave(); unsubscribeClose(); unsubscribeMenu(); unsubscribeOpenFile?.(); unsubscribePluginEvents(); for (const binding of Object.values(bindings)) { try { authority?.revokeBinding(binding.bindingId); } catch (error) { if (!(error instanceof SessionAccessError && error.code === 'SESSION_CHANGED')) throw error; } } releaseLocalCrdt(); },
   };
   const unsubscribeClose = bridge.onCloseRequested((requestId) => { void requestTransition('close', requestId); });
+  // A double-clicked `.sketchdraw` file, or the file the app was started with (#322): it replaces the open document
+  // the way "Open" does, so unsaved changes are asked about first.
+  const unsubscribeOpenFile = bridge.onOpenFile?.((result) => {
+    if (disposed) return;
+    if (state.transitioning) { notice(t('Die Datei wurde nicht geöffnet, weil gerade eine andere Aktion läuft. Bitte erneut öffnen.'), 'error'); return; }
+    launchFile = result;
+    void requestTransition('open');
+  });
   const unsubscribeMenu = bridge.onMenuCommand((command) => {
     const active = typeof document === 'undefined' ? null : document.activeElement;
     if ((command === 'undo' || command === 'redo') && active?.matches('input, textarea, [contenteditable="true"]')) { document.execCommand(command); return; }

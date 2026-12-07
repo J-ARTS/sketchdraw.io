@@ -14,7 +14,7 @@ import { loadSvgFonts } from '@/renderer/lib/svg-fonts';
 import type { DocumentAuthority } from '@/session';
 import { useWhiteboard } from '@/renderer/design-system/composables/use-whiteboard';
 import { bounds } from '@/renderer/lib/geometry';
-import { suggestFileName } from '@/renderer/lib/savestate';
+import { suggestExportName } from '@/renderer/lib/savestate';
 import ElementView from '@/renderer/design-system/organisms/ElementView.vue';
 import AppIcon from '@/renderer/design-system/atoms/AppIcon.vue';
 import AppSelect from '@/renderer/design-system/molecules/AppSelect.vue';
@@ -210,7 +210,7 @@ async function writeExport() {
   if (preview.result.format !== format.value || preview.authority !== store.getAuthority() || preview.revision !== store.state.revision || store.state.hasDraft) { error.value = t('Bitte die Exportvorschau für den aktuellen Stand neu erstellen.'); return; }
   const own = serial; busy.value = true; error.value = '';
   try {
-    const name = suggestFileName(preview.title).replace(/\.sketchdraw\.json$/, preview.result.suggestedExtension);
+    const name = suggestExportName(preview.title, preview.result.suggestedExtension);
     const result = await bridge.exportFile(preview.result.contents, name, preview.result.format);
     if (own !== serial || preview.authority !== store.getAuthority()) return;
     if (result.status === 'error') error.value = t('Export fehlgeschlagen: {message}', { message: result.message });

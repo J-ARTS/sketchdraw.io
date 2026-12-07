@@ -22,6 +22,10 @@ export const IPC_CHANNELS = Object.freeze({
   INVITE_LINK_EVENT: 'sketchdraw:collaboration:invite-link',
   /** The renderer takes (and thereby clears) the pending validated link fragment. */
   INVITE_LINK_TAKE: 'sketchdraw:collaboration:take-invite-link',
+  /** Main announces a document the operating system handed to the app (#322); the event carries no path. */
+  OPEN_FILE_EVENT: 'sketchdraw:file:open-file',
+  /** The renderer takes (and thereby clears) that document: main reads and validates it and answers like `openDocument`. */
+  OPEN_FILE_TAKE: 'sketchdraw:file:take-open-file',
   /** The renderer asks for the update status, a check, an installation or changes the automatic check (#237). */
   UPDATE_INVOKE: 'sketchdraw:updates:invoke',
   /** Main reports every change of the update status. */

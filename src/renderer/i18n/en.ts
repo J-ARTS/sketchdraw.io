@@ -1507,6 +1507,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Bahn hinzufügen": "Add lane",
   "Bahn hinzugefügt.": "Lane added.",
   "Bahn verschoben.": "Lane moved.",
+  "Die Datei wurde nicht geöffnet, weil gerade eine andere Aktion läuft. Bitte erneut öffnen.": "The file was not opened because another action is running. Please open it again.",
   "Bahn {index}": "Lane {index}",
   "Bedingung": "Condition",
   "Benutzeraufgabe": "User task",

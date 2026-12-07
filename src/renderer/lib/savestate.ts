@@ -4,7 +4,8 @@ import { PRISTINE_DOCUMENT_TEXT, SAVE_STATUS_TEXT } from './messages';
 
 export interface SaveStatusView { status: SaveStatus; text: string }
 
-const FILE_EXTENSION = '.sketchdraw.json';
+/** The ending of a Sketchdraw document (#322). The content is JSON; files named `.sketchdraw.json` open as before. */
+export const FILE_EXTENSION = '.sketchdraw';
 const FALLBACK_BASE_NAME = 'Unbenanntes Diagramm'; // file names stay language-independent
 const MAX_BASE_NAME_LENGTH = 100;
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -61,4 +62,9 @@ export function suggestFileName(title: string): string {
   if (base === '') base = FALLBACK_BASE_NAME;
   if (WINDOWS_RESERVED_NAME.test(base)) base = `${base}_`;
   return `${base}${FILE_EXTENSION}`;
+}
+
+/** The name for an export of the document: the suggested file name with another ending, such as `.svg`. */
+export function suggestExportName(title: string, extension: string): string {
+  return `${suggestFileName(title).slice(0, -FILE_EXTENSION.length)}${extension}`;
 }

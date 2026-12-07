@@ -261,6 +261,28 @@ export function createPreloadDesktopBridge(
       return () => { active = false; ipc.removeListener(IPC_CHANNELS.INVITE_LINK_EVENT, wrapped); };
     },
 
+    onOpenFile(listener: (result: OpenDocumentResult) => void): () => void {
+      // What main answers is an opened document or the reason it could not be opened; anything else is dropped.
+      const isOpenDocumentResult = (value: unknown): value is OpenDocumentResult => {
+        if (typeof value !== 'object' || value === null) return false;
+        const result = value as { status?: unknown; text?: unknown; file?: unknown; message?: unknown };
+        if (result.status === 'opened') return typeof result.text === 'string' && typeof result.file === 'object' && result.file !== null;
+        return result.status === 'error' && typeof result.message === 'string';
+      };
+      if (typeof listener !== 'function') throw new Error('onOpenFile requires a listener function.');
+      let active = true;
+      // Main keeps the path until it is taken, so a file the app was started with is not lost before this listener.
+      const take = (): void => {
+        void ipc.invoke(IPC_CHANNELS.OPEN_FILE_TAKE).then((value) => {
+          if (active && isOpenDocumentResult(value)) listener(value);
+        }).catch(() => undefined);
+      };
+      const wrapped = (): void => take();
+      ipc.on(IPC_CHANNELS.OPEN_FILE_EVENT, wrapped);
+      take();
+      return () => { active = false; ipc.removeListener(IPC_CHANNELS.OPEN_FILE_EVENT, wrapped); };
+    },
+
     onCloseRequested(listener: (requestId: string) => void): () => void {
       if (typeof listener !== 'function') {
         throw new Error('onCloseRequested requires a listener function.');

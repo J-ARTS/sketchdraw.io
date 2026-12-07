@@ -347,6 +347,18 @@ export class DocumentPersistenceService {
       return { status: 'cancelled' };
     }
 
+    return this.openDocumentAtPath(rawPath);
+  }
+
+  /**
+   * Opens the document at a path the operating system handed to the app: a file the app was started with or that
+   * was opened with it (#322). It takes the same way as a file chosen in the dialog: size limit, validation, handle.
+   * Only Electron Main calls this, with a path it received itself; a renderer cannot name a path.
+   */
+  public async openDocumentAtPath(rawPath: string): Promise<OpenDocumentResult> {
+    if (typeof rawPath !== 'string' || rawPath.trim().length === 0 || rawPath.includes('\0')) {
+      return { status: 'error', code: 'FILE_NOT_FOUND', message: 'The document path is not valid.' };
+    }
     const selectedPath = path.resolve(rawPath);
     let canonicalPath: string;
     try {

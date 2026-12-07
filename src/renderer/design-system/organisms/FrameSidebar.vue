@@ -12,7 +12,7 @@ import { useWhiteboard } from '@/renderer/design-system/composables/use-whiteboa
 import { slideNotes, MAX_SLIDE_NOTES_LENGTH } from '@/renderer/lib/slide-notes';
 import { rasterizeSvgToPng } from '@/renderer/lib/confluence-live-image';
 import { bytesToBase64 } from '@/renderer/lib/pptx';
-import { suggestFileName } from '@/renderer/lib/savestate';
+import { suggestExportName } from '@/renderer/lib/savestate';
 import { buildSlideDeck } from '@/renderer/lib/slide-export';
 import { loadSlideFont } from '@/renderer/lib/slide-fonts';
 
@@ -97,7 +97,7 @@ async function exportPowerPoint(): Promise<void> {
       rasterize: rasterizeSvgToPng, loadFont: loadSlideFont,
     });
     if (own !== exportRun || authority !== store.getAuthority()) return;
-    const name = suggestFileName(snapshot.document.title).replace(/\.sketchdraw\.json$/, '.pptx');
+    const name = suggestExportName(snapshot.document.title, '.pptx');
     const result = await bridge.exportFile(bytesToBase64(deck), name, 'pptx');
     if (own !== exportRun) return;
     if (result.status === 'error') exportNote.value = { kind: 'error', text: t('Export fehlgeschlagen: {message}', { message: result.message }) };

@@ -45,6 +45,7 @@ import {
 import { DirectService } from './direct-service';
 import { PeerRelayHelper } from './peer-relay-service';
 import { APP_LINK_SCHEME, findAppLink, parseAppLink } from '../src/collaboration/hdht/app-link';
+import { documentPathFromArguments, isDocumentPath } from './launch-file';
 import { serviceAdTopic, sessionAdTopic } from '../relay/hub.mjs';
 import { DocumentPersistenceService } from './persistence';
 import { PluginService } from './plugin-service';
@@ -120,6 +121,30 @@ app.on('open-url', (event, url) => {
 // Windows and Linux start a process with the link as an argument. The app keeps allowing several instances, so a link
 // opens its own window there and the document of a running instance stays untouched.
 deliverInviteLink(findAppLink(process.argv));
+
+/** A document the operating system handed to the app, kept as a path until the renderer takes it (#322). */
+let pendingOpenFile: string | null = null;
+
+/** Takes only a path with a document ending; the file is read and validated when the renderer takes it. */
+function deliverOpenFile(filePath: string | null): void {
+  if (!filePath || !isDocumentPath(filePath)) return;
+  pendingOpenFile = path.resolve(filePath);
+  const win = mainWindow;
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+    focusMainWindow();
+    win.webContents.send(IPC_CHANNELS.OPEN_FILE_EVENT);
+  } else if (app.isReady() && activeTarget) {
+    void createMainWindow(activeTarget);
+  }
+}
+
+// macOS hands a double-clicked file to the app through this event, possibly before the app is ready.
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  deliverOpenFile(filePath);
+});
+// Windows and Linux start a process with the file as an argument; like a link, it opens in its own window there.
+deliverOpenFile(documentPathFromArguments(process.argv, app.isPackaged));
 
 function sendDirectEvent(event: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.DIRECT_EVENT, event);
@@ -474,6 +499,14 @@ function registerIpcHandlers(persistence: DocumentPersistenceService, plugins: P
     const link = pendingInviteLink;
     pendingInviteLink = null;
     return link;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.OPEN_FILE_TAKE, async (event): Promise<OpenDocumentResult | null> => {
+    const check = validateIpcSender(event as unknown as IpcSenderEventLike, getCurrentSecurityContext());
+    if (!check.ok) throw new Error(check.reason);
+    const filePath = pendingOpenFile;
+    pendingOpenFile = null;
+    return filePath ? persistence.openDocumentAtPath(filePath) : null;
   });
 
   ipcMain.handle(IPC_CHANNELS.DIRECT_INVOKE, async (event, rawPayload: unknown): Promise<unknown> => {

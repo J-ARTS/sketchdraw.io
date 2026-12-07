@@ -441,6 +441,12 @@ export interface DesktopBridge {
   readonly direct?: import('../collaboration/hdht/types').DirectBridge;
   /** Optional desktop-only capability: session links (`sketchdraw://join#…`) the app was opened with, as link fragments. */
   onInviteLink?(listener: (link: string) => void): () => void;
+  /**
+   * Optional desktop-only capability: a document the operating system handed to the app, by a double click on a
+   * `.sketchdraw` file or as an argument at the start (#322). It arrives read and validated, like the result of
+   * `openDocument`; an unreadable file arrives as its error.
+   */
+  onOpenFile?(listener: (result: OpenDocumentResult) => void): () => void;
   /** Optional desktop-only capability: volunteer relay helper; the session mode runs it while a session is active. */
   readonly helper?: import('../collaboration/hdht/types').HelperBridge;
   /** Optional desktop-only capability: check for a newer release and install it. */

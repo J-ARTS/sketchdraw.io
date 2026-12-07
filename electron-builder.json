@@ -31,6 +31,15 @@
       ]
     }
   ],
+  "fileAssociations": [
+    {
+      "ext": "sketchdraw",
+      "name": "Sketchdraw Document",
+      "description": "Sketchdraw Document",
+      "mimeType": "application/vnd.sketchdraw+json",
+      "role": "Editor"
+    }
+  ],
   "extraMetadata": {
     "main": "dist-electron/main.cjs",
     "homepage": "https://github.com/J-ARTS/de.sketchdraw.io"
