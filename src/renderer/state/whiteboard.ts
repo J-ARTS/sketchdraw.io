@@ -44,7 +44,7 @@ import {
 } from './pages';
 import { anchorPoint, nearestSideAnchor, planQuickConnect, QUICK_SIDES, quickConnectCopy } from '../lib/quick-connect';
 import { SWAPPABLE_KINDS } from '../lib/shapes';
-import { elementClipboardPayload, missingComponentSets, parseElementClipboard, planElementPaste } from './element-clipboard';
+import { elementClipboardPayload, missingComponentSets, parseElementClipboard, planElementPaste, type ElementPastePlan } from './element-clipboard';
 import { CUSTOM_COMPONENT_LIMITS, CUSTOM_COMPONENTS_FILE_MAX_BYTES, normalizeComponentName, useCustomComponents, type CustomComponentImportResult } from '../lib/custom-components';
 import { addSequenceLifeline, addSequenceMessage, moveSequenceMessage, selectedLifeline, sequenceSelection, toggleSequenceNumbers, withSequenceLayout, type SequenceEdit, type SequenceTexts } from '../lib/sequence-diagram';
 import { isSequenceFragment, isSequenceLifeline, planSequence, readSequence, sequenceRole } from '../lib/sequence-model';
@@ -53,9 +53,9 @@ import { diagramCodeDiagnostics, diagramCodeView } from '../lib/diagram-code';
 import { MERMAID_CODE_KEY, mermaidCodeOf, mermaidDiagramName, MermaidRenderError, renderMermaidImage } from '../lib/mermaid-render';
 import { parseFlowCode } from '../lib/flow-code';
 import { planFlow, readFlow } from '../lib/flow-model';
-import { planAddLane, poolOf, swimlaneRole, withSwimlaneLayout } from '../lib/bpmn';
+import { laneRemovalChanges, laneSlotAt, lanesOf, lanesToAdd, planAddLane, planDragLane, planInsertLanes, planShiftLane, poolAt, poolOf, swimlaneRole, withSwimlaneLayout, wrapLanesInPool } from '../lib/bpmn';
 import { adjustTableMerges, formatTableMerges, mergeCells, parseTableMerges, TABLE_MERGES_KEY, unmergeCells, type TableMerge } from '../lib/table-merge';
-import { CONNECTOR_LABEL_POSITION_KEY, connectorLabelCentre, connectorLabelGripDrop, connectorLabelPosition, formatConnectorLabelPosition, nearestConnectorPosition, pointOnConnector } from '../lib/connector-label';
+import { CONNECTOR_LABEL_POSITION_KEY, connectorLabelCentre, connectorLabelGripDrop, connectorLabelPosition, formatConnectorLabelPosition, nearestConnectorPosition, overConnectorLabel, pointOnConnector } from '../lib/connector-label';
 import {
   clampEraserRadius, clampPencilOpacity, clampPencilSize,
   ERASER_RADIUS_DEFAULT, PENCIL_OPACITY_DEFAULT, PENCIL_SIZE_DEFAULT, pencilOption,
@@ -92,6 +92,12 @@ type Gesture = {
   guideFrame?: { block: Rect | null; others: Rect[] };
   /** A press on a text line of the already selected resource card: released without a drag, it edits that line (#189). */
   editField?: ResourceCardField;
+  /** A lane of a pool is dragged up or down to another place among the lanes (#321). */
+  lane?: boolean;
+  /** The order the lanes get when the dragged lane is let go; null while it is the order they have. */
+  laneDrop?: DocumentCommand | null;
+  /** A press on the text of this connector: released without a drag, it edits the text (#320). */
+  editLabel?: string;
   connectorPoints?: Point[];
   connectorPointIndex?: number;
   connectorSegmentIndex?: number;
@@ -465,7 +471,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       return;
     }
     try {
-      const plan = planElementPaste(payload, state.document, at, uid);
+      const plan = pasteAsLanes(planElementPaste(payload, state.document, at, uid), at, Boolean(lastPointerScreen));
       if (await dispatch(plan.command, revision)) {
         setSelection(plan.selection);
         state.tool = 'select';
@@ -855,13 +861,40 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   function deleteCommand(ids: readonly string[]): DocumentCommand {
     const removed = new Set(ids);
     const removesFrame = state.frameSlides.some((frame) => removed.has(frame.id));
-    if (!removesFrame) return { type: 'delete', ids: [...ids] };
-    // The order is kept for the whole document: frames of other pages stay in it (#289).
-    const remaining = orderedFrames(state.document).filter((frame) => !removed.has(frame.id)).map((frame) => frame.id);
-    return { type: 'batch', commands: [
-      { type: 'delete', ids: [...ids] },
-      { type: 'set-metadata', patch: { [FRAME_ORDER_METADATA_KEY]: frameOrderMetadata(remaining) } },
-    ] };
+    // A deleted lane leaves no gap in its pool: the lanes below move up, the pool gets shorter (#321).
+    const closing = laneRemovalChanges(state.document, ids);
+    const commands: DocumentCommand[] = [{ type: 'delete', ids: [...ids, ...(closing?.alsoDelete ?? [])] }];
+    if (closing) commands.push(closing.update);
+    if (removesFrame) {
+      // The order is kept for the whole document: frames of other pages stay in it (#289).
+      const remaining = orderedFrames(state.document).filter((frame) => !removed.has(frame.id)).map((frame) => frame.id);
+      commands.push({ type: 'set-metadata', patch: { [FRAME_ORDER_METADATA_KEY]: frameOrderMetadata(remaining) } });
+    }
+    return commands.length === 1 ? commands[0]! : { type: 'batch', commands };
+  }
+  /**
+   * Copied lanes are put in as lanes (#321): into the pool under the pointer, at the boundary between lanes that is
+   * nearest to it, and where no pool is into a pool of their own. Anything else is pasted as it was planned.
+   */
+  function pasteAsLanes(plan: ElementPastePlan, at: Point, pointed: boolean): ElementPastePlan {
+    const add = plan.command.type === 'add' ? plan.command : plan.command.type === 'batch' ? plan.command.commands.find((command) => command.type === 'add') : undefined;
+    if (add?.type !== 'add' || !lanesToAdd(add.elements)) return plan;
+    const before = plan.command.type === 'batch' ? plan.command.commands.filter((command) => command !== add) : [];
+    const under = poolAt(pageEls(), at);
+    // Without a pointer on the canvas (a paste from a menu) the lanes go below the selected lane.
+    const chosen = pointed ? undefined : selected()[0];
+    const pool = under ?? poolOf(state.document, chosen);
+    if (pool) {
+      const lanes = lanesOf(state.document, pool.id);
+      const slot = under ? laneSlotAt(state.document, pool.id, at.y) : swimlaneRole(chosen) === 'lane' ? lanes.findIndex((lane) => lane.id === chosen!.id) + 1 : lanes.length;
+      const put = planInsertLanes(state.document, pool, add.elements, slot);
+      if (!put) return plan;
+      return { command: { type: 'batch', commands: [...before, ...(put.update ? [put.update] : []), { ...add, elements: put.elements }] }, selection: put.selection };
+    }
+    const own = wrapLanesInPool(add.elements, uid('container'), t('Pool'));
+    if (!own) return plan;
+    const added: DocumentCommand = { ...add, elements: own.elements };
+    return { command: before.length ? { type: 'batch', commands: [...before, added] } : added, selection: own.selection };
   }
   function hit(p: Point) { return [...pageEls()].reverse().find((e) => hitElement(e, p, 7 / state.viewport.zoom)); }
   /** Segment handles are only shown on screen-space segments at least this long (px). */
@@ -1615,6 +1648,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       if (state.tool === 'text' && kind === 'draw') { store.startTextEdit(); if ((state.textEdit as WhiteboardState['textEdit'])) (state.textEdit as unknown as NonNullable<WhiteboardState['textEdit']>).box = { x: point.x - 120, y: point.y, width: 240, height: 48 }; return; }
       if (state.tool === 'image') return;
       const editField = kind === 'move' && target && !input.shiftKey && state.selection.length === 1 && state.selection[0] === target.id ? cardFieldAt(target, point) : null;
+      // The text of an arrow is edited by a click on it; a drag that starts there moves the arrow as before (#320).
+      const editLabel = kind === 'move' && target?.kind === 'connector' && !input.shiftKey && overConnectorLabel(target, worldToElementLocalPoint(target, point)) ? target.id : null;
       if (kind === 'move' && target) {
         if (input.shiftKey && state.selection.includes(target.id)) { setSelection(state.selection.filter((id) => id !== target.id)); return; }
         if (!state.selection.includes(target.id)) setSelection([target.id], input.shiftKey);
@@ -1622,8 +1657,11 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       if (kind === 'marquee' && !input.shiftKey) setSelection([]);
       // A connector may start anywhere: on an element it docks there, on empty canvas (or on another connector) it is free.
       const dockStart = state.tool === 'connector' && target && target.kind !== 'connector' ? target : null;
-      // A lane is part of its pool: dragging it moves the whole pool with everything in it (#196).
-      const lanePool = kind === 'move' && state.selection.length === 1 && swimlaneRole(selected()[0]) === 'lane' ? poolOf(state.document, selected()[0]) : null;
+      // A lane is dragged up or down to another place among the lanes of its pool (#321); the pool itself is moved
+      // by its title strip. The only lane of a pool has no other place: dragging it moves the pool, as before (#196).
+      const ownPool = kind === 'move' && state.selection.length === 1 && swimlaneRole(selected()[0]) === 'lane' ? poolOf(state.document, selected()[0]) : null;
+      const laneDrag = Boolean(ownPool) && state.tool === 'select' && lanesOf(state.document, ownPool!.id).length > 1;
+      const lanePool = laneDrag ? null : ownPool;
       // A lifeline is dragged as a whole, by its head, its line or an activation (#199).
       const lifeline = kind === 'move' && state.tool === 'select' && state.selection.length === 1 ? selectedLifeline(pageEls(), state.selection[0]) : null;
       // A message between lifelines is dragged up or down to another place in the order (#201).
@@ -1648,7 +1686,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         ...(connectorPoints ? { connectorPoints, connectorPointIndex, connectorSegmentIndex, connectorStubLength: 24 / state.viewport.zoom } : {}),
         ...(dockStart ? { connectorFromId: dockStart.id } : {}),
         ...(handle?.id === 'connector-label' ? { connectorLabel: true } : {}),
-        ...(editField ? { editField } : {}), ...(lifeline ? { lifeline: true } : {}), ...(sequenceMessage ? { sequenceMessage: true } : {}) };
+        ...(editField ? { editField } : {}), ...(editLabel ? { editLabel } : {}), ...(laneDrag ? { lane: true } : {}), ...(lifeline ? { lifeline: true } : {}), ...(sequenceMessage ? { sequenceMessage: true } : {}) };
       if (dockStart) {
         state.connectorTargets = { fromId: dockStart.id, toId: null };
         state.connectorHoverTargetId = null;
@@ -1685,6 +1723,10 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         // The message follows the pointer; once it has passed another one, the diagram shows the new order.
         const moved = Math.abs(dy) * state.viewport.zoom < 3 ? null : moveSequenceMessage(pageElsOf(g.base.document), g.targets[0].id, dy, state.activePageId, applyOnPage(g.base.document));
         g.preview = moved?.command ?? null; g.sequenceIdle = !moved?.reordered; state.previewCommand = g.preview; state.dropTargetId = null;
+      } else if (g.kind === 'move' && g.lane && g.targets[0]) {
+        // The lane follows the pointer up and down; the lanes it has passed already stand in their new places.
+        const plan = Math.abs(dy) * state.viewport.zoom < 3 ? null : planDragLane(g.base.document, g.targets[0].id, dy);
+        g.preview = plan?.preview ?? null; g.laneDrop = plan?.command ?? null; state.previewCommand = g.preview; state.dropTargetId = null; state.guides = [];
       } else if (g.kind === 'move' && g.lifeline && g.targets[0]) {
         // Sideways only: the diagram keeps its lifelines level, and the layout re-attaches the messages.
         const move = moveCommand(g.base, [g.targets[0].id], dx, 0);
@@ -1793,6 +1835,14 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         store.startTextEdit(id, field);
         return;
       }
+      // A click (no drag) on the text of an arrow selects the arrow and opens its text.
+      if (g.kind === 'move' && g.editLabel && Math.hypot(input.x - g.screenStart.x, input.y - g.screenStart.y) < 4) {
+        const id = g.editLabel;
+        resetGesture();
+        setSelection([id]);
+        store.startTextEdit(id);
+        return;
+      }
       store.pointerMove(input);
       // The move is placed; the lines that helped placing it go.
       state.guides = [];
@@ -1802,6 +1852,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       }
       // A message that was dragged without passing anything goes back to its place.
       if (g.sequenceMessage && g.sequenceIdle) { resetGesture(); return; }
+      // A lane that is let go takes its place in the stack; one that passed no other lane goes back.
+      if (g.lane) { if (!g.laneDrop) { resetGesture(); return; } g.preview = g.laneDrop; state.previewCommand = g.preview; }
       if (g.kind === 'pan' || g.kind === 'marquee' || (!g.preview && !g.element)) { resetGesture(); return; }
       if (g.kind === 'draw' && g.element && g.element.width + g.element.height < 4) { resetGesture(); return; }
       void finishGesture(g);
@@ -2083,10 +2135,28 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         if (e.to && map.has(e.to.elementId)) e.to.elementId = map.get(e.to.elementId)!;
         return e;
       });
+      // The copy of a lane is a lane: it stands directly below the one it was made from (#321).
+      const source = state.selection.length === 1 ? selected()[0] : undefined;
+      const pool = swimlaneRole(source) === 'lane' ? poolOf(state.document, source) : null;
+      if (source && pool) {
+        for (const copy of copies) { copy.x -= 24; copy.y -= 24; }
+        const put = planInsertLanes(state.document, pool, copies, lanesOf(state.document, pool.id).findIndex((lane) => lane.id === source.id) + 1);
+        if (put) {
+          void dispatch({ type: 'batch', commands: [...(put.update ? [put.update] : []), { type: 'add', elements: put.elements }] }).then((ok) => { if (ok) setSelection(put.selection); });
+          return;
+        }
+      }
       void dispatch({ type: 'add', elements: copies }).then((ok) => { if (ok) setSelection(copies.map((e) => e.id)); });
     },
     nudge(dx, dy) {
       if (!state.canWrite || state.transitioning) return;
+      // The arrow keys move a lane to the place above or below: the keyboard way of dragging it (#321).
+      const lane = state.selection.length === 1 ? selected()[0] : undefined;
+      if (lane && swimlaneRole(lane) === 'lane' && poolOf(state.document, lane)) {
+        const command = dy ? planShiftLane(state.document, lane.id, dy < 0 ? -1 : 1) : null;
+        if (command) void dispatch(command).then((ok) => { if (ok) state.liveMessage = t('Bahn verschoben.'); });
+        return;
+      }
       nudge ??= { base: snapshotSource().getSnapshot(), ids: [...state.selection], dx: 0, dy: 0 };
       nudge.dx += dx; nudge.dy += dy;
       state.previewCommand = moveCommand(nudge.base, nudge.ids, nudge.dx, nudge.dy); changedDraft();

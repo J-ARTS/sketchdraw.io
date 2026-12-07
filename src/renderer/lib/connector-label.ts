@@ -1,4 +1,4 @@
-import { connectorLabelPlacement, connectorLabelSize, connectorPolyline, DEFAULT_CONNECTOR_LABEL_POSITION, type Point, type SketchElement } from '@/domain';
+import { connectorLabelCentre, connectorLabelPlacement, connectorLabelSize, connectorPolyline, DEFAULT_CONNECTOR_LABEL_POSITION, type Point, type SketchElement } from '@/domain';
 
 /**
  * Where the text of a connector is drawn is decided in the domain (`domain/connector-label.ts`), so the SVG export
@@ -39,4 +39,21 @@ export function nearestConnectorPosition(element: Routed, point: Point): number 
 /** How far below the point on the line the grip of the text sits (before the grip's own screen distance). */
 export function connectorLabelGripDrop(element: Labelled): number {
   return connectorLabelPlacement(element) === 'on' ? connectorLabelSize(element.text, element.style.fontSize).height / 2 : 0;
+}
+
+/**
+ * The area the text of a connector covers, in element-local coordinates, or null for a connector without text
+ * (#320). The text is part of the connector: a click on it reaches the connector, also where the text is wider
+ * or taller than the line is near.
+ */
+export function connectorLabelBox(element: Labelled & Pick<SketchElement, 'kind'>): { x: number; y: number; width: number; height: number } | null {
+  if (element.kind !== 'connector' || !element.text?.trim()) return null;
+  const size = connectorLabelSize(element.text, element.style.fontSize);
+  const centre = connectorLabelCentre(element);
+  return { x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height };
+}
+/** Whether a point in element-local coordinates lies on the text of the connector. */
+export function overConnectorLabel(element: Labelled & Pick<SketchElement, 'kind'>, point: Point): boolean {
+  const box = connectorLabelBox(element);
+  return Boolean(box) && point.x >= box!.x && point.x <= box!.x + box!.width && point.y >= box!.y && point.y <= box!.y + box!.height;
 }

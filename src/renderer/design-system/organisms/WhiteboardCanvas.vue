@@ -15,7 +15,7 @@ import LaserPointerOverlay from '@/renderer/design-system/organisms/LaserPointer
 import RemoteCursors from '@/renderer/design-system/organisms/RemoteCursors.vue';
 import SmartGuides from '@/renderer/design-system/organisms/SmartGuides.vue';
 import { awsGroupOf, defaultCardTextColor, groupChrome, RESOURCE_CARD_TEXT_COLOR, resourceCardFieldBox, resourceCardLayout } from '@/catalog';
-import { createElement, supportsVerticalAlign, verticalAlignOf, verticalTextInset, type SketchElement } from '@/domain';
+import { connectorLabelSize, createElement, supportsVerticalAlign, verticalAlignOf, verticalTextInset, type SketchElement } from '@/domain';
 import { docToScreen, screenToDoc } from '@/renderer/lib/viewport';
 import { themeColor } from '@/renderer/lib/theme';
 import { DOCK_POINTS, rotatePoint } from '@/renderer/lib/geometry';
@@ -94,6 +94,25 @@ const editStyle = computed(() => {
       fontWeight: edit.field === 'title' ? '600' : '500',
       textAlign: 'left' as const,
       '--edit-color': themeColor(edit.style.textColor ?? RESOURCE_CARD_TEXT_COLOR, s.theme),
+      '--annotation-zoom': zoom,
+    };
+  }
+  // The text of an arrow (#320): the field is as large as the text is drawn and stays centred on its place on the
+  // line, whatever size is chosen while writing. It covers the line like the drawn text does.
+  if (edit.kind === 'connector') {
+    const size = connectorLabelSize(edit.draft || ' ', edit.style.fontSize);
+    const width = Math.max(120, size.width + edit.style.fontSize * 2);
+    const height = Math.max(size.height, edit.style.fontSize * 1.6);
+    const at = docToScreen(s.viewport, { x: edit.box.x + edit.box.width / 2 - width / 2, y: edit.box.y + edit.box.height / 2 - height / 2 });
+    return {
+      left: `${at.x}px`, top: `${at.y}px`, width: `${width * zoom}px`, height: `${height * zoom}px`,
+      alignItems: 'center', padding: '0', boxSizing: 'border-box' as const,
+      transform: `rotate(${edit.rotation}deg)`,
+      fontSize: `${edit.style.fontSize * zoom}px`,
+      fontFamily: fontFamilyCss(edit.style.fontFamily),
+      fontWeight: 'normal',
+      textAlign: 'center' as const,
+      '--edit-color': themeColor(edit.style.textColor ?? edit.style.stroke, s.theme),
       '--annotation-zoom': zoom,
     };
   }
@@ -227,7 +246,8 @@ function dropComponent(event: DragEvent): void {
   void store.insertComponent(payload.set, payload.type, { x: event.clientX - box.left, y: event.clientY - box.top }, payload.variant);
 }
 watch(() => s.textEdit, async (value) => { if (value) { await nextTick(); if (value.kind !== 'annotation') { autosize(); editor.value?.focus(); editor.value?.select(); } } else canvas.value?.focus({ preventScroll: true }); });
-watch(() => [s.textEdit?.draft, s.viewport.zoom], () => { void nextTick(autosize); });
+// The field follows the text, also when its size or font changes while it is written (#320).
+watch(() => [s.textEdit?.draft, s.viewport.zoom, s.textEdit?.style.fontSize, s.textEdit?.style.fontFamily], () => { void nextTick(autosize); });
 useResizeObserver(canvas, ([entry]) => { if (entry) store.setViewportSize(entry.contentRect.width, entry.contentRect.height); });
 /** Distance of the grid lines on screen for the current zoom. */
 const gridStep = computed(() => paperGridStep(s.viewport.zoom));
@@ -282,7 +302,7 @@ onMounted(() => canvas.value?.focus());
     <QuickConnect />
     <TableOverlay />
     <div v-if="s.empty && !s.draftElement && !s.textEdit" class="empty-canvas" aria-hidden="true"><span class="eyebrow">DEIN VISUAL WORKSPACE</span><h1>{{ t('Gedanken brauchen Raum.') }}</h1><p>{{ t('Wähle ein Werkzeug und leg los.') }}<br>Mit <kbd>R</kbd> {{ t('zeichnest du dein erstes Rechteck.') }}</p><span class="empty-arrow">↖</span></div>
-    <div v-if="s.textEdit" class="text-edit-wrap" :class="{ free: s.textEdit.kind === 'text' }" :style="editStyle">
+    <div v-if="s.textEdit" class="text-edit-wrap" :class="{ free: s.textEdit.kind === 'text', 'on-line': s.textEdit.kind === 'connector' }" :style="editStyle">
       <AnnotationEditor v-if="s.textEdit.kind === 'annotation'" />
       <textarea v-else ref="editor" rows="1" class="canvas-text-editor" :class="{ 'card-field': s.textEdit.field }" data-testid="canvas-text-editor" :data-field="s.textEdit.field" :aria-label="s.textEdit.field === 'title' ? t('Name der Ressourcenkarte') : s.textEdit.field === 'description' ? t('Beschreibung der Ressourcenkarte') : t('Text auf der Zeichenfläche')" :aria-keyshortcuts="s.textEdit.field ? 'Escape Enter Shift+Enter' : 'Escape Control+Enter Meta+Enter'" :placeholder="s.textEdit.kind === 'sticky-note' ? t('Schreib etwas, @erwähne jemanden') : s.textEdit.field === 'description' ? t('Beschreibung') : undefined" :style="s.textEdit.field ? {} : { fontWeight: s.textEdit.style.fontWeight ?? 'normal', textDecoration: s.textEdit.style.textDecoration ?? 'none' }" :value="s.textEdit.draft" :disabled="s.transitioning || !s.canWrite" @input="store.setTextDraft(($event.target as HTMLTextAreaElement).value)" @keydown="onEditorKeydown" @compositionstart="store.setComposing(true)" @compositionend="store.setComposing(false)" />
       <div v-if="s.textEdit.conflict" class="draft-conflict" role="alert"><p>{{ s.textEdit.conflict }}</p><AppButton @click="store.resolveTextConflict('insert-new')">{{ t('Als neuen Text einfügen') }}</AppButton><AppButton @click="store.resolveTextConflict('keep-mine')">{{ t('Meinen Text übernehmen') }}</AppButton><AppButton @click="store.resolveTextConflict('use-current')">{{ t('Entwurf verwerfen') }}</AppButton></div>
@@ -294,5 +314,5 @@ onMounted(() => canvas.value?.focus());
 <style scoped>
 .canvas-wrap,.whiteboard-canvas{position:absolute;inset:0;width:100%;height:100%}.whiteboard-canvas{touch-action:none;outline:none!important}
 .empty-canvas{position:absolute;top:38%;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;color:var(--text-muted);width:min(480px,80vw)}.eyebrow{font-size:10px;letter-spacing:.2em;font-weight:650;color:var(--accent)}h1{font-size:clamp(24px,3vw,36px);letter-spacing:-.04em;font-weight:550;color:var(--text-primary);margin:16px 0}p{font-size:13px;line-height:1.8}.empty-arrow{display:block;transform:rotate(-12deg);font-size:40px;margin-top:30px;color:var(--border-default)}kbd{border:1px solid var(--border-subtle);border-radius:4px;padding:1px 5px;background:var(--surface-panel)}
-.text-edit-wrap{position:absolute;z-index:8;display:flex;transform-origin:center;pointer-events:none}.canvas-text-editor{display:block;width:100%;max-height:100%;margin:0;padding:0;overflow:hidden;resize:none;background:transparent;border:0;outline:none;color:var(--edit-color);caret-color:var(--edit-color);font:inherit;line-height:1.25;text-align:inherit;pointer-events:auto}.text-edit-wrap.free .canvas-text-editor{max-height:none}.canvas-text-editor.card-field{font-weight:inherit;line-height:inherit;white-space:pre;overflow:hidden}.canvas-text-editor.card-field[data-field=description]{text-transform:uppercase}.canvas-text-editor.card-field[data-field=description]::placeholder{text-transform:uppercase}.canvas-text-editor::placeholder{color:color-mix(in srgb,var(--edit-color) 55%,transparent);opacity:1}.canvas-text-editor::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}.draft-conflict{position:absolute;top:calc(100% + 8px);left:0;min-width:260px;background:var(--surface-panel);border:1px solid var(--status-error);border-radius:var(--radius-1);padding:12px;font-size:12px;pointer-events:auto}
+.text-edit-wrap{position:absolute;z-index:8;display:flex;transform-origin:center;pointer-events:none}.canvas-text-editor{display:block;width:100%;max-height:100%;margin:0;padding:0;overflow:hidden;resize:none;background:transparent;border:0;outline:none;color:var(--edit-color);caret-color:var(--edit-color);font:inherit;line-height:1.25;text-align:inherit;pointer-events:auto}.text-edit-wrap.free .canvas-text-editor{max-height:none}.text-edit-wrap.on-line .canvas-text-editor{background:var(--surface-canvas);border-radius:4px}.canvas-text-editor.card-field{font-weight:inherit;line-height:inherit;white-space:pre;overflow:hidden}.canvas-text-editor.card-field[data-field=description]{text-transform:uppercase}.canvas-text-editor.card-field[data-field=description]::placeholder{text-transform:uppercase}.canvas-text-editor::placeholder{color:color-mix(in srgb,var(--edit-color) 55%,transparent);opacity:1}.canvas-text-editor::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}.draft-conflict{position:absolute;top:calc(100% + 8px);left:0;min-width:260px;background:var(--surface-panel);border:1px solid var(--status-error);border-radius:var(--radius-1);padding:12px;font-size:12px;pointer-events:auto}
 </style>

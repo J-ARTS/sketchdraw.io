@@ -54,14 +54,13 @@ test('a pool has a vertical title strip, its lanes fill it, follow its size and 
     expect(Math.abs(laneBox.x + laneBox.width - (frame.x + frame.width))).toBeLessThanOrEqual(2);
   }
 
-  // The task was dropped into the middle lane: it belongs to it, so moving the pool by a lane takes it along.
+  // The task was dropped into the middle lane: it belongs to it, so moving the pool by its title strip takes it along.
   const task = canvas.locator('[data-kind="rectangle"]');
   const taskBefore = await box(task);
   await page.mouse.click(720, 160);
-  const middle = await box(lanes[1]!.locator('rect').first());
-  await page.mouse.move(middle.x + 16, middle.y + middle.height / 2);
+  await page.mouse.move(frame.x + 10, frame.y + 40);
   await page.mouse.down();
-  await page.mouse.move(middle.x + 16 + 60, middle.y + middle.height / 2 + 40, { steps: 6 });
+  await page.mouse.move(frame.x + 10 + 60, frame.y + 40 + 40, { steps: 6 });
   await page.mouse.up();
   const taskAfter = await box(task);
   expect(Math.round(taskAfter.x - taskBefore.x)).toBe(60);
@@ -199,4 +198,93 @@ test('pools and lanes are subgraphs in the code, and steps written into a lane a
   await page.keyboard.press('Escape');
   await page.mouse.click(a.x + a.width / 2, a.y + a.height / 2);
   await expect(page.getByRole('toolbar', { name: 'Eigenschaften' }).getByRole('button', { name: 'Form ändern' })).toBeVisible();
+});
+
+test('lanes are dragged into another order, deleted without a gap and pasted as lanes (#321)', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const panel = await library(page);
+  await panel.getByRole('button', { name: 'Pool mit drei Bahnen', exact: true }).dragTo(page.getByTestId('whiteboard-canvas'), { targetPosition: { x: 520, y: 480 } });
+  await panel.getByRole('button', { name: 'Aufgabe', exact: true }).dragTo(page.getByTestId('whiteboard-canvas'), { targetPosition: { x: 480, y: 480 } });
+  await panel.getByRole('button', { name: 'Formen schließen' }).click();
+  const canvas = page.locator('.whiteboard-canvas');
+  const surface = (title: string) => canvas.locator('[data-kind="container"]', { has: page.getByTestId('swimlane-title').getByText(title, { exact: true }) }).locator(':scope > g > rect');
+  /** The lanes from top to bottom, with where they start and how tall they are. */
+  const stack = async () => {
+    const entries: { title: string; y: number; height: number }[] = [];
+    for (const lane of await canvas.locator('[data-kind="container"]').all()) {
+      const title = (await lane.getByTestId('swimlane-title').textContent())!;
+      if (title === 'Pool') continue;
+      const area = await box(lane.locator(':scope > g > rect'));
+      entries.push({ title, y: Math.round(area.y), height: Math.round(area.height) });
+    }
+    return entries.sort((a, b) => a.y - b.y);
+  };
+  const titles = async () => (await stack()).map((entry) => entry.title);
+  // A measured box includes the line around it, so sums of rounded sizes may be off by its width.
+  const near = (value: number, expected: number) => expect(Math.abs(value - expected)).toBeLessThanOrEqual(2);
+  const poolHeight = async () => Math.round((await box(surface('Pool'))).height);
+  const task = canvas.locator('[data-kind="rectangle"]');
+  expect(await titles()).toEqual(['Bahn 1', 'Bahn 2', 'Bahn 3']);
+  const before = await stack();
+  const height = await poolHeight();
+  const taskBefore = await box(task);
+  await page.mouse.click(720, 160);
+
+  // The middle lane, with the task in it, is dragged below the third lane.
+  const middle = await box(surface('Bahn 2'));
+  await page.mouse.move(middle.x + 400, middle.y + middle.height - 14);
+  await page.mouse.down();
+  await page.mouse.move(middle.x + 400, middle.y + middle.height - 14 + before[2]!.height * 0.8, { steps: 8 });
+  // While it is held, the third lane has already moved up.
+  await expect.poll(async () => Math.round((await box(surface('Bahn 3'))).y)).toBe(before[1]!.y);
+  await page.mouse.up();
+  await expect.poll(titles).toEqual(['Bahn 1', 'Bahn 3', 'Bahn 2']);
+  const reordered = await stack();
+  expect(reordered.map((entry) => entry.height)).toEqual(before.map((entry) => entry.height));
+  near(reordered[2]!.y, before[1]!.y + before[2]!.height);
+  expect(await poolHeight()).toBe(height);
+  near((await box(task)).y - taskBefore.y, before[2]!.height);
+  expect(Math.round((await box(task)).x)).toBe(Math.round(taskBefore.x));
+
+  // The arrow keys do the same from the keyboard.
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(titles).toEqual(['Bahn 1', 'Bahn 2', 'Bahn 3']);
+  await expect(page.getByRole('status').filter({ hasText: 'Bahn verschoben.' })).toHaveCount(1);
+
+  // Copied and pasted with the pointer at the top of the pool, the lane goes in above the first one, with its task.
+  await page.keyboard.press('ControlOrMeta+c');
+  const top = await box(surface('Bahn 1'));
+  await page.mouse.move(top.x + 400, top.y + 8);
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect.poll(titles).toEqual(['Bahn 2', 'Bahn 1', 'Bahn 2', 'Bahn 3']);
+  await expect(task).toHaveCount(2);
+  near(await poolHeight(), height + before[1]!.height);
+  const pasted = await stack();
+  expect(pasted[0]!.y).toBe(before[0]!.y);
+  for (let index = 1; index < pasted.length; index += 1) near(pasted[index]!.y, pasted[index - 1]!.y + pasted[index - 1]!.height);
+
+  // The pasted lane is selected: deleting it closes the gap, and the pool is as tall as before.
+  await page.keyboard.press('Delete');
+  await expect.poll(titles).toEqual(['Bahn 1', 'Bahn 2', 'Bahn 3']);
+  await expect(task).toHaveCount(1);
+  expect(await poolHeight()).toBe(height);
+  expect(await stack()).toEqual(before);
+
+  // Deleting the middle lane removes it and its task; the third lane moves up and keeps its size.
+  const second = await box(surface('Bahn 2'));
+  await page.mouse.click(second.x + 400, second.y + second.height - 14);
+  await page.keyboard.press('Delete');
+  await expect.poll(titles).toEqual(['Bahn 1', 'Bahn 3']);
+  await expect(task).toHaveCount(0);
+  const closed = await stack();
+  expect(closed[1]).toEqual({ title: 'Bahn 3', y: before[1]!.y, height: before[2]!.height });
+  near(closed[1]!.y, closed[0]!.y + closed[0]!.height);
+  near(await poolHeight(), height - before[1]!.height);
+
+  // One step back each.
+  await page.getByTestId('whiteboard-canvas').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(titles).toEqual(['Bahn 1', 'Bahn 2', 'Bahn 3']);
+  await expect(task).toHaveCount(1);
+  expect(await stack()).toEqual(before);
 });

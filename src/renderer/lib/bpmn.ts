@@ -96,16 +96,42 @@ type Box = { x: number; y: number; width: number; height: number };
 type Change = { id: string; patch: ElementPatch };
 const boxOf = (element: SketchElement, patch: ElementPatch = {}): Box => ({ x: patch.x ?? element.x, y: patch.y ?? element.y, width: patch.width ?? element.width, height: patch.height ?? element.height });
 
-/** Everything inside the given containers moves down with them. */
+/**
+ * What stands in a lane without being its child (#321): a shape that was drawn there instead of being dropped
+ * there. It has no parent, or the pool as its parent, and its middle lies in the lane. A connector that is
+ * attached at both ends is left out, it follows its shapes.
+ */
+export function looseLaneContent(document: SketchDocument, lane: SketchElement): SketchElement[] {
+  if (swimlaneRole(lane) !== 'lane') return [];
+  return document.elements.filter((element) => element.id !== lane.id && element.pageId === lane.pageId
+    && (!element.parentId || element.parentId === lane.parentId) && !swimlaneRole(element) && element.kind !== 'frame'
+    && !(element.kind === 'connector' && element.from && element.to)
+    && element.x + element.width / 2 >= lane.x && element.x + element.width / 2 <= lane.x + lane.width
+    && element.y + element.height / 2 >= lane.y && element.y + element.height / 2 < lane.y + lane.height);
+}
+
+/** Everything inside the given containers moves down with them, and so does what stands loose in a lane. */
 function shiftDescendants(document: SketchDocument, shifts: ReadonlyMap<string, number>, changes: Change[]): void {
   const pending = new Map(shifts);
+  const byId = new Map(document.elements.map((element) => [element.id, element]));
+  for (const [id, dy] of shifts) {
+    const lane = byId.get(id);
+    if (!lane || !dy) continue;
+    for (const element of looseLaneContent(document, lane)) {
+      if (pending.has(element.id)) continue;
+      changes.push({ id: element.id, patch: { y: element.y + dy } });
+      pending.set(element.id, dy);
+    }
+  }
+  const moved = new Set(pending.keys());
   for (let depth = 0; depth < 16 && pending.size; depth += 1) {
     const next = new Map<string, number>();
     for (const element of document.elements) {
       const dy = element.parentId ? pending.get(element.parentId) : undefined;
-      if (!dy) continue;
+      if (!dy || moved.has(element.id)) continue;
       changes.push({ id: element.id, patch: { y: element.y + dy } });
       next.set(element.id, dy);
+      moved.add(element.id);
     }
     pending.clear();
     for (const [id, dy] of next) pending.set(id, dy);
@@ -190,4 +216,193 @@ export function planAddLane(document: SketchDocument, selected: SketchElement | 
     command: { type: 'batch', commands: [{ type: 'update', changes: [{ id: pool.id, patch: { height: bottom + height - pool.y } }] }, { type: 'add', elements: [lane] }] },
     selection: [id],
   };
+}
+
+// ── Lanes as parts of a pool that can be taken out, put in and put in another order (#321) ──────────────
+
+/** The pool whose area holds the point; the topmost one when pools overlap. */
+export function poolAt(elements: readonly SketchElement[], point: { x: number; y: number }): SketchElement | null {
+  return [...elements].reverse().find((element) => swimlaneRole(element) === 'pool'
+    && point.x >= element.x && point.x <= element.x + element.width && point.y >= element.y && point.y <= element.y + element.height) ?? null;
+}
+/** The boundary between lanes that is nearest to a height: 0 is above the first lane, the number of lanes below the last. */
+export function laneSlotAt(document: SketchDocument, poolId: string, y: number): number {
+  return lanesOf(document, poolId).filter((lane) => lane.y + lane.height / 2 < y).length;
+}
+
+/** The lanes among elements that are about to be added, when they are all that is added at the top level; else null. */
+export function lanesToAdd(elements: readonly SketchElement[]): SketchElement[] | null {
+  const ids = new Set(elements.map((element) => element.id));
+  const roots = elements.filter((element) => element.kind !== 'connector' && !(element.parentId && ids.has(element.parentId)));
+  return roots.length && roots.every((element) => swimlaneRole(element) === 'lane') ? [...roots].sort((a, b) => a.y - b.y) : null;
+}
+/** Which of the added lanes an added element is in; a connector goes with the element it starts or ends at. */
+function laneOfAdded(elements: readonly SketchElement[], roots: readonly SketchElement[]): Map<string, SketchElement> {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const rootIds = new Set(roots.map((root) => root.id));
+  const owner = new Map<string, SketchElement>();
+  const find = (element: SketchElement | undefined): SketchElement | undefined => {
+    for (let current = element, depth = 0; current && depth < 32; current = current.parentId ? byId.get(current.parentId) : undefined, depth += 1) if (rootIds.has(current.id)) return current;
+    return undefined;
+  };
+  for (const element of elements) {
+    const lane = find(element) ?? find(byId.get(element.from?.elementId ?? '')) ?? find(byId.get(element.to?.elementId ?? '')) ?? roots[0];
+    if (lane) owner.set(element.id, lane);
+  }
+  return owner;
+}
+/** Moves the added lanes, each with what is in it, to the given places. The elements are changed in place. */
+function placeAdded(elements: SketchElement[], roots: readonly SketchElement[], boxes: ReadonlyMap<string, Box>, parentId: string): void {
+  const owner = laneOfAdded(elements, roots);
+  const offsets = new Map(roots.map((root) => [root.id, { dx: boxes.get(root.id)!.x - root.x, dy: boxes.get(root.id)!.y - root.y }]));
+  for (const element of elements) {
+    const offset = offsets.get(owner.get(element.id)?.id ?? '');
+    if (!offset) continue;
+    element.x += offset.dx; element.y += offset.dy;
+  }
+  for (const root of roots) { const box = boxes.get(root.id)!; root.width = box.width; root.height = box.height; root.parentId = parentId; }
+}
+
+export interface LaneInsertPlan { update: DocumentCommand | null; elements: SketchElement[]; selection: string[] }
+/**
+ * Puts lanes that are about to be added into a pool, at one of the boundaries between its lanes. The lanes below
+ * move down with what is in them and the pool grows by the height of the new lanes; no lane changes its size.
+ * `elements` are the new elements (lanes and what is in them); they are changed in place and come back to be added.
+ */
+export function planInsertLanes(document: SketchDocument, pool: SketchElement, elements: SketchElement[], slot: number): LaneInsertPlan | null {
+  const roots = lanesToAdd(elements);
+  if (!roots || swimlaneRole(pool) !== 'pool') return null;
+  const lanes = lanesOf(document, pool.id);
+  const index = Math.max(0, Math.min(lanes.length, Math.round(slot)));
+  const x = pool.x + SWIMLANE.strip;
+  const width = Math.max(SWIMLANE.strip * 2, pool.width - SWIMLANE.strip);
+  const top = index < lanes.length ? lanes[index]!.y : lanes.length ? lanes.at(-1)!.y + lanes.at(-1)!.height : pool.y;
+  let total = roots.reduce((sum, root) => sum + root.height, 0);
+  const boxes = new Map<string, Box>();
+  let cursor = top;
+  roots.forEach((root, position) => {
+    // The first lanes of a pool that had none take its whole area.
+    const height = !lanes.length && position === roots.length - 1 ? Math.max(root.height, pool.y + pool.height - cursor) : root.height;
+    boxes.set(root.id, { x, y: cursor, width, height });
+    cursor += height;
+  });
+  total = cursor - top;
+  placeAdded(elements, roots, boxes, pool.id);
+  const changes: Change[] = [];
+  const shifts = new Map<string, number>();
+  for (const lane of lanes.slice(index)) { shifts.set(lane.id, total); changes.push({ id: lane.id, patch: { y: lane.y + total } }); }
+  shiftDescendants(document, shifts, changes);
+  const height = lanes.length ? pool.height + total : Math.max(pool.height, total);
+  if (height !== pool.height) changes.unshift({ id: pool.id, patch: { height } });
+  return { update: changes.length ? { type: 'update', changes } : null, elements, selection: roots.map((root) => root.id) };
+}
+/**
+ * Lanes that are added where no pool is get a pool of their own: stacked without gaps, with the title strip at
+ * their left. The pool comes first in what is added, so it is drawn below its lanes.
+ */
+export function wrapLanesInPool(elements: SketchElement[], poolId: string, name: string): { elements: SketchElement[]; selection: string[] } | null {
+  const roots = lanesToAdd(elements);
+  if (!roots) return null;
+  const first = roots[0]!;
+  const width = Math.max(...roots.map((root) => root.width));
+  const boxes = new Map<string, Box>();
+  let cursor = first.y;
+  for (const root of roots) { boxes.set(root.id, { x: first.x, y: cursor, width, height: root.height }); cursor += root.height; }
+  const pool = { ...createPool(poolId, { x: first.x - SWIMLANE.strip, y: first.y, width: width + SWIMLANE.strip, height: cursor - first.y }, name), pageId: first.pageId, style: { ...first.style } };
+  placeAdded(elements, roots, boxes, poolId);
+  return { elements: [pool, ...elements], selection: roots.map((root) => root.id) };
+}
+
+/**
+ * Deleting lanes closes the gap they leave: the lanes below move up with what is in them and the pool gets
+ * shorter by the height of the deleted lanes; no lane changes its size. Returns the changes that go with the
+ * deletion, or null when no lane of a remaining pool is among the deleted elements. The last lanes of a pool
+ * leave the pool as it is. What stands loose in a deleted lane goes with it (`alsoDelete`).
+ */
+export function laneRemovalChanges(document: SketchDocument, ids: readonly string[]): { update: DocumentCommand; alsoDelete: string[] } | null {
+  const removed = new Set(ids);
+  const changes: Change[] = [];
+  const alsoDelete: string[] = [];
+  const shifts = new Map<string, number>();
+  for (const pool of document.elements) {
+    if (swimlaneRole(pool) !== 'pool' || removed.has(pool.id)) continue;
+    const lanes = lanesOf(document, pool.id);
+    const gone = lanes.filter((lane) => removed.has(lane.id));
+    if (!gone.length || gone.length === lanes.length) continue;
+    for (const lane of gone) for (const element of looseLaneContent(document, lane)) if (!removed.has(element.id)) alsoDelete.push(element.id);
+    let up = 0;
+    for (const lane of lanes) {
+      if (removed.has(lane.id)) { up += lane.height; continue; }
+      if (!up) continue;
+      shifts.set(lane.id, -up);
+      changes.push({ id: lane.id, patch: { y: lane.y - up } });
+    }
+    // A pool that loses its first lane keeps its top edge: the remaining lanes move up to it.
+    changes.push({ id: pool.id, patch: { height: pool.height - up } });
+  }
+  if (!changes.length) return null;
+  // Only what stays moves: nothing inside a deleted lane is touched.
+  const moved: Change[] = [];
+  shiftDescendants(document, shifts, moved);
+  const deleted = new Set([...removed, ...alsoDelete]);
+  for (let pass = 0; pass < 32; pass += 1) for (const element of document.elements) if (element.parentId && deleted.has(element.parentId)) deleted.add(element.id);
+  return { update: { type: 'update', changes: [...changes, ...moved.filter((change) => !deleted.has(change.id))] }, alsoDelete: [...new Set(alsoDelete)] };
+}
+
+export interface LaneMovePlan {
+  /** What the canvas shows while the lane is dragged: the lane under the pointer, the others in their new places. */
+  preview: DocumentCommand;
+  /** What is kept when the lane is let go: all lanes stacked in the new order; null while the order is the old one. */
+  command: DocumentCommand | null;
+}
+/** The lanes of the pool stacked in the given order from the pool's top edge, each with what is in it. */
+function stackLanes(document: SketchDocument, pool: SketchElement, order: readonly SketchElement[], floating?: { id: string; y: number }): DocumentCommand {
+  const changes: Change[] = [];
+  const shifts = new Map<string, number>();
+  let cursor = pool.y;
+  for (const lane of order) {
+    const y = floating?.id === lane.id ? floating.y : cursor;
+    cursor += lane.height;
+    if (y === lane.y) continue;
+    shifts.set(lane.id, y - lane.y);
+    changes.push({ id: lane.id, patch: { y } });
+  }
+  shiftDescendants(document, shifts, changes);
+  return { type: 'update', changes };
+}
+/**
+ * A lane is dragged up or down by `dy`: the lanes it passes move the other way and it takes the place they leave;
+ * everything in a lane goes with its lane. Sizes do not change.
+ */
+export function planDragLane(document: SketchDocument, laneId: string, dy: number): LaneMovePlan | null {
+  const lane = document.elements.find((element) => element.id === laneId);
+  const pool = poolOf(document, lane);
+  if (!lane || !pool || swimlaneRole(lane) !== 'lane') return null;
+  const lanes = lanesOf(document, pool.id);
+  if (lanes.length < 2) return null;
+  const bottom = lanes.at(-1)!.y + lanes.at(-1)!.height;
+  const y = Math.max(pool.y, Math.min(bottom - lane.height, lane.y + dy));
+  const from = lanes.findIndex((entry) => entry.id === lane.id);
+  // A lane is passed once the leading edge of the dragged lane has crossed its middle.
+  const passedBelow = lanes.slice(from + 1).filter((other) => y + lane.height > other.y + other.height / 2).length;
+  const passedAbove = lanes.slice(0, from).filter((other) => y < other.y + other.height / 2).length;
+  const others = lanes.filter((other) => other.id !== lane.id);
+  const index = from + (y >= lane.y ? passedBelow : -passedAbove);
+  const order = [...others.slice(0, index), lane, ...others.slice(index)];
+  const reordered = order.some((entry, position) => entry.id !== lanes[position]!.id);
+  return { preview: stackLanes(document, pool, order, { id: lane.id, y }), command: reordered ? stackLanes(document, pool, order) : null };
+}
+/** The lane changes places with the lane above (-1) or below (1): the keyboard way of dragging it. */
+export function planShiftLane(document: SketchDocument, laneId: string, direction: -1 | 1): DocumentCommand | null {
+  const lane = document.elements.find((element) => element.id === laneId);
+  const pool = poolOf(document, lane);
+  if (!lane || !pool || swimlaneRole(lane) !== 'lane') return null;
+  const lanes = lanesOf(document, pool.id);
+  const index = lanes.findIndex((entry) => entry.id === lane.id);
+  const target = index + direction;
+  if (target < 0 || target >= lanes.length) return null;
+  const order = [...lanes];
+  order.splice(index, 1);
+  order.splice(target, 0, lane);
+  return stackLanes(document, pool, order);
 }

@@ -1506,6 +1506,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Aufrufaktivität": "Call activity",
   "Bahn hinzufügen": "Add lane",
   "Bahn hinzugefügt.": "Lane added.",
+  "Bahn verschoben.": "Lane moved.",
   "Bahn {index}": "Lane {index}",
   "Bedingung": "Condition",
   "Benutzeraufgabe": "User task",

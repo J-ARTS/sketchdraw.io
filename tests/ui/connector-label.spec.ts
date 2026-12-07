@@ -149,3 +149,53 @@ test('line breaks in the text of an arrow are drawn, and dragging the slider wit
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => Math.abs((await label.boundingBox())!.y - before.y)).toBeLessThanOrEqual(2);
 });
+
+test('a click on the text of an arrow opens it for writing, and the bar sets its size and colour (#320)', async ({ page }) => {
+  await insertTemplate(page, 'sequence', 'Nachricht');
+  const canvas = page.locator('.whiteboard-canvas');
+  const arrow = canvas.locator('[data-kind="connector"]');
+  const label = canvas.getByTestId('connector-label');
+  const surface = canvas.getByTestId('connector-label-surface');
+  const line = (await arrow.locator('path[marker-end]').boundingBox())!;
+  const stroke = await arrow.locator('path[marker-end]').evaluate((node) => getComputedStyle(node).stroke);
+  await page.mouse.click(40, 500);
+  await expect(page.getByRole('toolbar', { name: 'Eigenschaften' })).toHaveCount(0);
+
+  // The upper edge of the text is well above the line: a click there used to reach nothing.
+  const area = (await surface.boundingBox())!;
+  expect(line.y + line.height / 2 - (area.y + 3)).toBeGreaterThan(8);
+  await page.mouse.click(area.x + 6, area.y + 3);
+  const editor = page.getByTestId('canvas-text-editor');
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveValue('Nachricht');
+  const toolbar = page.getByRole('toolbar', { name: 'Eigenschaften' });
+  await expect(toolbar.getByRole('button', { name: 'Schriftart' })).toBeVisible();
+
+  // Size and colour are set while the text is written; the field grows with the text.
+  const small = (await editor.boundingBox())!;
+  await toolbar.getByRole('button', { name: /^Schriftgröße/ }).click();
+  const size = page.getByRole('spinbutton', { name: 'Schriftgröße' });
+  await size.fill('32');
+  await size.dispatchEvent('change');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await editor.boundingBox())!.height).toBeGreaterThan(small.height * 1.4);
+  const large = (await editor.boundingBox())!;
+  expect(Math.abs(large.x + large.width / 2 - (small.x + small.width / 2))).toBeLessThanOrEqual(1);
+  await toolbar.getByRole('button', { name: 'Schriftfarbe' }).click();
+  await page.getByRole('button', { name: 'Schrift Rot' }).click();
+  await editor.fill('Wartungsdaten');
+  await editor.press('ControlOrMeta+Enter');
+  await expect(label).toHaveText('Wartungsdaten');
+  await expect(label).toHaveAttribute('font-size', '32');
+  const colour = await label.evaluate((node) => getComputedStyle(node).fill);
+  expect(colour).not.toBe(stroke);
+  // The line keeps its colour and its place.
+  expect(await arrow.locator('path[marker-end]').evaluate((node) => getComputedStyle(node).stroke)).toBe(stroke);
+  expect((await arrow.locator('path[marker-end]').boundingBox())!.x).toBe(line.x);
+
+  // The bar offers the size for the selected arrow, also when its text is not open.
+  await expect(toolbar.getByRole('button', { name: 'Schriftgröße: 32 px' })).toBeVisible();
+  // Text, size and colour were one step.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(label).toHaveText('Nachricht');
+});

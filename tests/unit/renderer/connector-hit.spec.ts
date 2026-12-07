@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { createElement, type Point, type SketchElement } from '@/domain';
-import { connectorPolyline } from '@/renderer/lib/connector-label';
+import { connectorLabelBox, connectorPolyline, overConnectorLabel } from '@/renderer/lib/connector-label';
 import { hitElement } from '@/renderer/lib/geometry';
 
 /** A curved connector whose two control points pull the line far away from the straight way between them. */
@@ -83,5 +83,43 @@ describe('the frame around a selected connector (#264)', () => {
     expect(frame.height).toBeCloseTo(300, 0);
     // Other elements keep the frame of their box.
     expect(drawnFrame(b)).toEqual({ cx: 260, cy: 40, width: 120, height: 80, rotation: 0 });
+  });
+});
+
+describe('the text of a connector is part of it (#320)', () => {
+  // A vertical arrow with a wide text: most of the text lies far from the line.
+  const labelled = (overrides: Partial<SketchElement> = {}): SketchElement => createElement('connector', { id: 'edge', x: 300, y: 100, width: 0, height: 200, points: [{ x: 0, y: 0 }, { x: 0, y: 200 }], text: 'Wartungsdaten', ...overrides });
+
+  test('a click anywhere on the text hits the connector', () => {
+    const edge = labelled();
+    const box = connectorLabelBox(edge)!;
+    expect(box.width).toBeGreaterThan(100);
+    // The left and right ends of the text are far from the line.
+    expect(hitElement(edge, world(edge, { x: box.x + 4, y: 100 }), TOLERANCE)).toBe(true);
+    expect(hitElement(edge, world(edge, { x: box.x + box.width - 4, y: 100 }), TOLERANCE)).toBe(true);
+    expect(overConnectorLabel(edge, { x: box.x + 4, y: 100 })).toBe(true);
+    // Beside the text, and at the height of the text on the far side of its box, the canvas is free.
+    expect(hitElement(edge, world(edge, { x: box.x - 12, y: 100 }), TOLERANCE)).toBe(false);
+    expect(hitElement(edge, world(edge, { x: box.x + 4, y: 100 + box.height }), TOLERANCE)).toBe(false);
+  });
+
+  test('a larger text has a larger area, a moved text is hit where it stands, and no text means no area', () => {
+    const small = connectorLabelBox(labelled())!;
+    const large = connectorLabelBox(labelled({ style: { ...labelled().style, fontSize: 40 } }))!;
+    expect(large.width).toBeGreaterThan(small.width * 1.5);
+    expect(large.height).toBeGreaterThan(small.height * 1.5);
+    const moved = labelled({ metadata: { 'connector:label-position': '0.1' } });
+    expect(hitElement(moved, world(moved, { x: -40, y: 20 }), TOLERANCE)).toBe(true);
+    expect(hitElement(moved, world(moved, { x: -40, y: 100 }), TOLERANCE)).toBe(false);
+    expect(connectorLabelBox(labelled({ text: '' }))).toBeNull();
+    expect(connectorLabelBox(labelled({ text: '   ' }))).toBeNull();
+    expect(hitElement(labelled({ text: '' }), world(labelled(), { x: -40, y: 100 }), TOLERANCE)).toBe(false);
+  });
+
+  test('a turned connector is hit on its turned text', () => {
+    const edge = labelled({ rotation: 90 });
+    // Turned by 90° around its centre (300, 200), the text runs from top to bottom.
+    expect(hitElement(edge, { x: 300, y: 160 }, TOLERANCE)).toBe(true);
+    expect(hitElement(edge, { x: 260, y: 160 }, TOLERANCE)).toBe(false);
   });
 });

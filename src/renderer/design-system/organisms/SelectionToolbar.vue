@@ -120,6 +120,8 @@ function commitRadius(): void { void store.commitPropertyDraft(); }
 /** Free text and plain shapes can place their text between top and bottom; a table aligns per cell and has no such row. */
 const verticalCapable = computed(() => !tableOnly.value && info.value.kinds.some((kind) => supportsVerticalAlign(kind)));
 const textCapable = computed(() => !resourceCardOnly.value && !annotationOnly.value && info.value.kinds.some((kind) => !['image', 'path', 'connector', 'web-embed'].includes(kind)));
+/** An arrow that carries text, or whose text is being written: font and size apply to that text (#320). */
+const connectorTextCapable = computed(() => connectorOnly.value && (Boolean(single.value?.text?.trim()) || (editing.value && s.textEdit?.elementId === info.value.singleId)));
 const textColorCapable = computed(() => info.value.kinds.some((kind) => !['image', 'path', 'web-embed', 'frame'].includes(kind)));
 
 const bar = ref<HTMLElement | null>(null);
@@ -153,7 +155,7 @@ function selectionTopLocal(): number | null {
 /** Centered over the selection, below it when the top chrome leaves no room, always inside the canvas. */
 const position = computed(() => {
   const frame = s.frame;
-  if (!frame) return { left: 0, top: 0 };
+  if (!frame) return { left: 0, top: 0, room: 0 };
   const angle = (frame.rotation * Math.PI) / 180;
   const extentY = Math.abs((frame.width / 2) * Math.sin(angle)) + Math.abs((frame.height / 2) * Math.cos(angle));
   const top = docToScreen(s.viewport, { x: frame.cx, y: frame.cy - extentY });
@@ -168,7 +170,8 @@ const position = computed(() => {
   // The code of a sequence diagram runs along in a panel on the right (#203): the bar stays beside it.
   const beside = s.diagramCodeOpen && s.viewportSize.width > 760 ? Math.min(440, s.viewportSize.width - 285) + 24 : 0;
   const x = Math.max(12, Math.min(top.x - width / 2, s.viewportSize.width - beside - width - 12));
-  return { left: x, top: y };
+  // A bar with more controls than fit beside the panel scrolls sideways there instead of running under it (#320).
+  return { left: x, top: y, room: beside ? Math.max(240, s.viewportSize.width - beside - 24) : 0 };
 });
 
 // --- Popovers ----------------------------------------------------------------------
@@ -524,7 +527,7 @@ function formatHeading(level: (typeof HEADING_LEVELS)[number]): void { formatAnn
     role="toolbar"
     :aria-label="t('Eigenschaften')"
     data-testid="properties-panel"
-    :style="{ left: `${position.left}px`, top: `${position.top}px`, visibility: measured ? undefined : 'hidden' }"
+    :style="{ left: `${position.left}px`, top: `${position.top}px`, maxWidth: position.room ? `${position.room}px` : undefined, visibility: measured ? undefined : 'hidden' }"
     @keydown="onBarKeydown"
     @compositionstart="store.setInputComposing(true)"
     @compositionend="store.setInputComposing(false)"
@@ -582,7 +585,7 @@ function formatHeading(level: (typeof HEADING_LEVELS)[number]): void { formatAnn
         <span class="sep" aria-hidden="true" />
         <button v-if="!editing" type="button" class="tool-btn" :aria-label="t('Annotation bearbeiten')" :title="t('Annotation bearbeiten')" @click="store.startTextEdit(info.singleId ?? undefined)"><AppIcon name="text" /></button>
       </template>
-      <template v-if="textCapable">
+      <template v-if="textCapable || connectorTextCapable">
         <span class="sep" aria-hidden="true" />
         <button :ref="(el) => setTrigger('font', el)" type="button" class="segment" :aria-label="t('Schriftart')" :aria-expanded="openSegment === 'font'" :aria-controls="panelId('font')" :title="t('Schriftart')" @click="toggle('font')">
           <span class="font-glyph" :style="fontGlyphStyle" data-testid="font-glyph" aria-hidden="true">Aa</span><AppIcon class="chev" name="chevron-down" :size="14" />
@@ -591,8 +594,8 @@ function formatHeading(level: (typeof HEADING_LEVELS)[number]): void { formatAnn
         <button :ref="(el) => setTrigger('size', el)" type="button" class="segment size-segment" :aria-label="t('Schriftgröße: {sizeLabel}', { sizeLabel })" :aria-expanded="openSegment === 'size'" :aria-controls="panelId('size')" @click="toggle('size')">
           <span class="size-label">{{ sizeLabel }}</span><AppIcon class="chev" name="chevron-down" :size="14" />
         </button>
-        <span class="sep" aria-hidden="true" />
-        <button v-if="info.canEditText && !stickyOnly && !resourceCardOnly && !tableOnly && !webEmbedOnly" type="button" class="tool-btn" :aria-label="t('Text bearbeiten')" :aria-pressed="editing ? true : undefined" :disabled="editing" :title="editing ? t('Text wird bearbeitet') : t('Text bearbeiten')" @click="store.startTextEdit(info.singleId ?? undefined)">
+        <span v-if="!connectorOnly" class="sep" aria-hidden="true" />
+        <button v-if="info.canEditText && !connectorOnly && !stickyOnly && !resourceCardOnly && !tableOnly && !webEmbedOnly" type="button" class="tool-btn" :aria-label="t('Text bearbeiten')" :aria-pressed="editing ? true : undefined" :disabled="editing" :title="editing ? t('Text wird bearbeitet') : t('Text bearbeiten')" @click="store.startTextEdit(info.singleId ?? undefined)">
           <AppIcon name="text" />
         </button>
       </template>

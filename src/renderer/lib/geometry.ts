@@ -1,5 +1,5 @@
 import { effectiveShapeVariant, POLYGON_OUTLINES, ROUNDED_POLYGON_VARIANTS, roundedPolygonOutline, type Point, type ShapeVariant, type SketchElement } from '@/domain';
-import { connectorPolyline } from './connector-label';
+import { connectorPolyline, overConnectorLabel } from './connector-label';
 import { awsGroupOf, groupChrome } from '@/catalog/aws-groups';
 import type { Rect } from '@/renderer/state/contract';
 import { NO_FILL } from './constants';
@@ -133,6 +133,8 @@ export function hitElement(element: SketchElement, point: Point, tolerance: numb
     const points = element.kind === 'connector' ? connectorPolyline(element) : (element.points ?? []);
     // A line that is filled (an imported outline) is also hit inside, where its fill is drawn.
     if (element.kind === 'path' && !fillless(element.style.fill) && insideOutline({ x, y }, points)) return true;
+    // The text of a connector belongs to it: it is hit on the whole area of the text, not only where the line runs (#320).
+    if (element.kind === 'connector' && element.metadata?.['sequence:role'] !== 'divider' && overConnectorLabel(element, { x, y })) return true;
     return points.some((b, i) => i > 0 && segmentDistance({ x, y }, points[i - 1]!, b) <= tolerance + element.style.strokeWidth / 2);
   }
   // Frames are viewports around ordinary canvas elements. Only their outline is selectable so
