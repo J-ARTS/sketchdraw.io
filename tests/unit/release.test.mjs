@@ -1047,8 +1047,9 @@ test('Mermaid is a build-time dependency: the renderer bundle carries it, the pa
 });
 
 test('CI and Release workflow files preserve all existing tests and enforce release security constraints', () => {
-  const ciYaml = readFileSync(resolve(PROJECT_ROOT, '.github/workflows/ci.yml'), 'utf8');
-  const releaseYaml = readFileSync(resolve(PROJECT_ROOT, '.github/workflows/release.yml'), 'utf8');
+  // Windows checks the workflow files out with CRLF line ends; the searches below look for "\n".
+  const ciYaml = readFileSync(resolve(PROJECT_ROOT, '.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const releaseYaml = readFileSync(resolve(PROJECT_ROOT, '.github/workflows/release.yml'), 'utf8').replace(/\r\n/g, '\n');
 
   // CI workflow preserves all required test suites and supports workflow_call
   assert.ok(ciYaml.includes('workflow_call:'));
