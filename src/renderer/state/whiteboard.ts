@@ -5,7 +5,7 @@ import {
   formatTableCells, insertTableRow, insertTableColumn, deleteTableRow, deleteTableColumn,
   duplicateTableRow, duplicateTableColumn, moveTableRow, moveTableColumn, setTableCellText as updateTableCellText,
   tablePlainText,
-  connectorEndMarker, connectorRoutePoints, connectorRoutePointsForRouting, connectorRouting, connectorStartMarker,
+  connectorEndMarker, connectorRoutePoints, connectorRoutePointsForRouting, connectorRouting, connectorStartMarker, hasConnectorDetour,
   moveElbowedSegment, copyPageContent, DOMAIN_LIMITS, serializeDocument,
   resolveAnchorWorldPoint, worldToElementLocalPoint,
   type ComponentSet, type DocumentCommand, type DocumentSession, type ElementPatch, type OpenDocumentResult,
@@ -610,7 +610,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
             if (Math.hypot(to.x - from.x, to.y - from.y) < MIN_SEGMENT_HANDLE_LENGTH) continue;
             handles.push({ id: `connector-segment:${index}`, elementId: element.id, ...screenPoint({ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }), kind: 'connector-segment', orientation });
           }
-        } else if (routing === 'curved') {
+        } else if (routing === 'curved' && !hasConnectorDetour(element)) {
           route.slice(1, -1).forEach((point, index) => handles.push({ id: `connector-control:${index + 1}`, elementId: element.id, ...screenPoint(point), kind: 'connector-control' }));
         }
         // A selected connector with text offers a grip below the text to slide it along the line (#195).

@@ -14,8 +14,8 @@ import type {
   SketchTask,
 } from './types';
 import { areAnnotationDocumentsEqual, cloneAnnotationDocument } from './annotation';
-import { connectorRoutePoints } from './connectors';
-import { avoidShapes } from './connector-avoid';
+import { CONNECTOR_DETOUR_KEY, connectorRoutePoints } from './connectors';
+import { avoidShapes, lineRoute, withDetourMark } from './connector-avoid';
 import { areTableDocumentsEqual, cloneTableDocument } from './table';
 
 export function normalizeZero(value: number): number {
@@ -142,6 +142,16 @@ export function syncConnectorEndpoints(
     : currentPoints;
   // An arrow may not run across a shape: a route that does (also one the user dragged there) is led around it.
   const normalizedPoints = connector.connectorRouting === 'elbowed' ? avoidShapes(connector, elbowedPoints, elementMap) ?? elbowedPoints : elbowedPoints;
+  // A straight or curved arrow is led around shapes the same way (and goes back to its plain line when nothing is in the way).
+  const lineOutcome = connector.connectorRouting === 'elbowed' ? null : lineRoute({ ...connector, points: currentPoints }, elementMap);
+  if (lineOutcome) {
+    const pointsSame = lineOutcome.points.length === currentPoints.length && lineOutcome.points.every((p, i) => p.x === currentPoints[i]!.x && p.y === currentPoints[i]!.y);
+    const markChanged = lineOutcome.detour !== (connector.metadata?.[CONNECTOR_DETOUR_KEY] === '1');
+    if (!updatedPoints && pointsSame && !markChanged) return connector;
+    const metadata = withDetourMark(connector.metadata, lineOutcome.detour);
+    const { metadata: _old, ...rest } = connector;
+    return { ...rest, points: lineOutcome.points, ...(metadata ? { metadata } : {}) };
+  }
   const routeChanged = normalizedPoints.length !== currentPoints.length
     || normalizedPoints.some((point, index) => point.x !== currentPoints[index]?.x || point.y !== currentPoints[index]?.y);
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, createDocument, createElement, type Point, type SketchDocument, type SketchElement } from '@/domain';
 import { routeAroundBoxes } from '@/domain/connector-avoid';
+import { smoothCurvePolyline } from '@/domain/connectors';
 
 // An arrow between two shapes never runs across a shape, neither one of the two it joins nor another one.
 const rect = (id: string, x: number, y: number, width: number, height: number) => createElement('rectangle', { id, x, y, width, height });
@@ -66,5 +67,58 @@ describe('arrows keep clear of shapes', () => {
     // Nothing to remember: the same way every time, whatever the history.
     const first = routeAroundBoxes(start, end, right, left, [wall]);
     expect(routeAroundBoxes(start, end, right, left, [wall])).toEqual(first);
+  });
+
+  describe.each(['straight', 'curved'] as const)('%s arrows', (routing) => {
+    const arrowBetween = (shapes: SketchElement[], from: Point, to: Point, anchors: [Point, Point]) => {
+      const base = { ...createDocument('t'), elements: shapes };
+      const arrow = createElement('connector', { id: 'c', x: 0, y: 0, width: 1, height: 1, points: [from, to], connectorRouting: routing, from: { elementId: 'a', anchor: anchors[0] }, to: { elementId: 'b', anchor: anchors[1] } });
+      const document = applyCommand(base, { type: 'add', elements: [arrow] });
+      return document.elements.find((e) => e.id === 'c')!;
+    };
+    const drawn = (arrow: SketchElement): Point[] => (routing === 'curved' && arrow.metadata?.['connector:detour'] === '1' ? smoothCurvePolyline(arrow.points!) : arrow.points!);
+
+    it('are led around the shapes when the line would cross them, ends stay on the borders', () => {
+      // The arrow runs from the left side of the left shape to the right side of the right shape, across both.
+      const left = rect('a', 100, 150, 290, 180), right = rect('b', 280, 40, 290, 180);
+      const arrow = arrowBetween([left, right], { x: 100, y: 240 }, { x: 570, y: 130 }, [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }]);
+      expect(arrow.metadata?.['connector:detour']).toBe('1');
+      expect(arrow.points!.length).toBeGreaterThanOrEqual(3);
+      expect(arrow.points![0]).toMatchObject({ x: 100, y: 240 });
+      expect(arrow.points!.at(-1)).toMatchObject({ x: 570, y: 130 });
+      expect(crossesInterior(drawn(arrow), left)).toBe(false);
+      expect(crossesInterior(drawn(arrow), right)).toBe(false);
+    });
+
+    it('stay a plain line while nothing is in the way, and return to it when the shapes move apart', () => {
+      const a = rect('a', 0, 0, 100, 60), b = rect('b', 300, 0, 100, 60);
+      const arrow = arrowBetween([a, b], { x: 100, y: 30 }, { x: 300, y: 30 }, [{ x: 1, y: 0.5 }, { x: 0, y: 0.5 }]);
+      expect(arrow.metadata?.['connector:detour']).toBeUndefined();
+      expect(arrow.points!.length).toBeLessThanOrEqual(4);
+    });
+
+    it('go back to the plain line after a detour once the way is free', () => {
+      const a = rect('a', 0, 100, 100, 100), b = rect('b', 400, 100, 100, 100), wall = rect('w', 200, 0, 40, 300);
+      const blocked = arrowBetween([a, b, wall], { x: 100, y: 150 }, { x: 400, y: 150 }, [{ x: 1, y: 0.5 }, { x: 0, y: 0.5 }]);
+      expect(blocked.metadata?.['connector:detour']).toBe('1');
+      const base = { ...createDocument('t'), elements: [a, b, wall, blocked] };
+      const moved = applyCommand(base, { type: 'update', changes: [{ id: 'w', patch: { y: 600 } }] });
+      const arrow = moved.elements.find((e) => e.id === 'c')!;
+      expect(arrow.metadata?.['connector:detour']).toBeUndefined();
+      expect(arrow.points!.length).toBe(routing === 'curved' ? 4 : 2);
+    });
+  });
+
+  describe.each(['elbowed', 'straight', 'curved'] as const)('%s arrows and a third shape that moves onto them', (routing) => {
+    it('are led around it', () => {
+      const a = rect('a', 0, 100, 100, 100), b = rect('b', 400, 100, 100, 100), wall = rect('w', 200, 600, 40, 300);
+      const arrow = createElement('connector', { id: 'c', x: 0, y: 0, width: 1, height: 1, points: [{ x: 100, y: 150 }, { x: 400, y: 150 }], connectorRouting: routing, from: { elementId: 'a', anchor: { x: 1, y: 0.5 } }, to: { elementId: 'b', anchor: { x: 0, y: 0.5 } } });
+      const base = applyCommand({ ...createDocument('t'), elements: [a, b, wall] }, { type: 'add', elements: [arrow] });
+      const moved = applyCommand(base, { type: 'update', changes: [{ id: 'w', patch: { y: 0 } }] });
+      const result = moved.elements.find((e) => e.id === 'c')!;
+      const line = routing === 'curved' && result.metadata?.['connector:detour'] === '1' ? smoothCurvePolyline(result.points!) : result.points!;
+      expect(crossesInterior(line, moved.elements.find((e) => e.id === 'w')!)).toBe(false);
+      expect(result.points!.length).toBeGreaterThan(2);
+    });
   });
 });

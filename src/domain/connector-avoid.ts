@@ -1,4 +1,4 @@
-import { anchorDirection, ELBOW_STUB, simplifyElbowedRoute } from './connectors';
+import { anchorDirection, CONNECTOR_DETOUR_KEY, connectorRoutePoints, connectorRouting, ELBOW_STUB, hasConnectorDetour, simplifyElbowedRoute, smoothCurvePolyline } from './connectors';
 import type { Point, SketchElement } from './types';
 
 /**
@@ -182,4 +182,113 @@ export function avoidShapes(connector: SketchElement, route: readonly Point[], e
   const toDirection = anchorDirection(connector.to.anchor, { x: -1, y: 0 });
   const around = routeAroundBoxes(start, end, fromDirection, toDirection, boxes, world);
   return around ? around.map((p) => ({ x: p.x - connector.x, y: p.y - connector.y })) : null;
+}
+
+/**
+ * Shortest route from `start` to `end` made of straight pieces that keeps clear of `boxes` (a visibility graph over
+ * the corners of the boxes). Like the right-angled route it leaves `start` and arrives at `end` along the border's
+ * normal. `previous` makes it stay on the side it had. `null` when there is no way.
+ */
+export function straightDetour(start: Point, end: Point, fromDirection: Point, toDirection: Point, boxes: readonly Rect[], clearance: number, previous: readonly Point[] = []): Point[] | null {
+  const stub = clearance + 2;
+  const exit = { x: start.x + fromDirection.x * stub, y: start.y + fromDirection.y * stub };
+  const entry = { x: end.x + toDirection.x * stub, y: end.y + toDirection.y * stub };
+  const blocked = boxes.map((box) => grow(box, clearance));
+  const inside = (p: Point) => blocked.some((box) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom);
+  if (inside(exit) || inside(entry)) return null;
+  const nodes: Point[] = [exit, entry];
+  for (const box of blocked) for (const corner of [{ x: box.left, y: box.top }, { x: box.right, y: box.top }, { x: box.right, y: box.bottom }, { x: box.left, y: box.bottom }]) if (!inside(corner)) nodes.push(corner);
+  const clear = (a: Point, b: Point) => !blocked.some((box) => segmentEntersBox(a, b, box));
+  const cost = new Float64Array(nodes.length).fill(Infinity), from = new Int32Array(nodes.length).fill(-1), done = new Uint8Array(nodes.length);
+  cost[0] = 0;
+  for (;;) {
+    let current = -1;
+    for (let i = 0; i < nodes.length; i += 1) if (!done[i] && cost[i]! < Infinity && (current < 0 || cost[i]! < cost[current]!)) current = i;
+    if (current < 0 || current === 1) break;
+    done[current] = 1;
+    const a = nodes[current]!;
+    for (let next = 0; next < nodes.length; next += 1) {
+      if (done[next]) continue;
+      const b = nodes[next]!;
+      if (!clear(a, b)) continue;
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      const away = previous.length > 1 ? Math.min(1, distanceToRoute({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, previous) / HINT_RANGE) : 0;
+      const total = cost[current]! + length * (1 + HINT_PENALTY * away + (b.y > a.y || b.x > a.x ? TIE_BREAK : 0));
+      if (total < cost[next]!) { cost[next] = total; from[next] = current; }
+    }
+  }
+  if (!Number.isFinite(cost[1]!)) return null;
+  const path: Point[] = [];
+  for (let node = 1; node >= 0; node = from[node]!) { path.push(nodes[node]!); if (node === 0) break; }
+  path.reverse();
+  return dropStraightThrough([start, ...path, end]);
+}
+
+/** Removes points that lie on the line between their neighbours. */
+function dropStraightThrough(points: readonly Point[]): Point[] {
+  const kept: Point[] = [];
+  for (const point of points) {
+    kept.push(point);
+    while (kept.length >= 3) {
+      const a = kept.at(-3)!, b = kept.at(-2)!, c = kept.at(-1)!;
+      const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (Math.abs(cross) > 1e-6) break;
+      kept.splice(kept.length - 2, 1);
+    }
+  }
+  return kept;
+}
+
+/** The pieces of a line as a polyline for the crossing check: a curve is sampled. */
+function drawnLine(route: readonly Point[], curved: boolean, detour: boolean): Point[] {
+  if (!curved) return [...route];
+  if (detour) return smoothCurvePolyline(route);
+  if (route.length < 4) return [...route];
+  const [a, b, c, d] = [route[0]!, route[1]!, route.at(-2)!, route.at(-1)!];
+  return Array.from({ length: 49 }, (_, index) => {
+    const t = index / 48, u = 1 - t;
+    return { x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y };
+  });
+}
+
+export interface LineRoute { points: Point[]; detour: boolean }
+
+/**
+ * The route of a straight or curved arrow between two shapes: the plain line while it crosses no shape, otherwise a
+ * detour around them (marked by the connector's metadata; a curve then runs smoothly through the waypoints). The points
+ * are in the local space of `connector`, whose ends are already on the shapes. `null` leaves the arrow as it is.
+ */
+export function lineRoute(connector: SketchElement, elements: ReadonlyMap<string, SketchElement>): LineRoute | null {
+  const routing = connectorRouting(connector);
+  if (routing === 'elbowed' || !connector.from || !connector.to || connector.rotation % 360 !== 0 || !connector.points || connector.points.length < 2) return null;
+  const curved = routing === 'curved';
+  const flagged = hasConnectorDetour(connector);
+  const withoutDetour = flagged ? { ...connector, metadata: Object.fromEntries(Object.entries(connector.metadata ?? {}).filter(([key]) => key !== CONNECTOR_DETOUR_KEY)) } : connector;
+  const ends = [connector.points[0]!, connector.points.at(-1)!];
+  // The plain line: a user's own curve stays, a former detour goes back to the automatic line.
+  const plain = connectorRoutePoints(flagged ? { ...withoutDetour, points: ends } : connector);
+  const world = (route: readonly Point[]) => route.map((p) => ({ x: p.x + connector.x, y: p.y + connector.y }));
+  const local = (route: readonly Point[]) => route.map((p) => ({ x: p.x - connector.x, y: p.y - connector.y }));
+  const start = world(ends)[0]!, end = world(ends)[1]!;
+  const near = grow({ left: Math.min(start.x, end.x), top: Math.min(start.y, end.y), right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y) }, SEARCH_MARGIN);
+  const boxes = obstaclesOf(connector, elements).filter((box) => box.right > near.left && box.left < near.right && box.bottom > near.top && box.top < near.bottom);
+  const keep = (): LineRoute | null => (flagged ? { points: plain, detour: false } : null);
+  if (boxes.length === 0 || boxes.length > MAX_OBSTACLES || !routeCrossesBoxes(drawnLine(world(plain), curved, false), boxes)) return keep();
+  const fromDirection = anchorDirection(connector.from.anchor, { x: 1, y: 0 });
+  const toDirection = anchorDirection(connector.to.anchor, { x: -1, y: 0 });
+  const previous = flagged ? world(connector.points) : [];
+  for (const clearance of curved ? [CLEARANCE, 28, 48] : [CLEARANCE]) {
+    const way = straightDetour(start, end, fromDirection, toDirection, boxes, clearance, previous);
+    if (!way || way.length < 3) continue;
+    if (curved && routeCrossesBoxes(smoothCurvePolyline(way), boxes)) continue;
+    return { points: local(way), detour: true };
+  }
+  return null;
+}
+
+/** The metadata of `connector` with the detour mark set or removed. */
+export function withDetourMark(metadata: Readonly<Record<string, string>> | undefined, detour: boolean): Record<string, string> | undefined {
+  const rest = Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => key !== CONNECTOR_DETOUR_KEY));
+  if (detour) rest[CONNECTOR_DETOUR_KEY] = '1';
+  return Object.keys(rest).length ? rest : undefined;
 }

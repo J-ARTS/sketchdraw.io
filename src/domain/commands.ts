@@ -483,11 +483,14 @@ function applyCommandInternal(
           isPlainRecord(el.to) &&
           typeof el.to.elementId === 'string' &&
           geometryChangedIds.has(el.to.elementId);
+        // An arrow between two shapes also follows any other shape that moves, so it never runs across one (#328).
+        const boundBothEnds = isPlainRecord(el.from) && isPlainRecord(el.to);
         if (
           directlyPatchedIds.has(id) ||
           geometryChangedIds.has(id) ||
           fromChanged ||
-          toChanged
+          toChanged ||
+          (boundBothEnds && geometryChangedIds.size > 0)
         ) {
           existingById.set(id, syncConnectorEndpoints(el, existingById));
         }
