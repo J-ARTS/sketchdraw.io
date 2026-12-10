@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, createDocument, createElement, type Point, type SketchDocument, type SketchElement } from '@/domain';
+import { routeAroundBoxes } from '@/domain/connector-avoid';
 
 // An arrow between two shapes never runs across a shape, neither one of the two it joins nor another one.
 const rect = (id: string, x: number, y: number, width: number, height: number) => createElement('rectangle', { id, x, y, width, height });
@@ -50,5 +51,20 @@ describe('arrows keep clear of shapes', () => {
     const a = rect('a', 0, 0, 100, 60), b = rect('b', 0, 300, 100, 60);
     const { arrow } = withArrow([a, b], { x: 50, y: 60 }, { x: 50, y: 300 });
     expect(arrow.points).toEqual([{ x: 50, y: 60 }, { x: 50, y: 300 }]);
+  });
+
+  it('keeps the side an arrow already took when over and under the shapes are equally long', () => {
+    // A wall exactly between the two ends, symmetric to the line of the ends: over and under are equally long.
+    const wall = { left: 200, top: 0, right: 240, bottom: 300 };
+    const start = { x: 100, y: 150 }, end = { x: 400, y: 150 }, right = { x: 1, y: 0 }, left = { x: -1, y: 0 };
+    const top = (route: readonly Point[]) => Math.min(...route.map((p) => p.y));
+    const bottom = (route: readonly Point[]) => Math.max(...route.map((p) => p.y));
+    const over = [start, { x: 124, y: 150 }, { x: 124, y: -40 }, { x: 376, y: -40 }, { x: 376, y: 150 }, end];
+    const under = [start, { x: 124, y: 150 }, { x: 124, y: 340 }, { x: 376, y: 340 }, { x: 376, y: 150 }, end];
+    expect(top(routeAroundBoxes(start, end, right, left, [wall], over)!)).toBeLessThan(0);
+    expect(bottom(routeAroundBoxes(start, end, right, left, [wall], under)!)).toBeGreaterThan(300);
+    // Nothing to remember: the same way every time, whatever the history.
+    const first = routeAroundBoxes(start, end, right, left, [wall]);
+    expect(routeAroundBoxes(start, end, right, left, [wall])).toEqual(first);
   });
 });

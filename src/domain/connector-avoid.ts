@@ -18,6 +18,23 @@ const TOUCH_TOLERANCE = 1;
 const SEARCH_MARGIN = 480;
 const BEND_PENALTY = 48;
 const MAX_OBSTACLES = 80;
+/** How much longer a step far from the previous route counts. Keeps an arrow on the side it already took (no flicker when two ways are about equally long). */
+const HINT_PENALTY = 0.5;
+/** Distance from the previous route at which the full penalty applies. */
+const HINT_RANGE = 150;
+/** Tiny extra cost of steps down and to the right: an exact tie (symmetric shapes) always resolves the same way. */
+const TIE_BREAK = 1e-4;
+
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+function distanceToRoute(p: Point, route: readonly Point[]): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < route.length; i += 1) best = Math.min(best, distanceToSegment(p, route[i]!, route[i + 1]!));
+  return best;
+}
 
 function boxOf(element: SketchElement): Rect | null {
   const angle = ((element.rotation % 360) + 360) % 360;
@@ -93,9 +110,10 @@ class Heap<T> {
 
 /**
  * Shortest orthogonal route from `start` to `end` that keeps clear of `boxes`, leaving `start` along `fromDirection`
- * and arriving at `end` against `toDirection`. Fewer bends win over a slightly shorter way. `null` when there is none.
+ * and arriving at `end` against `toDirection`. Fewer bends win over a slightly shorter way, and a way near `previous`
+ * (the route the arrow had) wins over an about equally long one on the other side. `null` when there is none.
  */
-export function routeAroundBoxes(start: Point, end: Point, fromDirection: Point, toDirection: Point, boxes: readonly Rect[]): Point[] | null {
+export function routeAroundBoxes(start: Point, end: Point, fromDirection: Point, toDirection: Point, boxes: readonly Rect[], previous: readonly Point[] = []): Point[] | null {
   const exit = { x: start.x + fromDirection.x * ELBOW_STUB, y: start.y + fromDirection.y * ELBOW_STUB };
   const entry = { x: end.x + toDirection.x * ELBOW_STUB, y: end.y + toDirection.y * ELBOW_STUB };
   const blocked = boxes.map((box) => grow(box, CLEARANCE));
@@ -134,7 +152,9 @@ export function routeAroundBoxes(start: Point, end: Point, fromDirection: Point,
       const d = DIRECTIONS[next]!, nx = ix + d.x, ny = iy + d.y;
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
       if (!clear(gx[ix]!, gy[iy]!, gx[nx]!, gy[ny]!)) continue;
-      const step = Math.abs(gx[nx]! - gx[ix]!) + Math.abs(gy[ny]! - gy[iy]!);
+      const length = Math.abs(gx[nx]! - gx[ix]!) + Math.abs(gy[ny]! - gy[iy]!);
+      const away = previous.length > 1 ? Math.min(1, distanceToRoute({ x: (gx[ix]! + gx[nx]!) / 2, y: (gy[iy]! + gy[ny]!) / 2 }, previous) / HINT_RANGE) : 0;
+      const step = length * (1 + HINT_PENALTY * away + (d.x > 0 || d.y > 0 ? TIE_BREAK : 0));
       const total = spent + step + (next === dir ? 0 : BEND_PENALTY);
       const target = index(nx, ny, next);
       if (total < cost[target]!) { cost[target] = total; from[target] = state; heap.push(total, target); }
@@ -160,6 +180,6 @@ export function avoidShapes(connector: SketchElement, route: readonly Point[], e
   if (boxes.length === 0 || boxes.length > MAX_OBSTACLES || !routeCrossesBoxes(world, boxes)) return null;
   const fromDirection = anchorDirection(connector.from.anchor, { x: 1, y: 0 });
   const toDirection = anchorDirection(connector.to.anchor, { x: -1, y: 0 });
-  const around = routeAroundBoxes(start, end, fromDirection, toDirection, boxes);
+  const around = routeAroundBoxes(start, end, fromDirection, toDirection, boxes, world);
   return around ? around.map((p) => ({ x: p.x - connector.x, y: p.y - connector.y })) : null;
 }
