@@ -28,6 +28,7 @@ import {
   RELEASE_READ_DELAY_MS,
   resolveSigningConfiguration,
   validateCollectedReleaseArtifacts,
+  verifyInstallerSmokeEvidence,
   verifyGitTagRevision,
   verifyInstallerBinaryHeader,
   verifyRunnerEnvironment,
@@ -359,6 +360,55 @@ test('macOS releases require Developer ID signing and notarization while Windows
   const winSigned = resolveSigningConfiguration('win', { WIN_CSC_LINK: 'cert' });
   assert.equal(winSigned.mode, 'authenticode-signed');
   assert.equal(winSigned.signed, true);
+});
+
+test('a macOS release without Apple credentials exists only on explicit request and never with a certificate', () => {
+  // Without the request the strict rule stays: a missing certificate is an error, whatever else is set.
+  assert.throws(() => resolveSigningConfiguration('mac', { SKETCHDRAW_ALLOW_UNSIGNED_MACOS: '' }), /Developer ID Application/);
+  assert.throws(() => resolveSigningConfiguration('mac', { SKETCHDRAW_ALLOW_UNSIGNED_MACOS: 'yes' }), /Developer ID Application/);
+
+  const unsigned = resolveSigningConfiguration('mac', { SKETCHDRAW_ALLOW_UNSIGNED_MACOS: 'true' });
+  assert.equal(unsigned.mode, 'unsigned-adhoc');
+  assert.equal(unsigned.signed, false);
+  assert.equal(unsigned.notarized, false);
+  assert.match(unsigned.summary, /not notarized/);
+  for (const flag of ['-c.mac.identity=-', '-c.mac.hardenedRuntime=false', '-c.mac.notarize=false', '-c.dmg.sign=false']) {
+    assert.ok(unsigned.extraCliArgs.includes(flag), flag);
+  }
+
+  // A certificate takes the strict path even when the request is set, including its notarization rule.
+  assert.throws(() => resolveSigningConfiguration('mac', {
+    SKETCHDRAW_ALLOW_UNSIGNED_MACOS: 'true', CSC_LINK: 'base64-cert-placeholder'
+  }), /notarization credentials/);
+  const strict = resolveSigningConfiguration('mac', {
+    SKETCHDRAW_ALLOW_UNSIGNED_MACOS: 'true', CSC_LINK: 'base64-cert-placeholder',
+    APPLE_API_KEY: 'key', APPLE_API_KEY_ID: 'key-id', APPLE_API_ISSUER: 'issuer-id'
+  });
+  assert.equal(strict.mode, 'developer-id-notarized');
+});
+
+test('unsigned macOS evidence is checked as ad hoc and cannot stand in for a notarized release', () => {
+  const smoke = (macSigning) => ({
+    schemaVersion: 1, passed: true, source: 'installer-extracted', appIsPackaged: true, sandbox: true,
+    platformKey: 'mac', version: '0.1.0', commitSha: SAMPLE_COMMIT, installerSha256: 'a'.repeat(64),
+    appVersion: '0.1.0', appArch: RELEASE_TARGETS.mac.arch,
+    mcp: { initialized: true, deniedWithoutGrant: true, tools: [
+      'sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document',
+      'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code'] },
+    bundleHashes: Object.fromEntries(['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs']
+      .map(file => [file, 'b'.repeat(64)])),
+    macSigning
+  });
+  const expected = { platformKey: 'mac', version: '0.1.0', commitSha: SAMPLE_COMMIT, installerSha256: 'a'.repeat(64),
+    arch: RELEASE_TARGETS.mac.arch };
+  const adHoc = { adHoc: true, developerIdApplication: false, dmgVerified: false, appVerified: true, notarized: false };
+  verifyInstallerSmokeEvidence(smoke(adHoc), { ...expected, signingMode: 'unsigned-adhoc' });
+  // The same evidence is refused where a notarized release is expected, and the other way round.
+  assert.throws(() => verifyInstallerSmokeEvidence(smoke(adHoc), expected), /Developer ID signing and notarization/);
+  assert.throws(() => verifyInstallerSmokeEvidence(smoke({ ...adHoc, notarized: true }),
+    { ...expected, signingMode: 'unsigned-adhoc' }), /ad hoc signature evidence/);
+  assert.throws(() => verifyInstallerSmokeEvidence(smoke({ ...adHoc, adHoc: false }),
+    { ...expected, signingMode: 'unsigned-adhoc' }), /ad hoc signature evidence/);
 });
 
 test('resolveSigningConfiguration signs Windows with Azure Artifact Signing only when all four values are set', () => {

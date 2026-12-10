@@ -95,6 +95,14 @@ ditto release/local-adhoc/mac-arm64/Sketchdraw.app /Applications/Sketchdraw.app
 
 Die Hardened Runtime ist dabei abgeschaltet, weil eine Ad-hoc-Signatur ohne Team die Bibliotheksprüfung der nativen Module nicht besteht. Nach dem Kopieren die App einmal öffnen; danach schlägt macOS sie für `.sketchdraw`-Dateien vor. Geprüft am 07.12.2026 auf macOS arm64: Standardprogramm `/Applications/Sketchdraw.app`, Typ `io.sketchdraw.document`, Art „Sketchdraw Document“.
 
+### Release ohne Apple-Zertifikat (nur auf ausdrückliche Anforderung)
+
+Fehlen Developer-ID-Zertifikat und Notarisierungsdaten in `release-macos`, bricht der Lauf wie beschrieben ab. Soll ein Release trotzdem entstehen, startet man den Workflow **von Hand** (Actions → Release → „Run workflow“) mit dem vorhandenen Tag und setzt `allow_unsigned_macos`. Die Freigabe gilt nur für diesen Lauf; es gibt keine dauerhafte Einstellung, und ein Tag-Push allein erzeugt nie ein ungesigniertes macOS-Paket.
+
+- Der macOS-Installer trägt nur eine Ad-hoc-Signatur (Apple-Silicon-Macs starten nichts ohne Signatur), ist nicht notarisiert und nicht mit einer Developer ID signiert. Beim ersten Start fragt macOS nach Bestätigung (Rechtsklick → Öffnen, oder in den Systemeinstellungen unter „Datenschutz & Sicherheit“ freigeben).
+- Der Smoke prüft statt der Developer-ID-Kette die unversehrte Ad-hoc-Signatur der App (`verifyAdHocMacRelease`), das Manifest hält `mode: unsigned-adhoc`, `signed: false`, `notarized: false` fest, und die Release-Notes führen es so in der Signaturspalte auf.
+- Die Veröffentlichungsprüfung nimmt ein solches Manifest nur an, wenn derselbe Lauf mit `allow_unsigned_macos` gestartet wurde. Ohne die Anforderung bleibt ein Manifest ohne Developer-ID- und Notarisierungsnachweis ein Fehler. Liegt ein Zertifikat vor, gilt auch mit der Anforderung die strenge Prüfung samt Notarisierung.
+
 ### GitHub-Releases für macOS
 
 In **Settings → Environments → release-macos** die folgenden Environment-Secrets anlegen. Zertifikat und Schlüssel ausschließlich dort hinterlegen. Eine Release-Version muss auf einer Revision mit diesem Workflow getaggt werden.

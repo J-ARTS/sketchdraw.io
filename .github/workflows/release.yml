@@ -10,6 +10,11 @@ on:
         description: 'Existing Git tag (v<package.version>) to verify, package, and publish'
         required: true
         type: string
+      allow_unsigned_macos:
+        description: 'Build the macOS installer without Developer ID and notarization (ad hoc signature only). Applies to this run only; the release notes say so.'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -101,7 +106,7 @@ jobs:
 
     steps:
       - name: Check required macOS signing credentials
-        if: matrix.platform == 'mac'
+        if: matrix.platform == 'mac' && !inputs.allow_unsigned_macos
         shell: bash
         env:
           HAS_CERTIFICATE: ${{ secrets.CSC_LINK != '' }}
@@ -190,6 +195,7 @@ jobs:
           TARGET_PLATFORM: mac
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.preflight.outputs.commit_sha }}
+          SKETCHDRAW_ALLOW_UNSIGNED_MACOS: ${{ inputs.allow_unsigned_macos && 'true' || '' }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           CSC_NAME: ${{ secrets.CSC_NAME }}
@@ -299,6 +305,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.preflight.outputs.commit_sha }}
+          SKETCHDRAW_ALLOW_UNSIGNED_MACOS: ${{ inputs.allow_unsigned_macos && 'true' || '' }}
         run: node scripts/release.mjs validate-artifacts --artifacts-dir release/collected
 
       - name: Resume owned Draft Release, verify uploaded bytes, and publish
@@ -307,4 +314,5 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.preflight.outputs.commit_sha }}
+          SKETCHDRAW_ALLOW_UNSIGNED_MACOS: ${{ inputs.allow_unsigned_macos && 'true' || '' }}
         run: node scripts/release.mjs publish --artifacts-dir release/collected

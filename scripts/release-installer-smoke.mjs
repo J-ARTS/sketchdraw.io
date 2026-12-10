@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { installCiSandboxProfile } from './linux-sandbox.mjs';
-import { MacSigningVerificationError, verifyMacReleaseSigning } from './mac-signing.mjs';
+import { MacSigningVerificationError, verifyAdHocMacRelease, verifyMacReleaseSigning } from './mac-signing.mjs';
 import { stopElectron } from './stop-electron.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -201,7 +201,7 @@ process.stdout.write(JSON.stringify(result));`;
 }
 
 export async function runInstallerSmoke({ platformKey, installerPath, version, commitSha, outputPath,
-  run = runSmokeCommand }) {
+  unsignedMac = false, run = runSmokeCommand }) {
   const target = RELEASE_TARGETS[platformKey];
   assert.ok(target, 'Supported platform required');
   assert.equal(process.platform, target.nodePlatform);
@@ -213,7 +213,8 @@ export async function runInstallerSmoke({ platformKey, installerPath, version, c
   try {
     const installed = extractInstaller({ platformKey, installerPath, directory, run });
     if (platformKey === 'mac') {
-      report.macSigning = verifyMacReleaseSigning({ dmgPath: installerPath, appPath: installed.appPath });
+      report.macSigning = unsignedMac ? verifyAdHocMacRelease({ appPath: installed.appPath }) :
+        verifyMacReleaseSigning({ dmgPath: installerPath, appPath: installed.appPath });
     }
     assert.equal(inspectBinaryFile(installed.executablePath).arch, target.arch);
     const smoke = await smokeInstalledApp({ ...installed, directory, version, arch: target.arch,
@@ -251,7 +252,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     [process.argv[2 + i * 2].replace(/^--/, ''), process.argv[3 + i * 2]]));
   try {
     await runInstallerSmoke({ platformKey: args.platform, installerPath: resolve(args.installer),
-      version: args.version, commitSha: args.commit, outputPath: resolve(args.output) });
+      version: args.version, commitSha: args.commit, outputPath: resolve(args.output),
+      unsignedMac: args['unsigned-mac'] === 'true' });
   } catch (error) {
     console.error(error instanceof MacSigningVerificationError ? `[release-smoke] ${error.message}` :
       `[release-smoke] ${error.name}: installer smoke failed (see report).`);

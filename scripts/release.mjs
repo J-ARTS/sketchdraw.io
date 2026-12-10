@@ -26,6 +26,15 @@ export const PROJECT_ROOT = resolve(__dirname, '..');
 export const PRODUCT_NAME = 'Sketchdraw';
 export const DEFAULT_REPOSITORY = 'J-ARTS/de.sketchdraw.io';
 const MAC_RELEASE_SIGNING = 'developer-id-notarized';
+// A release without Apple credentials exists only when the person starting the run asks for it: the Release
+// workflow sets this variable from its manual "allow_unsigned_macos" input, never from a repository setting.
+// The installer then carries an ad hoc signature, is not notarized, and says so in the manifest and the notes.
+const MAC_UNSIGNED_SIGNING = 'unsigned-adhoc';
+const ALLOW_UNSIGNED_MAC_ENV = 'SKETCHDRAW_ALLOW_UNSIGNED_MACOS';
+
+function allowsUnsignedMac(env) {
+  return env?.[ALLOW_UNSIGNED_MAC_ENV] === 'true';
+}
 
 /**
  * Minimum realistic installer size in bytes for production packaging (1 MB).
@@ -417,6 +426,17 @@ export function resolveSigningConfiguration(platformKey, env = process.env) {
     const hasNotarizationCredentials =
       hasApiKeyNotarization || hasAppleIdNotarization || hasKeychainNotarization;
 
+    // Only without any certificate and only on request. A certificate that is present always takes the strict path.
+    if (!hasMacCert && allowsUnsignedMac(env)) {
+      return {
+        mode: MAC_UNSIGNED_SIGNING,
+        signed: false,
+        notarized: false,
+        summary: 'Not signed with a Developer ID and not notarized (ad hoc signature only): macOS asks for confirmation on the first start',
+        extraCliArgs: ['-c.mac.identity=-', '-c.mac.hardenedRuntime=false', '-c.mac.notarize=false', '-c.dmg.sign=false'],
+        envOverrides: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      };
+    }
     if (!hasMacCert) {
       throw new Error('macOS releases require a Developer ID Application certificate (CSC_LINK or CSC_NAME).');
     }
@@ -804,12 +824,13 @@ export function defaultRunElectronBuilder(args, options = {}) {
 }
 
 export function defaultRunInstallerSmoke({ platformKey, installerPath, version, commitSha,
-  rootDir = PROJECT_ROOT, releaseDir = resolve(rootDir, 'release'), env = process.env }) {
+  rootDir = PROJECT_ROOT, releaseDir = resolve(rootDir, 'release'), env = process.env, unsignedMac = false }) {
   const outputPath = resolve(releaseDir, `smoke-${platformKey}.json`);
   rmSync(outputPath, { force: true });
   execFileSync(process.execPath, [resolve(rootDir, 'scripts/release-installer-smoke.mjs'),
     '--platform', platformKey, '--installer', installerPath, '--version', version,
-    '--commit', commitSha, '--output', outputPath], {
+    '--commit', commitSha, '--output', outputPath,
+    ...(platformKey === 'mac' && unsignedMac ? ['--unsigned-mac', 'true'] : [])], {
     cwd: rootDir, env, stdio: 'inherit', timeout: 300_000,
   });
   return JSON.parse(readFileSync(outputPath, 'utf8'));
@@ -824,7 +845,13 @@ export function verifyInstallerSmokeEvidence(smoke, expected) {
       smoke.mcp?.initialized !== true || smoke.mcp?.deniedWithoutGrant !== true || !Array.isArray(smoke.mcp.tools)) {
     throw new Error('Missing or mismatched real installer/app/MCP smoke evidence.');
   }
-  if (expected.platformKey === 'mac') {
+  if (expected.platformKey === 'mac' && expected.signingMode === MAC_UNSIGNED_SIGNING) {
+    const signing = smoke.macSigning;
+    if (signing?.adHoc !== true || signing.appVerified !== true || signing.developerIdApplication !== false ||
+        signing.dmgVerified !== false || signing.notarized !== false) {
+      throw new Error('Missing or mismatched ad hoc signature evidence for the unsigned macOS app.');
+    }
+  } else if (expected.platformKey === 'mac') {
     const signing = smoke.macSigning;
     if (typeof signing?.teamId !== 'string' || !/^[A-Z0-9]{10}$/.test(signing.teamId) || signing.developerIdApplication !== true ||
         signing.appVerified !== true || signing.dmgVerified !== true || signing.notarized !== true ||
@@ -907,7 +934,7 @@ export function packagePlatformInstaller({
   }
 
   // The builder staples the app inside the image. Staple the final DMG before measuring or hashing it.
-  if (platformKey === 'mac') notarizeDmg(installerPath, builderEnv);
+  if (platformKey === 'mac' && signing.mode !== MAC_UNSIGNED_SIGNING) notarizeDmg(installerPath, builderEnv);
   const installerStats = statSync(installerPath);
   if (!installerStats.isFile() || installerStats.size < minSizeBytes) {
     throw new Error(
@@ -927,9 +954,11 @@ export function packagePlatformInstaller({
 
   const sha256 = computeSha256(installerPath);
   const smoke = runInstallerSmoke({ platformKey, installerPath, version: verifiedEnv.version,
-    commitSha: verifiedEnv.commitSha, rootDir, releaseDir, env: cleanSmokeEnvironment(builderEnv) });
+    commitSha: verifiedEnv.commitSha, rootDir, releaseDir, env: cleanSmokeEnvironment(builderEnv),
+    unsignedMac: signing.mode === MAC_UNSIGNED_SIGNING });
   verifyInstallerSmokeEvidence(smoke, { platformKey, version: verifiedEnv.version,
-    commitSha: verifiedEnv.commitSha, installerSha256: sha256, arch: targetSpec.arch, teamId: env.APPLE_TEAM_ID });
+    commitSha: verifiedEnv.commitSha, installerSha256: sha256, arch: targetSpec.arch, teamId: env.APPLE_TEAM_ID,
+    signingMode: signing.mode });
   if (computeSha256(installerPath) !== sha256) throw new Error('Installer changed after smoke verification.');
 
   // Stage ONLY the single verified installer and its manifest file
@@ -961,7 +990,7 @@ export function packagePlatformInstaller({
       signed: signing.signed,
       notarized: signing.notarized,
       summary: signing.summary,
-      ...(platformKey === 'mac' && { teamId: smoke.macSigning.teamId })
+      ...(platformKey === 'mac' && signing.mode !== MAC_UNSIGNED_SIGNING && { teamId: smoke.macSigning.teamId })
     },
     smokeVerification: smoke,
     binaryVerification: {
@@ -1026,7 +1055,8 @@ export function validateCollectedReleaseArtifacts({
   version,
   tag,
   commitSha,
-  minSizeBytes = DEFAULT_MIN_INSTALLER_SIZE_BYTES
+  minSizeBytes = DEFAULT_MIN_INSTALLER_SIZE_BYTES,
+  env = process.env
 }) {
   const parsedTag = verifyVersionAndTag({ packageVersion: version, rawTag: tag });
   if (!GIT_SHA_REGEX.test(commitSha ?? '')) {
@@ -1207,7 +1237,11 @@ export function validateCollectedReleaseArtifacts({
       );
     }
 
-    if (platformKey === 'mac' && (manifest.signing?.mode !== MAC_RELEASE_SIGNING ||
+    // An unsigned macOS installer is accepted only when this run was started with the explicit request for it.
+    const unsignedMac = platformKey === 'mac' && allowsUnsignedMac(env) &&
+      manifest.signing?.mode === MAC_UNSIGNED_SIGNING && manifest.signing.signed === false &&
+      manifest.signing.notarized === false && manifest.signing.teamId === undefined;
+    if (platformKey === 'mac' && !unsignedMac && (manifest.signing?.mode !== MAC_RELEASE_SIGNING ||
         manifest.signing.signed !== true || manifest.signing.notarized !== true ||
         !/^[A-Z0-9]{10}$/.test(manifest.signing.teamId ?? ''))) {
       throw new Error('macOS release manifest must record a notarized Developer ID signature and signing team.');
@@ -1215,6 +1249,7 @@ export function validateCollectedReleaseArtifacts({
     verifyInstallerSmokeEvidence(manifest.smokeVerification, {
       platformKey, version: parsedTag.version, commitSha: normalizedCommitSha,
       installerSha256: actualSha256, arch: spec.arch, teamId: manifest.signing?.teamId,
+      ...(unsignedMac && { signingMode: MAC_UNSIGNED_SIGNING }),
     });
 
     validatedArtifacts.push({
@@ -1486,7 +1521,7 @@ export function publishGitHubRelease({
   const tagInfo = verifyVersionAndTag({ packageVersion: pkg.version, rawTag });
   const revision = verifyGitTagRevision({ tag: tagInfo.tag, expectedCommitSha, cwd: rootDir, runGit });
   const artifacts = validateCollectedReleaseArtifacts({
-    artifactsDir, version: revision.version, tag: revision.tag, commitSha: revision.commitSha, minSizeBytes,
+    artifactsDir, version: revision.version, tag: revision.tag, commitSha: revision.commitSha, minSizeBytes, env,
   });
   const ownership = { repository, tag: revision.tag, commitSha: revision.commitSha, artifacts };
   const verify = (releaseData, allowPartial) => {
@@ -1696,7 +1731,8 @@ export function runCli(argv = process.argv.slice(2)) {
       artifactsDir,
       version: tagInfo.version,
       tag: tagInfo.tag,
-      commitSha
+      commitSha,
+      env: process.env
     });
 
     console.log(

@@ -31,6 +31,20 @@ export function verifyDeveloperIdSignature(path, { kind, run = runAppleTool }) {
   return teamId;
 }
 
+/**
+ * A release that was started on request without Apple credentials: the application must at least carry an intact
+ * ad hoc signature (Apple silicon refuses to run anything else). It is neither Developer ID signed nor notarized,
+ * and the evidence says exactly that.
+ */
+export function verifyAdHocMacRelease({ appPath, run = runAppleTool }) {
+  run('/usr/bin/codesign', ['--verify', '--deep', '--strict', appPath]);
+  const details = run('/usr/bin/codesign', ['--display', '--verbose=4', appPath]);
+  if (!/^Signature=adhoc$/m.test(details)) {
+    throw new MacSigningVerificationError(`Expected an ad hoc signature on ${appPath}`);
+  }
+  return { adHoc: true, developerIdApplication: false, dmgVerified: false, appVerified: true, notarized: false };
+}
+
 export function verifyMacReleaseSigning({ dmgPath, appPath, run = runAppleTool }) {
   const teamId = verifyDeveloperIdSignature(dmgPath, { kind: 'dmg', run });
   if (verifyDeveloperIdSignature(appPath, { kind: 'app', run }) !== teamId) {
