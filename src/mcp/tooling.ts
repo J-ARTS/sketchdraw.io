@@ -3,8 +3,10 @@ import { AGENT_WRITE_OPERATIONS, type AgentAccessErrorPayload, type AgentOperati
 
 /** Transport-independent behaviour of the MCP adapter (#176), separated from server.ts so it can be tested without stdio. */
 type TextBlock = { type: 'text'; text: string };
+type ImageBlock = { type: 'image'; data: string; mimeType: string };
 // A type alias, not an interface: the SDK's result type carries an index signature.
-export type ToolResponse = { content: TextBlock[]; structuredContent: Record<string, unknown>; isError?: true };
+// The text block always comes first; a picture follows it.
+export type ToolResponse = { content: [TextBlock, ...Array<TextBlock | ImageBlock>]; structuredContent: Record<string, unknown>; isError?: true };
 
 /**
  * The result is delivered twice: as `structuredContent` and as the same JSON in a text block. Many clients hand their
@@ -12,8 +14,17 @@ export type ToolResponse = { content: TextBlock[]; structuredContent: Record<str
  */
 export function toolSuccess(operation: AgentOperationName, result: object): ToolResponse {
   const structuredContent = result as Record<string, unknown>;
+  if (operation === 'sketchdraw_render_page' && typeof structuredContent.data === 'string') {
+    // A picture is for looking at: it travels as an image block. As text it would only fill the context of the model.
+    const { data, ...about } = structuredContent;
+    return { content: [{ type: 'text', text: `The picture of the page is the image of this result.\n${JSON.stringify(about)}` }, { type: 'image', data, mimeType: 'image/png' }], structuredContent: about };
+  }
   const json = JSON.stringify(structuredContent);
   if (!AGENT_WRITE_OPERATIONS.has(operation)) return { content: [{ type: 'text', text: json }], structuredContent };
+  if (operation === 'sketchdraw_save') {
+    const lead = structuredContent.deduplicated === true ? 'Already saved earlier under this commandId; this repeat wrote nothing. The stored result follows.' : 'The open document was saved to its file.';
+    return { content: [{ type: 'text', text: `${lead}\n${json}` }], structuredContent };
+  }
   const lead = structuredContent.deduplicated === true
     ? 'Already applied earlier under this commandId; this repeat changed nothing. The stored result follows.'
     : structuredContent.changed === false

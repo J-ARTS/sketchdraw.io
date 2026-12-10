@@ -81,6 +81,7 @@ const STYLE_FIELD_LIST: ReadonlyArray<keyof ElementStyle> = [
   'fontFamily',
   'fontWeight',
   'textDecoration',
+  'fontStyle',
   'listStyle',
   'cornerRadius',
   'verticalAlign',

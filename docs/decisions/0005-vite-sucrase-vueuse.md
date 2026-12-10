@@ -1,90 +1,90 @@
-# ADR 0005 — Vite, Sucrase und VueUse
+# ADR 0005 — Vite, Sucrase and VueUse
 
-Status: angenommen. Die Evaluierung und ihre Nachweise werden in [#73](https://github.com/J-ARTS/de.sketchdraw.io/issues/73) gepflegt.
+Status: accepted. The evaluation and its evidence are maintained in [#73](https://github.com/J-ARTS/de.sketchdraw.io/issues/73).
 
-## Entscheidung
+## Decision
 
-1. **Vite bleibt der Renderer-Buildpfad.** Sketchdraw verwendet Vite 8 mit dem offiziellen Vue-Plugin für Entwicklung, Vue-SFC-Transformation und Produktionsbundles. Die vorhandene Trennung zwischen schneller Transformation und `vue-tsc`-Typprüfung bleibt bestehen.
-2. **Sucrase wird nicht eingeführt.** Für den Renderer würde es die vorhandene Oxc-/Rolldown-Pipeline duplizieren. Für Electron und MCP würde es esbuild nur als TypeScript-Stripper ersetzen, nicht aber dessen Bundling. Es ersetzt außerdem weder `vue-tsc` noch `tsc` und kann die gemessene Typprüfzeit deshalb nicht verkürzen.
-3. **VueUse ist für gezielte Renderer-Composables zugelassen und seit [#74](https://github.com/J-ARTS/de.sketchdraw.io/issues/74) als direkte Produktionsabhängigkeit installiert.** Bei neuen oder ohnehin geänderten Vue-Komponenten sollen direkte Imports aus `@vueuse/core` bevorzugt werden, wenn sie manuelle Lifecycle-Nebenwirkungen tatsächlich ersetzen. Eine reine Massenmigration funktionierender Komponenten ist nicht gerechtfertigt.
+1. **Vite remains the renderer build path.** Sketchdraw uses Vite 8 with the official Vue plugin for development, Vue SFC transformation and production bundles. The existing separation between fast transformation and `vue-tsc` type checking remains.
+2. **Sucrase is not introduced.** For the renderer it would duplicate the existing Oxc/Rolldown pipeline. For Electron and MCP it would only replace esbuild as a TypeScript stripper, not its bundling. It also replaces neither `vue-tsc` nor `tsc`, and therefore cannot shorten the measured type-check time.
+3. **VueUse is approved for targeted renderer composables and has been installed as a direct production dependency since [#74](https://github.com/J-ARTS/de.sketchdraw.io/issues/74).** For new or otherwise changed Vue components, direct imports from `@vueuse/core` should be preferred when they actually replace manual lifecycle side effects. A pure mass migration of working components is not justified.
 
-## Aktueller Buildpfad
+## Current build path
 
-| Bereich | Werkzeug | Aufgabe |
+| Area | Tool | Task |
 | --- | --- | --- |
-| Renderer-Entwicklung | Vite 8.3.4 und `@vitejs/plugin-vue` 6.0.10 | Dev-Server, Vue-SFC-Transformation und HMR |
-| Renderer-Produktion | Vite 8.3.4 | Rolldown-Bundle, Oxc-Transformation und Minifizierung |
-| Renderer-Typen | `vue-tsc` 3.3.13 | projektweite Vue-/TypeScript-Typprüfung |
-| Electron | esbuild 0.28.2 | Main- und Preload-Bundle |
-| MCP | esbuild 0.28.2 | Node-Bundle des lokalen MCP-Servers |
-| Konfigurations-/Node-Typen | TypeScript 6.0.3 | projektweite statische Prüfung ohne Ausgabe |
+| Renderer development | Vite 8.3.4 and `@vitejs/plugin-vue` 6.0.10 | Dev server, Vue SFC transformation and HMR |
+| Renderer production | Vite 8.3.4 | Rolldown bundle, Oxc transformation and minification |
+| Renderer types | `vue-tsc` 3.3.13 | Project-wide Vue/TypeScript type checking |
+| Electron | esbuild 0.28.2 | Main and preload bundle |
+| MCP | esbuild 0.28.2 | Node bundle of the local MCP server |
+| Configuration/Node types | TypeScript 6.0.3 | Project-wide static check without output |
 
-Vite 8 hat die frühere Kombination aus esbuild im Entwicklungsmodus und Rollup für Produktionsbundles durch Rolldown und Oxc ersetzt. Vite transpiliert TypeScript absichtlich ohne Typprüfung; die separate Typprüfung ist Teil des Geschwindigkeitsmodells und darf nicht durch einen weiteren Transpiler ersetzt werden.
+Vite 8 replaced the earlier combination of esbuild in development mode and Rollup for production bundles with Rolldown and Oxc. Vite deliberately transpiles TypeScript without type checking; the separate type check is part of the speed model and must not be replaced by another transpiler.
 
-Quellen: [Vite 8 announcement](https://vite.dev/blog/announcing-vite8), [Vite TypeScript features](https://vite.dev/guide/features.html#typescript), [Sucrase README](https://github.com/alangpierce/sucrase), [Sucrase project vision](https://github.com/alangpierce/sucrase/blob/main/docs/PROJECT_VISION.md), [VueUse guide](https://vueuse.org/guide/), [VueUse best practices](https://vueuse.org/guide/best-practice).
+Sources: [Vite 8 announcement](https://vite.dev/blog/announcing-vite8), [Vite TypeScript features](https://vite.dev/guide/features.html#typescript), [Sucrase README](https://github.com/alangpierce/sucrase), [Sucrase project vision](https://github.com/alangpierce/sucrase/blob/main/docs/PROJECT_VISION.md), [VueUse guide](https://vueuse.org/guide/), [VueUse best practices](https://vueuse.org/guide/best-practice).
 
-## Basismessung
+## Baseline measurement
 
-Geprüfter Stand: `46c43d7`, macOS arm64, Node.js 22.16.0, npm 10.9.2. Jeder Build lief in einem eigenen Prozess. Vite leerte dabei sein Ausgabeziel; Betriebssystem- und Dateisystem-Caches wurden nicht künstlich verworfen. Die Werte sind deshalb eine reproduzierbare lokale Prozess-Baseline und keine Hardware-übergreifende Leistungszusage.
+Checked state: `46c43d7`, macOS arm64, Node.js 22.16.0, npm 10.9.2. Each build ran in its own process. Vite cleared its output target; operating system and file system caches were not artificially discarded. The values are therefore a reproducible local process baseline and not a hardware-independent performance promise.
 
-| Prüfung | Läufe in Sekunden | Median | Bereich |
+| Check | Runs in seconds | Median | Range |
 | --- | --- | ---: | ---: |
-| `npm run build:renderer` | 1,243 / 1,211 / 1,147 / 1,076 / 1,098 | 1,147 s | 1,076–1,243 s |
-| `npm run build:electron` | 0,184 / 0,166 / 0,169 / 0,170 / 0,169 | 0,169 s | 0,166–0,184 s |
-| `npm run build:mcp` | 0,183 / 0,179 / 0,180 / 0,181 / 0,181 | 0,181 s | 0,179–0,183 s |
-| `npm run typecheck` | 8,153 / 8,266 / 8,266 | 8,266 s | 8,153–8,266 s |
+| `npm run build:renderer` | 1.243 / 1.211 / 1.147 / 1.076 / 1.098 | 1.147 s | 1.076–1.243 s |
+| `npm run build:electron` | 0.184 / 0.166 / 0.169 / 0.170 / 0.169 | 0.169 s | 0.166–0.184 s |
+| `npm run build:mcp` | 0.183 / 0.179 / 0.180 / 0.181 / 0.181 | 0.181 s | 0.179–0.183 s |
+| `npm run typecheck` | 8.153 / 8.266 / 8.266 | 8.266 s | 8.153–8.266 s |
 
-Der normale Renderer-Chunk am Messstand ist ungefähr 1,0 MiB unkomprimiert beziehungsweise 323.102 Byte gzip. Die bereits getrennte Automatic-P2P-Datei ist ungefähr 394 KiB unkomprimiert beziehungsweise 122.142 Byte gzip. Diese Größen sind ein eigener Optimierungsbereich; Sucrase verändert sie nicht grundsätzlich.
+The regular renderer chunk on the measurement setup is about 1.0 MiB uncompressed or 323.102 bytes gzip. The already separated automatic P2P file is about 394 KiB uncompressed or 122.142 bytes gzip. These sizes are a separate optimization area; Sucrase does not fundamentally change them.
 
-## Warum Sucrase hier nicht hilft
+## Why Sucrase does not help here
 
-Sucrase ist ein schneller, dateiweiser Transformator für moderne JavaScript-Laufzeiten. Sein offizieller Vergleich zeigt einen älteren, im Juli 2022 gemessenen Einzelprozess-Benchmark gegen Babel, TypeScript, swc und esbuild. Dieser Vergleich umfasst weder Vite 8 noch Rolldown/Oxc noch Vue-SFCs und ist deshalb kein belastbarer Geschwindigkeitsnachweis für Sketchdraw.
+Sucrase is a fast, per-file transformer for modern JavaScript runtimes. Its official comparison shows an older single-process benchmark measured in July 2022 against Babel, TypeScript, swc and esbuild. That comparison covers neither Vite 8 nor Rolldown/Oxc nor Vue SFCs, and is therefore no reliable speed proof for Sketchdraw.
 
-Eine Integration hätte drei Nachteile:
+An integration would have three drawbacks:
 
-- Vue-SFCs müssten weiterhin durch das offizielle Vue-/Vite-Plugin laufen; Sucrase kann diesen Pfad nicht ersetzen.
-- Die projektweite Typprüfung bliebe unverändert bei `vue-tsc` und `tsc`; genau dieser Schritt ist lokal mit rund 8,27 Sekunden der längste gemessene Einzelpfad.
-- Electron und MCP benötigen neben der TypeScript-Transformation auch Auflösung, Bundling, Sourcemaps und externe Modulregeln. esbuild erledigt diese vollständigen Builds bereits in jeweils unter 0,2 Sekunden.
+- Vue SFCs would still have to run through the official Vue/Vite plugin; Sucrase cannot replace that path.
+- The project-wide type check would remain with `vue-tsc` and `tsc`; exactly this step, at about 8.27 seconds locally, is the longest measured single path.
+- Electron and MCP require resolution, bundling, source maps and external module rules in addition to TypeScript transformation. esbuild already completes these full builds in under 0.2 seconds each.
 
-Sucrase unterstützt bewusst keine Plugins und priorisiert einen kleinen, modernen Transformationsumfang. Diese Eigenschaften sind für Jest-/Node-Entwicklungspfade nützlich, liefern in der vorhandenen Sketchdraw-Pipeline aber keinen messbaren Ersatzpunkt. Eine erneute Prüfung ist erst sinnvoll, wenn ein neuer, nicht durch Vite oder esbuild abgedeckter Transformationspfad mindestens 20 Prozent einer wiederholbaren Build- oder Testschleife ausmacht.
+Sucrase deliberately supports no plugins and prioritizes a small, modern transformation scope. These properties are useful for Jest/Node development paths but offer no measurable replacement point in the existing Sketchdraw pipeline. A new evaluation only makes sense once a new transformation path that is not covered by Vite or esbuild accounts for at least 20 percent of a repeatable build or test loop.
 
-## VueUse-Befund
+## VueUse finding
 
-Im Renderer wurden folgende Kandidaten gefunden:
+The following candidates were found in the renderer:
 
-- 14 `addEventListener`-Aufrufe in 8 Vue-Dateien;
-- 2 `ResizeObserver`-Instanzen in 2 Vue-Dateien;
-- 1 eigene, versionierte und validierende Local-Storage-Abstraktion.
+- 14 `addEventListener` calls in 8 Vue files;
+- 2 `ResizeObserver` instances in 2 Vue files;
+- 1 custom, versioned and validating local-storage abstraction.
 
-Alle langlebigen Listener und Observer haben aktuell eine explizite Bereinigung. Es liegt daher kein bestätigtes Lifecycle-Leck vor. `useEventListener` und `useResizeObserver` können künftige Änderungen dennoch vereinfachen, weil VueUse ihre Nebenwirkungen an den Component-Scope bindet und beim Unmount automatisch beseitigt.
+All long-lived listeners and observers currently have explicit cleanup. There is therefore no confirmed lifecycle leak. `useEventListener` and `useResizeObserver` can nevertheless simplify future changes, because VueUse binds their side effects to the component scope and removes them automatically on unmount.
 
-Ein isolierter, minifizierter Browser-Bundleversuch mit `@vueuse/core@15.0.0`, externer Vue-Laufzeit und Tree-Shaking ergab:
+An isolated, minified browser bundle test with `@vueuse/core@15.0.0`, an external Vue runtime and tree-shaking produced:
 
-| Import | Minifiziert | gzip | Brotli |
+| Import | Minified | gzip | Brotli |
 | --- | ---: | ---: | ---: |
 | `useEventListener` | 2.416 B | 1.200 B | 1.063 B |
 | `useResizeObserver` | 2.216 B | 1.127 B | 981 B |
 | `useStorage` | 5.821 B | 2.624 B | 2.376 B |
-| alle drei zusammen | 6.410 B | 2.880 B | 2.618 B |
+| all three together | 6.410 B | 2.880 B | 2.618 B |
 
-Die Messung zeigt einen kleinen Laufzeitpreis, ist aber keine Zusage für die endgültige Rolldown-Ausgabe. Vite tree-shakt direkte ESM-Imports; ein Auto-Import-Plugin wird nicht eingeführt.
+The measurement shows a small runtime cost but is not a guarantee for the final Rolldown output. Vite tree-shakes direct ESM imports; an auto-import plugin is not introduced.
 
-### Einsatzregeln
+### Usage rules
 
-- Direkte Imports aus `@vueuse/core`; keine globale Auto-Import-Konfiguration.
-- VueUse bleibt im Renderer. Domain-, CRDT-, Collaboration-, Electron- und MCP-Verträge verwenden weiterhin ihre expliziten, frameworkunabhängigen Lebenszyklen.
-- `useEventListener`, `useResizeObserver`, `useElementSize`, `useDebounceFn` und ähnliche Hilfen sind geeignet, wenn sie manuelle Vue-Lifecycle-Verkabelung ersetzen.
-- Die bestehende `shape-toolbar-preferences`-Abstraktion bleibt bestehen. `useStorage` allein bildet deren Schema-Versionierung, Allowlist-Validierung, sichere Fallbacks und testbaren `StorageLike`-Vertrag nicht ab.
-- Eine Abhängigkeit wird erst mit der ersten konkreten Verwendung aufgenommen. Bei dieser Änderung werden Bundle-Differenz, Typprüfung und die betroffenen UI-Tests dokumentiert.
+- Direct imports from `@vueuse/core`; no global auto-import configuration.
+- VueUse stays in the renderer. Domain, CRDT, collaboration, Electron and MCP contracts continue to use their explicit, framework-independent lifecycles.
+- `useEventListener`, `useResizeObserver`, `useElementSize`, `useDebounceFn` and similar helpers are suitable when they replace manual Vue lifecycle wiring.
+- The existing `shape-toolbar-preferences` abstraction remains. `useStorage` alone does not cover its schema versioning, allowlist validation, safe fallbacks and testable `StorageLike` contract.
+- A dependency is only added with its first concrete use. For this change, the bundle difference, type checking and the affected UI tests are documented.
 
-### Umsetzung in #74
+### Implementation in #74
 
-`@vueuse/core` 15.0.0 ist exakt gepinnt. `useEventListener` verwaltet die langlebigen Renderer-Listener in `App.vue`, `AnnotationEditor.vue`, `MainMenu.vue`, `Minimap.vue`, `PageSwitcher.vue`, `PresenterMode.vue` und `SelectionToolbar.vue`. `useResizeObserver` ersetzt die beiden manuellen Observer in `SelectionToolbar.vue` und `WhiteboardCanvas.vue`. Die versionierte Toolbar-Persistenz und die dynamische Pointer-Geste in `TableOverlay.vue` bleiben bei ihren expliziten, fachlich begründeten Lebenszyklen.
+`@vueuse/core` 15.0.0 is pinned exactly. `useEventListener` manages the long-lived renderer listeners in `App.vue`, `AnnotationEditor.vue`, `MainMenu.vue`, `Minimap.vue`, `PageSwitcher.vue`, `PresenterMode.vue` and `SelectionToolbar.vue`. `useResizeObserver` replaces the two manual observers in `SelectionToolbar.vue` and `WhiteboardCanvas.vue`. The versioned toolbar persistence and the dynamic pointer gesture in `TableOverlay.vue` remain with their explicit, technically justified lifecycles.
 
-Direkt vor der Installation erzeugte Vite 398 Module und meldete für den normalen Renderer-Chunk 1.064,93 kB beziehungsweise 326,05 kB gzip. Nach der gezielten Einführung sind es 400 Module und 1.065,52 kB beziehungsweise 326,41 kB gzip. Die durch denselben Vite-Bericht beobachtete Differenz beträgt damit rund 0,59 kB unkomprimiert und 0,36 kB gzip. Das ist eine lokale Buildbeobachtung, keine plattformübergreifende Größen- oder Laufzeitzusage.
+Immediately before installation, Vite produced 398 modules and reported 1,064.93 kB or 326.05 kB gzip for the regular renderer chunk. After the targeted introduction there are 400 modules and 1,065.52 kB or 326.41 kB gzip. The difference observed in the same Vite report is therefore about 0.59 kB uncompressed and 0.36 kB gzip. This is a local build observation, not a cross-platform size or runtime guarantee.
 
-Der integrierte Stand wurde mit Typprüfung, 375 Unit-Tests, 61 Browser-UI-Tests, 6 Electron-Integrationstests, 59 Build-/Lifecycle-Tests, vollständigem Produktionsbuild und einem Produktionsabhängigkeits-Audit ohne bekannte Schwachstellen geprüft. Die ausführlichen Befehle und der genaue Git-Stand werden in #74 dokumentiert.
+The integrated state was checked with type checking, 375 unit tests, 61 browser UI tests, 6 Electron integration tests, 59 build/lifecycle tests, a full production build and a production dependency audit without known vulnerabilities. The detailed commands and the exact Git state are documented in #74.
 
-## Folgen
+## Consequences
 
-Der aktuelle Build bleibt einfach und schnell. Es entsteht kein zweiter TypeScript-Transformationspfad, und die statische Typprüfung bleibt vollständig. VueUse standardisiert die ausgewählten Renderer-Lebenszyklen, ohne Kernlogik oder Datenverträge an Vue zu koppeln. Für eine darüber hinausgehende Massenmigration funktionierender Komponenten fehlt weiterhin ein konkreter Nutzen.
+The current build remains simple and fast. No second TypeScript transformation path arises, and the static type check remains complete. VueUse standardizes the selected renderer lifecycles without coupling core logic or data contracts to Vue. For a mass migration of working components beyond that, a concrete benefit is still missing.

@@ -15,6 +15,8 @@ const VALID_ERROR_CODES: ReadonlySet<AgentAccessErrorCode> = new Set<AgentAccess
   'OUTCOME_UNKNOWN',
   'JOURNAL_FULL',
   'REQUEST_ID_REUSED',
+  'SAVE_NOT_ALLOWED',
+  'SAVE_UNAVAILABLE',
 ]);
 
 export interface AgentAccessErrorOptions {

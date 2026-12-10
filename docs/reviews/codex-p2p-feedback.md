@@ -1,34 +1,34 @@
-# P2P-Recovery: erreichbare Aktionen bei sichtbaren Meldungen
+# P2P recovery: reachable actions with visible messages
 
-Ticket: [#14](https://github.com/J-ARTS/de.sketchdraw.io/issues/14), Testkoordination [#15](https://github.com/J-ARTS/de.sketchdraw.io/issues/15). Prüfung und Korrektur durch einen Codex-Subagenten am 17.10.2026; kein Beitrag eines Fremdmodells. Ausgangsrevision `654a416e2f7c66112b751fc1107bae8c4892951a`; die nachfolgende Korrektur ist beim Schreiben dieses Berichts noch lokal.
+Ticket: [#14](https://github.com/J-ARTS/de.sketchdraw.io/issues/14), test coordination [#15](https://github.com/J-ARTS/de.sketchdraw.io/issues/15). Review and correction by a Codex subagent on 17.10.2026; no contribution from a foreign model. Starting revision `654a416e2f7c66112b751fc1107bae8c4892951a`; the subsequent correction is still local at the time of writing this report.
 
-## Bestätigte Ursache
+## Confirmed cause
 
-Die zweite Linux-CI übertrug die Gast-Ellipse in beide bestätigten Dokumentansichten. Der anschließende normale Klick auf „Ausgang prüfen“ konnte den gehaltenen Entwurf jedoch nicht auflösen. Drei lokale Wiederholungen des unveränderten Produkttests reproduzierten denselben Fehler unter macOS/Chromium.
+The second Linux CI transferred the guest ellipse into both confirmed document views. The subsequent normal click on "Ausgang prüfen" (Check exit), however, could not resolve the held draft. Three local repetitions of the unchanged product test reproduced the same error under macOS/Chromium.
 
-Der Playwright-Trace zeigt den konkreten Grund: Ein `span` innerhalb von `.notices` fängt die Pointer-Ereignisse ab. Meldungen lagen mit `bottom:72px; z-index:30` über dem Aktionsbalken mit `bottom:76px; z-index:15`. Die Ergebnisabfrage wurde deshalb gar nicht ausgelöst. Die begrenzte UI-Diagnostik enthielt ausschließlich die ursprüngliche Synchronisationsmeldung, weiterhin den sichtbaren Prüfbutton und den gehaltenen Entwurf; es gab keine Seitenfehler oder externen HTTP-Anfragen.
+The Playwright trace shows the concrete reason: a `span` inside `.notices` intercepts the pointer events. Messages lay with `bottom:72px; z-index:30` above the action bar with `bottom:76px; z-index:15`. The result query was therefore never triggered. The limited UI diagnostics contained only the original synchronization message, still the visible check button and the held draft; there were no page errors or external HTTP requests.
 
-Lokaler Fehlerbeleg: `/tmp/sketchdraw-p2p-product-hit-test/native-two-complete-app-pa-a4a88-pendent-local-copy-on-leave/trace.zip`. Der vollständige Trace kann temporäre Pairingtexte enthalten und ist nicht zur ungeprüften Veröffentlichung vorgesehen; für Berichte genügen die eingeschränkte UI-Diagnostik und die oben beschriebene Pointer-Interzeption.
+Local error evidence: `/tmp/sketchdraw-p2p-product-hit-test/native-two-complete-app-pa-a4a88-pendent-local-copy-on-leave/trace.zip`. The complete trace can contain temporary pairing texts and is not intended for unchecked publication; for reports the restricted UI diagnostics and the pointer interception described above suffice.
 
-## Korrektur und Regression
+## Correction and regression
 
-`src/renderer/App.vue` ordnet Meldungen und Entwurfs-/Recoveryaktionen in einem gemeinsamen vertikalen Layout an. Normale Layoutabstände verhindern ihre Überlagerung auch bei umgebrochenem Text. Die Aktionsflächen bleiben per Maus erreichbar; der gemeinsame Bereich ist während eines modalen Dokumentübergangs wie die übrige Arbeitsfläche inaktiv. Store, Gateway, Outcome-Prüfung, Mirror-Bedingung und P2P-Timeouts bleiben unverändert.
+`src/renderer/App.vue` arranges messages and draft/recovery actions in a shared vertical layout. Normal layout spacing prevents their overlap, even with wrapped text. The action areas remain reachable by mouse; the shared area is inactive during a modal document transition, like the rest of the work surface. Store, gateway, outcome check, mirror condition and P2P timeouts remain unchanged.
 
-`tests/ui/feedback.spec.ts` erzeugt über die echte Domäne eine ungültige Breitenänderung. Der Test verlangt eine sichtbare Fehlermeldung und einen gehaltenen Entwurf, prüft deren geometrische Trennung und betätigt „Verwerfen“ sowie „Meldung schließen“ ohne erzwungenen Klick. Er prüft sowohl 1280 × 900 als auch 480 × 720 Pixel. Die gespeicherten Ansichten wurden visuell geprüft.
+`tests/ui/feedback.spec.ts` produces an invalid width change via the real domain. The test requires a visible error message and a held draft, checks their geometric separation and operates "Verwerfen" (Discard) and "Meldung schließen" (Close message) without a forced click. It checks both 1280 × 900 and 480 × 720 pixels. The stored views were checked visually.
 
-## Ausgeführte Prüfungen
+## Checks executed
 
-Umgebung: macOS, ARM64, Node `v22.16.0`, lokales Playwright/Chromium aus dem Projekt.
+Environment: macOS, ARM64, Node `v22.16.0`, local Playwright/Chromium from the project.
 
-- `npx playwright test --config tests/p2p/playwright.config.ts --grep 'two complete app pages' --output=/tmp/sketchdraw-p2p-product-fixed`: **1/1 bestanden**, Fall 2,8 s, gesamter Lauf 4,8 s. Der vorher fehlgeschlagene Test prüft weiter normale UI-Kopplung, bestätigte Ellipse auf beiden Seiten, Ergebnisabfrage ohne erzwungenen Klick, entfernten Entwurf, Verlassen mit bestätigter lokaler Kopie und eine weitere unabhängige Bearbeitung.
-- `npx playwright test --project=ui tests/ui/feedback.spec.ts --output=/tmp/sketchdraw-feedback-ui-results`: **2/2 bestanden**, letzter Lauf 1,8 s. Screenshots `draft-feedback.png` in den beiden Test-Unterverzeichnissen.
-- `npx playwright test --project=ui tests/ui/whiteboard.spec.ts --grep 'keyboard and screen reader structure' --output=/tmp/sketchdraw-feedback-a11y-results`: **1/1 bestanden**, 2,0 s; keine automatisierten Accessibility-Befunde in diesem Testumfang.
-- `npx vue-tsc -p tsconfig.app.json --noEmit`: **bestanden**.
-- `git diff --check -- src/renderer/App.vue tests/ui/feedback.spec.ts`: **bestanden**.
+- `npx playwright test --config tests/p2p/playwright.config.ts --grep 'two complete app pages' --output=/tmp/sketchdraw-p2p-product-fixed`: **1/1 passed**, case 2.8 s, whole run 4.8 s. The previously failing test continues to check normal UI coupling, confirmed ellipse on both sides, result query without forced click, removed draft, leaving with confirmed local copy and one further independent edit.
+- `npx playwright test --project=ui tests/ui/feedback.spec.ts --output=/tmp/sketchdraw-feedback-ui-results`: **2/2 passed**, last run 1.8 s. Screenshots `draft-feedback.png` in the two test subdirectories.
+- `npx playwright test --project=ui tests/ui/whiteboard.spec.ts --grep 'keyboard and screen reader structure' --output=/tmp/sketchdraw-feedback-a11y-results`: **1/1 passed**, 2.0 s; no automated accessibility findings in this test scope.
+- `npx vue-tsc -p tsconfig.app.json --noEmit`: **passed**.
+- `git diff --check -- src/renderer/App.vue tests/ui/feedback.spec.ts`: **passed**.
 
-SHA-256 des geprüften Korrekturstands:
+SHA-256 of the checked correction state:
 
 - `src/renderer/App.vue`: `1fb89d9e0ec28b13c462a02bc8797eaacdad7ca09004912de1f2ee5b0bbea735`
 - `tests/ui/feedback.spec.ts`: `28f1ddd596331ba5b37f3dd0974dc315b508e0402e434992978ceafe607d8c23`
 
-Grenzen: Der gezielte Produkttest verwendet zwei vollständige Browser-App-Seiten mit echtem lokalem WebRTC. Dieser Bericht behauptet keinen neuen Electron-, Linux-, Windows-, Installer- oder Internet-Nachweis. Die vollständige native P2P-Suite und der nächste CI-Lauf werden separat koordiniert. GitHub-Status und Graphify-Verknüpfungen pflegt die übergeordnete Codex-Instanz.
+Limits: The targeted product test uses two complete browser app pages with real local WebRTC. This report claims no new Electron, Linux, Windows, installer or internet proof. The complete native P2P suite and the next CI run are coordinated separately. GitHub status and graphify links are maintained by the superordinate Codex instance.

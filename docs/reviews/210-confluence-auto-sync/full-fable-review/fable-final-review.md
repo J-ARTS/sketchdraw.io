@@ -1,32 +1,32 @@
-# Abschlussklärung zum Review #210 / #217 / #218 (nur lesend)
+# Final clarification on the review of #210 / #217 / #218 (read-only)
 
-Alle geänderten Hunks in den 33 Integrations- und 22 Original-Einträgen sind jetzt gelesen; kein Hunk ist ungelesen oder nur abgeschnitten gesehen. Drei Aussagen meiner früheren Berichte waren überzogen und sind unten korrigiert. In diesem Lauf habe ich nichts editiert und keine Tests oder Builds ausgeführt.
+All changed hunks in the 33 integration and 22 original entries are now read; no hunk is unread or seen only truncated. Three statements of my earlier reports were overstated and are corrected below. In this run I edited nothing and ran no tests or builds.
 
-**Identität:** Modell laut Systemkontext `claude-fable-5-2` (Claude Agent SDK), dieselbe Sitzung. CLI-Version und Effort-Stufe sind für mich nicht einsehbar.
+**Identity:** model per system context `claude-fable-5-2` (Claude Agent SDK), same session. CLI version and effort level are not visible to me.
 
-## Korrekturen an meinen früheren Aussagen
-- **`PluginSettings.vue`:** Die Angabe „vollständig gelesen“ war falsch. Belegt waren die Zeilen 1–325 und der Diff. Die Zeilen 325–366 habe ich jetzt nachgelesen; die Datei ist damit ganz gelesen. Neuer Befund daraus: keiner.
-- **`src/crdt/persistence.ts`:** War nur als Diff geprüft, nicht ganz gelesen. Jetzt habe ich die Zeilen 1–217 gelesen. Neuer Befund: keiner; B3 bleibt wie beschrieben.
-- **Übersetzungsvergleich:** Die Aussage „alle 64 Einträge verifiziert“ war nicht gedeckt. Die Bash-Vergleiche waren abgelehnt, und ich hatte nur sieben Suchtreffer auf Satzenden.
-- **„16 hash-identische Einträge“:** Das galt nur zum Zeitpunkt des ersten Manifests und ist nicht der aktuelle Stand.
+## Corrections to my earlier statements
+- **`PluginSettings.vue`:** The statement "read completely" was wrong. Verified were lines 1–325 and the diff. Lines 325–366 I have now read; the file is therefore read completely. New finding from it: none.
+- **`src/crdt/persistence.ts`:** Had been checked only as a diff, not read completely. Now I have read lines 1–217. New finding: none; B3 remains as described.
+- **Translation comparison:** The statement "all 64 entries verified" was not supported. The Bash comparisons had been rejected, and I had only seven search hits on sentence endings.
+- **"16 hash-identical entries":** That applied only at the time of the first manifest and is not the current state.
 
-## Übersetzungen
-- **Roots Nachweis:** Der AST-Vergleich in `original-translations-comparison.json` meldet 64 von 64 identisch. Das ist Roots Maschinenvergleich, nicht meiner.
-- **Meine Lektüre:**
-  - Ich habe alle 64 Einträge dieser JSON-Datei gelesen (Schlüssel, Original, Integration).
-  - Von `original-translations-readable.txt` habe ich die ersten fünf Einträge gelesen und die Zahl 64 bestätigt.
-  - Zusätzlich habe ich `src/renderer/i18n/en.ts` Zeile 285 und 818–884 ungekürzt direkt gelesen. Das sind die 64 Einträge plus meine drei neuen.
-- **Ergebnis:** Keine Abweichung und nichts übersehen. Die in den Texten zitierten Bezeichnungen „Pull automatically“, „Sync now“ und „Link live“ stimmen mit den englischen Labels in `en.ts:1110`, `:268` und `:824` überein.
+## Translations
+- **Root's evidence:** The AST comparison in `original-translations-comparison.json` reports 64 of 64 identical. That is Root's machine comparison, not mine.
+- **My reading:**
+  - I read all 64 entries of this JSON file (key, original, integration).
+  - From `original-translations-readable.txt` I read the first five entries and confirmed the number 64.
+  - In addition I read `src/renderer/i18n/en.ts` lines 285 and 818–884 unabridged directly. These are the 64 entries plus my three new ones.
+- **Result:** No deviation and nothing overlooked. The labels quoted in the texts, "Pull automatically", "Sync now" and "Link live", match the English labels in `en.ts:1110`, `:268` and `:824`.
 
-## Aktueller Hash-Stand laut `source-manifest-final.json`
-- **Seit dem Erstreview geändert (Integration):** `electron/plugin-service.ts`, `src/renderer/i18n/en.ts`, `src/renderer/state/confluence-live-sync.ts`, `tests/unit/confluence-live-service.spec.ts`, `tests/unit/renderer/confluence-live-scheduler.spec.ts`. Im Original ist nichts geändert.
-- **Aktuell identisch zwischen beiden Checkouts:** 12 Pfade, nicht 16. Die übrigen 10 Original-Einträge weichen ab: die sechs von Anfang an abweichenden und die vier korrigierten Dateien, die im Original auch vorkommen.
-- **B8-Umfang:** Meine Änderung betrifft nur `updateLiveLinks` (`plugin-service.ts:737-762`) und einen Testblock (`confluence-live-service.spec.ts:927`). Die Stelle habe ich eben noch einmal gelesen. Den SHA `91b4310e…` hat Root ermittelt; ich konnte keine Hashes berechnen.
+## Current hash state per `source-manifest-final.json`
+- **Changed since the first review (integration):** `electron/plugin-service.ts`, `src/renderer/i18n/en.ts`, `src/renderer/state/confluence-live-sync.ts`, `tests/unit/confluence-live-service.spec.ts`, `tests/unit/renderer/confluence-live-scheduler.spec.ts`. In the original nothing is changed.
+- **Currently identical between both checkouts:** 12 paths, not 16. The remaining 10 original entries deviate: the six that deviated from the start and the four corrected files that also occur in the original.
+- **B8 scope:** My change concerns only `updateLiveLinks` (`plugin-service.ts:737-762`) and one test block (`confluence-live-service.spec.ts:927`). I have just read the place again. Root determined the SHA `91b4310e…`; I could not compute hashes.
 
-## Abdeckung der geänderten Hunks
+## Coverage of the changed hunks
 
-**Integration, 33 Einträge:**
-- **Ganz gelesen (17):**
+**Integration, 33 entries:**
+- **Read completely (17):**
   - `electron/close-handshake.ts`, `electron/plugin-service.ts`
   - `src/crdt/persistence.ts`, `src/domain/confluence-live.ts`
   - `src/renderer/lib/confluence-live-image.ts`, `src/renderer/state/confluence-live-sync.ts`
@@ -34,30 +34,30 @@ Alle geänderten Hunks in den 33 Integrations- und 22 Original-Einträgen sind j
   - `tests/electron/confluence-fixture.ts`, `tests/electron/confluence-live.spec.ts`, `tests/ui/confluence-live.spec.ts`
   - `tests/unit/confluence-live-service.spec.ts`, `tests/unit/domain/confluence-live.spec.ts`
   - `tests/unit/renderer/`: `confluence-live-image.spec.ts`, `confluence-live-scheduler.spec.ts`, `confluence-live-store.spec.ts`, `document-cache.spec.ts`
-- **Nur Änderungshunks gelesen (16):**
-  - `electron/main.ts` (zusätzlich Zeilen 380–674), `electron/preload.ts`
+- **Change hunks only read (16):**
+  - `electron/main.ts` (additionally lines 380–674), `electron/preload.ts`
   - `src/crdt/types.ts`, `src/domain/atlassian.ts`, `src/domain/index.ts`, `src/domain/plugins.ts`
   - `organisms/panels.stories.ts`, `pages/WorkspacePage.vue`, `storybook/with-whiteboard.ts`
-  - `src/renderer/i18n/en.ts`, `src/renderer/state/contract.ts`, `src/renderer/state/whiteboard.ts` (zusätzlich Close-, Plugin- und Install-Pfade)
+  - `src/renderer/i18n/en.ts`, `src/renderer/state/contract.ts`, `src/renderer/state/whiteboard.ts` (additionally close, plugin and install paths)
   - `tests/electron/backend-shell.spec.ts`, `tests/unit/crdt.spec.ts`, `tests/unit/platform/security-and-ipc.spec.ts`, `tests/unit/renderer/design-system.spec.ts`
-- **Abgeschnittene Ausgaben:** Die Diffs von `crdt.spec.ts` und `security-and-ipc.spec.ts` hatte ich auf 330 Zeichen gekürzt. Eine Suche zeigt in beiden Dateien keine längere Zeile, also ging nichts verloren. Den auf 260 Zeichen gekürzten `en.ts`-Diff habe ich durch die direkte Lektüre ersetzt.
+- **Truncated outputs:** The diffs of `crdt.spec.ts` and `security-and-ipc.spec.ts` I had truncated to 330 characters. A search shows no longer line in either file, so nothing was lost. The `en.ts` diff truncated to 260 characters I replaced by direct reading.
 
-**Original, 22 Einträge** (Grundlage `original-source-diff.txt`; direkter Zugriff war gesperrt):
-- **Sechs abweichende, Hunks direkt gelesen:** `main.ts`, `App.vue`, `components/PluginSettings.vue`, `en.ts`, `whiteboard.ts`, `tests/electron/confluence-live.spec.ts`. Letztere ist per `diff` ein exakter Präfix des Kandidaten.
-- **Fünf getrackte identische, Hunks abgeleitet:** `preload.ts`, `atlassian.ts`, `index.ts`, `plugins.ts`, `contract.ts`. Die Blob-Paare in beiden Diff-Dateien sind gleich, also sind es dieselben Hunks wie in der Integration.
-- **Vier mit dem Stand vor meiner Korrektur:** `plugin-service.ts`, `confluence-live-sync.ts` und die Service- und Scheduler-Spec. Deren Hashes entsprechen dem ersten Integrationsmanifest, und diesen Stand hatte ich ganz gelesen.
-- **Sieben ungetrackte identische:** erben die Ganzlektüre der Integrationsdatei.
-- **Ausnahme:** Die Abschnitte dieser 16 Einträge in `original-source-diff.txt` selbst habe ich nicht erneut gelesen. Die Gleichheit stützt sich auf Hashes und Blob-IDs.
+**Original, 22 entries** (basis `original-source-diff.txt`; direct access was blocked):
+- **Six deviating, hunks read directly:** `main.ts`, `App.vue`, `components/PluginSettings.vue`, `en.ts`, `whiteboard.ts`, `tests/electron/confluence-live.spec.ts`. The latter is per `diff` an exact prefix of the candidate.
+- **Five tracked identical, hunks derived:** `preload.ts`, `atlassian.ts`, `index.ts`, `plugins.ts`, `contract.ts`. The blob pairs in both diff files are equal, so these are the same hunks as in the integration.
+- **Four with the state before my correction:** `plugin-service.ts`, `confluence-live-sync.ts` and the service and scheduler spec. Their hashes correspond to the first integration manifest, and I had read that state completely.
+- **Seven untracked identical:** inherit the complete reading of the integration file.
+- **Exception:** The sections of these 16 entries in `original-source-diff.txt` itself I have not re-read. The equality rests on hashes and blob IDs.
 
-Unveränderte Dateibereiche außerhalb der Hunks sind bei den 16 Hunk-Dateien nicht geprüft und nicht beansprucht.
+Unchanged file areas outside the hunks are not checked for the 16 hunk files and are not claimed.
 
-## Urteil zum aktuellen Stand
-- **B1, B2, B4, B5, B7, B8:** Im Integrations-Worktree korrigiert, jeweils mit Regression; für B1, B5 und B8 ist der Fehlschlag gegen den Stand ohne Korrektur gezeigt. Mein letzter eigener Lauf war 139 von 139 in sieben Dateien. Einen weiteren materiellen Defekt sehe ich in den gelesenen Änderungen nicht.
-- **Roots Ergebnisse, nicht meine:** B8 mit der Originalprobe bestätigt; Typecheck und Build mit Exit 0 auf dem genannten SHA; nativ 5 von 6, der fehlgeschlagene Fall (Drag durch `lostpointercapture` unterbrochen) wird wiederholt.
-- **Offen und getrennt geführt:**
-  - B3 / #219: Die explizite Recovery ist nicht an die Oberfläche angebunden.
-  - B6 / #220: Schließen bei abgestürztem Renderer, nativ nicht reproduziert.
-  - Die Sichtbarkeit von Registrierungsfehlern aus #217.
-- **Original-Checkout:** Älterer Stand ohne #217, #218 und ohne die sechs Korrekturen.
-- **Integrationsstatus:** Die Korrekturen sind lokal, uncommittet und nicht in den Zielbranch integriert.
-- **Nicht von mir geprüft:** native Abnahme, UI, Tenant und Neustart mit echter Verknüpfung. Weiter offen sind die früher genannten Grenzen: Layout-Seiten, Zwei-Geräte-Konflikt, Restfenster vor dem Seiten-PUT und der stille Linkverlust bei Jira-Deinstallation.
+## Verdict on the current state
+- **B1, B2, B4, B5, B7, B8:** Corrected in the integration worktree, each with a regression; for B1, B5 and B8 the failure against the state without correction is shown. My last own run was 139 of 139 in seven files. I see no further material defect in the changes I read.
+- **Root's results, not mine:** B8 confirmed with the original probe; typecheck and build with exit 0 on the named SHA; native 5 of 6, the failed case (drag interrupted by `lostpointercapture`) is being repeated.
+- **Open and tracked separately:**
+  - B3 / #219: the explicit recovery is not connected to the surface.
+  - B6 / #220: closing on crashed renderer, not reproduced natively.
+  - The visibility of registration errors from #217.
+- **Original checkout:** older state without #217, #218 and without the six corrections.
+- **Integration status:** The corrections are local, uncommitted and not integrated into the target branch.
+- **Not checked by me:** native acceptance, UI, tenant and restart with a real link. Still open are the limits named earlier: layout pages, two-device conflict, the residual window before the page PUT and the silent link loss on Jira uninstall.

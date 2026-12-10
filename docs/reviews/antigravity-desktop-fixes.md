@@ -1,73 +1,73 @@
-# Reparaturbericht (Antigravity) zu den Desktop-Befunden #17, #22 und #23 (Issues #8 / #15)
+# Repair report (Antigravity) on the desktop findings #17, #22 and #23 (issues #8 / #15)
 
-- **Verantwortlicher Agent / Rolle:** Google Antigravity (`logic`, `interface`, `iam`, `devops`)
-- **Modell:** Gemini 4 Argon (High)
-- **Bezug:** Issues [#8](https://github.com/J-ARTS/de.sketchdraw.io/issues/8), [#15](https://github.com/J-ARTS/de.sketchdraw.io/issues/15), Bugs [#17](https://github.com/J-ARTS/de.sketchdraw.io/issues/17), [#22](https://github.com/J-ARTS/de.sketchdraw.io/issues/22), [#23](https://github.com/J-ARTS/de.sketchdraw.io/issues/23), Review-Befunde in [docs/reviews/codex-desktop-findings.md](./codex-desktop-findings.md)
-- **Werkzeugeinsatz & Bereichstreue:** Ausschließlich Dateiwerkzeuge (`view_file`, `write_to_file`, `replace_file_content`). Keine Shell-/Terminalbefehle (`run_command`), keine Berechtigungsänderungen. Unabhängige Regressionstests ([tests/unit/desktop-review.spec.ts](../../tests/unit/desktop-review.spec.ts), [tests/unit/desktop-security.spec.ts](../../tests/unit/desktop-security.spec.ts)) sowie Domain-, Renderer-, Konfigurations-, Ledger- und Graph-Dateien blieben unangetastet.
+- **Responsible agent / role:** Google Antigravity (`logic`, `interface`, `iam`, `devops`)
+- **Model:** Gemini 4 Argon (High)
+- **Reference:** Issues [#8](https://github.com/J-ARTS/de.sketchdraw.io/issues/8), [#15](https://github.com/J-ARTS/de.sketchdraw.io/issues/15), bugs [#17](https://github.com/J-ARTS/de.sketchdraw.io/issues/17), [#22](https://github.com/J-ARTS/de.sketchdraw.io/issues/22), [#23](https://github.com/J-ARTS/de.sketchdraw.io/issues/23), review findings in [docs/reviews/codex-desktop-findings.md](./codex-desktop-findings.md)
+- **Tool use and scope adherence:** Exclusively file tools (`view_file`, `write_to_file`, `replace_file_content`). No shell/terminal commands (`run_command`), no permission changes. Independent regression tests ([tests/unit/desktop-review.spec.ts](../../tests/unit/desktop-review.spec.ts), [tests/unit/desktop-security.spec.ts](../../tests/unit/desktop-security.spec.ts)) as well as domain, renderer, configuration, ledger and graph files remained untouched.
 
 ---
 
-## 1. Behobene Befunde
+## 1. Repaired findings
 
-### Bug #17 — Vertrauenswürdige `app://sketchdraw`-Seite trotz WHATWG `origin === 'null'` sicher erkennen ([electron/security.ts](../../electron/security.ts))
+### Bug #17 — Recognize the trusted `app://sketchdraw` page safely despite WHATWG `origin === 'null'` ([electron/security.ts](../../electron/security.ts))
 
-- **Ursache:** Der WHATWG-URL-Parser in Node.js liefert für nicht-spezielle Custom-Schemata wie `app://sketchdraw/index.html` die Eigenschaft `parsed.origin === 'null'`. Ein direkter Vergleich `parsed.origin !== allowedOrigin` wies daher die gebündelte Hauptseite `app://sketchdraw/index.html` bzw. `app://sketchdraw/` ab.
-- **Fix:** In [`matchesAllowedOrigin`](../../electron/security.ts#L158-L228) und [`isAllowedRendererUrl`](../../electron/security.ts#L230-L249) wird `allowedOrigin` strukturiert geparst und ausschließlich für zwei Kategorien zugelassen:
-  1. Das privilegierte App-Schema (`protocol === 'app:'`, `hostname === 'sketchdraw'`, `port === ''`, `host === 'sketchdraw'`), oder
-  2. Eine explizite Tupel-Origin mit `expected.origin !== 'null'` (z. B. `http://127.0.0.1:5173` im unpaketierten Dev-Modus).
-- **Sicherheitsgrenzen:**
-  - Für die zu prüfende URL werden `protocol`, `hostname`, `port`, `host`, leere Credentials (`username === ''`, `password === ''`), die exakte Roh-Authority nach `<scheme>//` (wehrt auch leere Credential-/Port-Trennzeichen wie `app://sketchdraw@/index.html` oder `app://sketchdraw:/index.html` ab) sowie die erlaubten Einstiegspfade (`/` oder `/index.html`) geprüft.
-  - Andere opaque Origins (`file:///index.html`, `data:text/html,app`, `blob:...`), abweichende Hosts/Ports/Authorities (`app://attacker/index.html`, `app://sketchdraw.evil/index.html`, `app://user@sketchdraw/index.html`, `app://sketchdraw:123/index.html`), andere Pfade (`app://sketchdraw/other.html`) und Subframes (`senderFrame.parent !== null`) werden weiterhin strikt abgewiesen.
+- **Cause:** The WHATWG URL parser in Node.js returns the property `parsed.origin === 'null'` for non-special custom schemes such as `app://sketchdraw/index.html`. A direct comparison `parsed.origin !== allowedOrigin` therefore rejected the bundled main page `app://sketchdraw/index.html` or `app://sketchdraw/`.
+- **Fix:** In [`matchesAllowedOrigin`](../../electron/security.ts#L158-L228) and [`isAllowedRendererUrl`](../../electron/security.ts#L230-L249) `allowedOrigin` is parsed structurally and admitted exclusively for two categories:
+  1. The privileged app scheme (`protocol === 'app:'`, `hostname === 'sketchdraw'`, `port === ''`, `host === 'sketchdraw'`), or
+  2. An explicit tuple origin with `expected.origin !== 'null'` (e.g. `http://127.0.0.1:5173` in unpackaged dev mode).
+- **Security boundaries:**
+  - For the URL to be checked, `protocol`, `hostname`, `port`, `host`, empty credentials (`username === ''`, `password === ''`), the exact raw authority after `<scheme>//` (this also rejects empty credential or port separators such as `app://sketchdraw@/index.html` or `app://sketchdraw:/index.html`) and the permitted entry paths (`/` or `/index.html`) are checked.
+  - Other opaque origins (`file:///index.html`, `data:text/html,app`, `blob:...`), deviating hosts/ports/authorities (`app://attacker/index.html`, `app://sketchdraw.evil/index.html`, `app://user@sketchdraw/index.html`, `app://sketchdraw:123/index.html`), other paths (`app://sketchdraw/other.html`) and subframes (`senderFrame.parent !== null`) continue to be rejected strictly.
 
-### Bug #22 — Zielzustand-Guard für `save-as` und `exportFile` nach Dialogbestätigung und vor `rename` ([electron/persistence.ts](../../electron/persistence.ts))
+### Bug #22 — Target-state guard for `save-as` and `exportFile` after dialog confirmation and before `rename` ([electron/persistence.ts](../../electron/persistence.ts))
 
-- **Ursache:** Bei `save-as` und `exportFile` wurde `writeBufferAtomically` ohne erwarteten Zielzustand aufgerufen, sodass zwischen der Rückkehr des nativen Speicherdialogs und `fs.rename(tempPath, targetPath)` eine extern geänderte oder neu angelegte Datei überschrieben werden konnte.
+- **Cause:** For `save-as` and `exportFile`, `writeBufferAtomically` was called without an expected target state, so between the return of the native save dialog and `fs.rename(tempPath, targetPath)` a file changed or newly created externally could be overwritten.
 - **Fix:**
-  - Unmittelbar nach dem nativen Dialog und der Pfadkanonisierung wird der bestätigte Zielzustand auf der Festplatte über [`readDiskVersionToken`](../../electron/persistence.ts#L604-L641) als `ExpectedTargetState` erfasst:
-    - Existiert die Zieldatei bereits, wird `{ kind: 'version', versionToken }` als Guard gespeichert.
-    - Existiert die Zieldatei noch nicht (`ENOENT`), wird `{ kind: 'missing' }` als expliziter Abwesenheits-Guard gespeichert.
-  - [`writeBufferAtomically`](../../electron/persistence.ts#L728-L814) prüft über [`verifyTargetState`](../../electron/persistence.ts#L643-L726) sowohl **vor** dem Anlegen der exklusiven Tempdatei (`wx`, `0o600`) als auch **nach** `writeFile` + `sync` + `close` unmittelbar **vor** `rename`, dass:
-    - bei `{ kind: 'version' }` die Zieldatei weiterhin existiert und denselben SHA-256-`versionToken` besitzt, bzw.
-    - bei `{ kind: 'missing' }` zwischenzeitlich keine Datei am Zielpfad angelegt wurde.
-  - Bei Abweichung wird `rename` nicht ausgeführt, die temporäre Geschwisterdatei im `finally`-Block garantiert per `unlink` gelöscht und bei `save-as` `{ status: 'conflict' }` bzw. bei `exportFile` `{ status: 'error', code: 'EXPORT_CONFLICT' }` zurückgegeben.
+  - Immediately after the native dialog and the path canonicalization, the confirmed target state on disk is captured as `ExpectedTargetState` via [`readDiskVersionToken`](../../electron/persistence.ts#L604-L641):
+    - If the target file already exists, `{ kind: 'version', versionToken }` is stored as the guard.
+    - If the target file does not yet exist (`ENOENT`), `{ kind: 'missing' }` is stored as an explicit absence guard.
+  - [`writeBufferAtomically`](../../electron/persistence.ts#L728-L814) checks via [`verifyTargetState`](../../electron/persistence.ts#L643-L726), both **before** the exclusive temporary file is created (`wx`, `0o600`) and **after** `writeFile` + `sync` + `close` immediately **before** `rename`, that:
+    - for `{ kind: 'version' }` the target file still exists and has the same SHA-256 `versionToken`, or
+    - for `{ kind: 'missing' }` no file has meanwhile been created at the target path.
+  - On deviation `rename` is not executed, the temporary sibling file is guaranteed to be deleted via `unlink` in the `finally` block, and `{ status: 'conflict' }` is returned for `save-as`, or `{ status: 'error', code: 'EXPORT_CONFLICT' }` for `exportFile`.
 
-### Bug #23 — Kanonische Dateiidentität (`realpath`), gemeinsame Sperre über Verzeichnis-Symlinks und Erhalt von Datei-Symlinks ([electron/persistence.ts](../../electron/persistence.ts))
+### Bug #23 — Canonical file identity (`realpath`), shared lock across directory symlinks and preservation of file symlinks ([electron/persistence.ts](../../electron/persistence.ts))
 
-- **Ursache:** `path.resolve` löst weder Verzeichnis-Symlinks noch Datei-Symlinks auf. Dadurch erhielten zwei Pfade auf dieselbe reale Datei über einen Verzeichnis-Alias getrennte Locks, und ein `rename` auf einen geöffneten Datei-Symlink ersetzte den Symlink durch eine reguläre Datei statt das reale Ziel zu aktualisieren.
+- **Cause:** `path.resolve` resolves neither directory symlinks nor file symlinks. As a result, two paths to the same real file received separate locks via a directory alias, and a `rename` onto an open file symlink replaced the symlink with a regular file instead of updating the real target.
 - **Fix:**
-  - Bestehende Ziele werden über [`resolveCanonicalExistingPath`](../../electron/persistence.ts#L525-L527) mittels `realpath` kanonisiert; potenziell neue Ziele bei `save-as` und `exportFile` werden über [`resolveCanonicalTargetPath`](../../electron/persistence.ts#L529-L541) zuerst per `realpath(resolved)` und bei `ENOENT` über `path.join(await realpath(path.dirname(resolved)), path.basename(resolved))` aufgelöst. `PersistenceFsAdapter.realpath` ist optional und fällt standardmäßig auf `fs.realpath` zurück, sodass bestehende Adapter-Mocks ohne `realpath`-Methode voll kompatibel bleiben.
-  - `HandleRecord` bindet `handleId`, `selectedPath`, `canonicalPath` und `versionToken` gemeinsam. Die prozessinterne Lock-Queue (`fileLocks`) und der kanonische Versionsstand (`canonicalVersionByPath`, synchronisiert über [`syncCanonicalVersion`](../../electron/persistence.ts#L569-L579)) arbeiten ausschließlich auf `canonicalPath`.
-  - Parallele `save`-Aufrufe auf dieselbe reale Datei über unterschiedliche Verzeichnis-Aliase teilen sich damit dieselbe Sperre; nach Abschluss des ersten Schreibvorgangs erkennt der zweite Aufruf den geänderten Versionsstand und bricht deterministisch mit `{ status: 'conflict' }` ab.
-  - Wird ein Dokument über einen Datei-Symlink geöffnet und gespeichert, erfolgt das atomare Schreiben und `rename` auf die aufgelöste reale Zieldatei (`canonicalPath`), während der Datei-Symlink unter `selectedPath` unverändert als symbolischer Link erhalten bleibt.
-  - Zusätzlich prüft [`verifyTargetState`](../../electron/persistence.ts#L643-L726) vor dem Schreiben und unmittelbar vor `rename`, dass `selectedPath` weiterhin auf denselben `targetPath` (`canonicalPath`) zeigt; ein externes Umbiegen eines Symlinks zwischen Öffnen/Dialog und `rename` führt zu `{ status: 'conflict' }` (bzw. `EXPORT_CONFLICT`).
+  - Existing targets are canonicalized via [`resolveCanonicalExistingPath`](../../electron/persistence.ts#L525-L527) using `realpath`; potentially new targets in `save-as` and `exportFile` are resolved via [`resolveCanonicalTargetPath`](../../electron/persistence.ts#L529-L541) first through `realpath(resolved)` and, on `ENOENT`, through `path.join(await realpath(path.dirname(resolved)), path.basename(resolved))`. `PersistenceFsAdapter.realpath` is optional and falls back to `fs.realpath` by default, so existing adapter mocks without a `realpath` method remain fully compatible.
+  - `HandleRecord` binds `handleId`, `selectedPath`, `canonicalPath` and `versionToken` together. The in-process lock queue (`fileLocks`) and the canonical version state (`canonicalVersionByPath`, synchronized via [`syncCanonicalVersion`](../../electron/persistence.ts#L569-L579)) operate exclusively on `canonicalPath`.
+  - Parallel `save` calls to the same real file via different directory aliases therefore share the same lock; after the first write has completed, the second call detects the changed version state and aborts deterministically with `{ status: 'conflict' }`.
+  - If a document is opened and saved via a file symlink, the atomic write and `rename` target the resolved real target file (`canonicalPath`), while the file symlink under `selectedPath` remains unchanged as a symbolic link.
+  - In addition, [`verifyTargetState`](../../electron/persistence.ts#L643-L726) checks before writing and immediately before `rename` that `selectedPath` still points to the same `targetPath` (`canonicalPath`); an external redirection of a symlink between opening/dialog and `rename` leads to `{ status: 'conflict' }` (or `EXPORT_CONFLICT`).
 
 ---
 
-## 2. Dokumentierte Betriebssystem-Restgrenze und Integrationsnachweise
+## 2. Documented operating-system residual limit and integration evidence
 
-- **OS-Restgrenze beim atomaren `rename`:** Prozessintern sind konkurrierende Zugriffe auf dieselbe reale Zieldatei über `runWithFileLock(canonicalPath)` vollständig serialisiert. Gegenüber unkoordinierten externen Betriebssystemprozessen minimiert die zweistufige Prüfung (vor Tempfile-Anlage sowie unmittelbar nach `fsync`/`close` vor `rename`) das Konfliktfenster auf das kleinstmögliche Userspace-Intervall. Da POSIX- und Windows-Kernel keinen plattformübergreifenden atomaren `rename-if-content-hash-equals`-Syscall bereitstellen, verbleibt im Sub-Millisekundenbereich zwischen der zweiten Prüfung und dem `rename`-Syscall sowie bei externen Symlink-Umbiegungen genau in diesem Mikrofenster eine prinzipielle Betriebssystem-Restgrenze ohne kooperative/mandatory Kernel-Locks.
-- **Fortbestehende Integrationsnachweise aus dem Erstlauf (`AG-D01` bis `AG-D03`):**
-  - `AG-D01`: Alle `electron/`- und `src/platform/`-Module nutzen explizite relative Imports ohne `@/`-Alias-Abhängigkeit.
-  - `AG-D02`: `electron/preload.ts` und `electron/ipc-contract.ts` benötigen keinerlei Node-Builtins (`node:*`), sodass das Preload-Skript unter `sandbox: true`, `contextIsolation: true` und `nodeIntegration: false` lauffähig bleibt.
-  - `AG-D03`: Der Renderer darf beim Close-Handshake nach „Speichern und Schließen" nur bei `{ status: 'saved' }` mit `respondToClose(requestId, 'close')` antworten und muss bei `'conflict'`, `'cancelled'`, `'error'` oder `'download-initiated'` das Schließen mit `'cancel'` abbrechen. Eine fertige GUI wird in diesem Desktop-Backend-Bericht ausdrücklich **nicht** behauptet.
-
----
-
-## 3. Geänderte Dateien
-
-- [electron/security.ts](../../electron/security.ts) — `matchesAllowedOrigin` und `isAllowedRendererUrl` für `app://sketchdraw` (`origin === 'null'`) und strikte Authority-/Pfad-/Subframe-Abwehr (#17).
-- [electron/persistence.ts](../../electron/persistence.ts) — `ExpectedTargetState`-Guards für `save-as` und `exportFile` (#22) sowie `realpath`-Kanonisierung für bestehende Ziele/Elternverzeichnisse, gemeinsame kanonische Sperren/Versionen und Erhalt von Datei-Symlinks (#23).
-- [src/platform/browser-bridge.ts](../../src/platform/browser-bridge.ts) — Typbereinigung des Fehler-Rückgabewerts in `triggerBlobDownload` ohne Verhaltensänderung.
-- [tests/unit/platform/security-and-ipc.spec.ts](../../tests/unit/platform/security-and-ipc.spec.ts) — Ergänzte Unit-Assertions für `isAllowedRendererUrl` mit `app://sketchdraw` und abzuweisenden opaken Origins/Authorities (#17).
-- [tests/unit/platform/persistence.spec.ts](../../tests/unit/platform/persistence.spec.ts) — Ergänzte Unit-Tests für `save-as`-/`exportFile`-Pre-Rename-Guards (#22) sowie Verzeichnis-Symlink-Locks und Datei-Symlink-Erhalt (#23).
+- **OS residual limit for the atomic `rename`:** Within the process, concurrent accesses to the same real target file are fully serialized via `runWithFileLock(canonicalPath)`. Relative to uncoordinated external operating-system processes, the two-stage check (before temporary file creation as well as immediately after `fsync`/`close` before `rename`) minimizes the conflict window to the smallest possible userspace interval. Since POSIX and Windows kernels provide no cross-platform atomic `rename-if-content-hash-equals` syscall, a fundamental operating-system residual limit remains in the sub-millisecond range between the second check and the `rename` syscall, as well as in the case of external symlink redirections, exactly within this micro-window, without cooperative/mandatory kernel locks.
+- **Persisting integration evidence from the first run (`AG-D01` to `AG-D03`):**
+  - `AG-D01`: All `electron/` and `src/platform/` modules use explicit relative imports without any `@/` alias dependency.
+  - `AG-D02`: `electron/preload.ts` and `electron/ipc-contract.ts` require no Node built-ins whatsoever (`node:*`), so the preload script remains operable under `sandbox: true`, `contextIsolation: true` and `nodeIntegration: false`.
+  - `AG-D03`: During the close handshake after "Save and close", the renderer may answer with `respondToClose(requestId, 'close')` only for `{ status: 'saved' }`, and must abort closing with `'cancel'` for `'conflict'`, `'cancelled'`, `'error'` or `'download-initiated'`. A finished GUI is explicitly **not** claimed in this desktop backend report.
 
 ---
 
-## 4. Prüfungen (durch Codex in der Shell auszuführen)
+## 3. Changed files
 
-Gemäß Auftrag wurden in diesem Lauf keine Shell-Befehle (`run_command`) ausgeführt. Folgende Prüfungen sind durch Codex auf dem unveränderten Testbestand auszuführen:
+- [electron/security.ts](../../electron/security.ts) — `matchesAllowedOrigin` and `isAllowedRendererUrl` for `app://sketchdraw` (`origin === 'null'`) and strict authority/path/subframe defense (#17).
+- [electron/persistence.ts](../../electron/persistence.ts) — `ExpectedTargetState` guards for `save-as` and `exportFile` (#22) as well as `realpath` canonicalization for existing targets/parent directories, shared canonical locks/versions and preservation of file symlinks (#23).
+- [src/platform/browser-bridge.ts](../../src/platform/browser-bridge.ts) — Type cleanup of the error return value in `triggerBlobDownload` without behavior change.
+- [tests/unit/platform/security-and-ipc.spec.ts](../../tests/unit/platform/security-and-ipc.spec.ts) — Added unit assertions for `isAllowedRendererUrl` with `app://sketchdraw` and opaque origins/authorities to be rejected (#17).
+- [tests/unit/platform/persistence.spec.ts](../../tests/unit/platform/persistence.spec.ts) — Added unit tests for the `save-as`/`exportFile` pre-rename guards (#22) as well as directory symlink locks and file symlink preservation (#23).
 
-1. `npx vitest run tests/unit/desktop-security.spec.ts tests/unit/desktop-review.spec.ts tests/unit/platform/` — *nicht ausgeführt (Auftrag untersagt Shell-Zugriff in diesem Lauf; durch Codex auszuführen).*
-2. `npx tsc -p tsconfig.electron.json --noEmit` — *nicht ausgeführt (kein Shell-Zugriff in diesem Lauf; durch Codex auszuführen).*
-3. `npm run build:electron` — *nicht ausgeführt (kein Shell-Zugriff in diesem Lauf; durch Codex auszuführen).*
-4. `npm run test:electron` — *nicht ausgeführt (kein Shell-Zugriff; erfordert gebauten Renderer und echte Electron-Laufzeitprüfung durch Codex).*
+---
+
+## 4. Checks (to be run by Codex in the shell)
+
+As instructed, no shell commands (`run_command`) were executed in this run. The following checks are to be run by Codex on the unchanged test suite:
+
+1. `npx vitest run tests/unit/desktop-security.spec.ts tests/unit/desktop-review.spec.ts tests/unit/platform/` — *not run (the assignment prohibited shell access in this run; to be run by Codex).*
+2. `npx tsc -p tsconfig.electron.json --noEmit` — *not run (no shell access in this run; to be run by Codex).*
+3. `npm run build:electron` — *not run (no shell access in this run; to be run by Codex).*
+4. `npm run test:electron` — *not run (no shell access; requires a built renderer and a real Electron runtime check by Codex).*

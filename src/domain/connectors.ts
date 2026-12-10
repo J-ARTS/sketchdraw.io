@@ -7,6 +7,56 @@ export const ELBOWED_CONNECTOR_CORNER_RADIUS = 24;
 
 const ROUTE_EPSILON = 0.001;
 
+/**
+ * Marks a straight or curved arrow that is led around shapes: its points are then the waypoints of the detour (start,
+ * the turns, end) and not the two ends or the two control points of a plain line.
+ */
+export const CONNECTOR_DETOUR_KEY = 'connector:detour';
+export function hasConnectorDetour(element: Partial<Pick<SketchElement, 'metadata'>>): boolean {
+  return element.metadata?.[CONNECTOR_DETOUR_KEY] === '1';
+}
+
+/**
+ * Marks a right-angled arrow whose route the user shaped by hand (dragging a segment). Every other right-angled arrow
+ * between two shapes is routed again from its ends whenever one of its shapes moves.
+ */
+export const CONNECTOR_MANUAL_ROUTE_KEY = 'connector:manual-route';
+export function hasManualRoute(element: Partial<Pick<SketchElement, 'metadata'>>): boolean {
+  return element.metadata?.[CONNECTOR_MANUAL_ROUTE_KEY] === '1';
+}
+
+type CubicSegment = readonly [Point, Point, Point, Point];
+/**
+ * A smooth curve through all points: each piece is a cubic Bezier that leaves and arrives along the direction between
+ * the neighbouring points, with handles of a third of the piece. It passes through every point and does not overshoot.
+ */
+export function smoothCurveSegments(points: readonly Point[]): CubicSegment[] {
+  const unit = (from: Point, to: Point): Point => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    return length === 0 ? { x: 0, y: 0 } : { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  };
+  const tangent = (index: number): Point => unit(points[Math.max(0, index - 1)]!, points[Math.min(points.length - 1, index + 1)]!);
+  const segments: CubicSegment[] = [];
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const a = points[index]!, b = points[index + 1]!;
+    const handle = Math.hypot(b.x - a.x, b.y - a.y) / 3;
+    const ta = tangent(index), tb = tangent(index + 1);
+    segments.push([a, { x: a.x + ta.x * handle, y: a.y + ta.y * handle }, { x: b.x - tb.x * handle, y: b.y - tb.y * handle }, b]);
+  }
+  return segments;
+}
+/** The smooth curve through the points as a polyline, `steps` points per piece. */
+export function smoothCurvePolyline(points: readonly Point[], steps = 16): Point[] {
+  const line: Point[] = points.length ? [{ ...points[0]! }] : [];
+  for (const [a, b, c, d] of smoothCurveSegments(points)) {
+    for (let step = 1; step <= steps; step += 1) {
+      const t = step / steps, u = 1 - t;
+      line.push({ x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y });
+    }
+  }
+  return line;
+}
+
 export function connectorRouting(element: Pick<SketchElement, 'connectorRouting'>): ConnectorRouting {
   return element.connectorRouting ?? DEFAULT_CONNECTOR_ROUTING;
 }
@@ -22,7 +72,7 @@ export function connectorEndMarker(element: Pick<SketchElement, 'endMarker'>): C
 const n = (value: number): string => String(Object.is(value, -0) ? 0 : Math.round(value * 1000) / 1000);
 const point = (value: Point): string => `${n(value.x)} ${n(value.y)}`;
 
-function anchorDirection(anchor: Point | undefined, fallback: Point): Point {
+export function anchorDirection(anchor: Point | undefined, fallback: Point): Point {
   if (!anchor) return fallback;
   const distances = [
     { value: anchor.x, direction: { x: -1, y: 0 } },
@@ -33,7 +83,7 @@ function anchorDirection(anchor: Point | undefined, fallback: Point): Point {
   return distances.sort((a, b) => a.value - b.value)[0]!.direction;
 }
 
-const ELBOW_STUB = 24;
+export const ELBOW_STUB = 24;
 
 /**
  * Orthogonal route that leaves the start edge and arrives at the target edge perpendicularly: the first
@@ -248,7 +298,7 @@ export function moveElbowedSegment(
  * curved rendering. Once a user edits a route, its explicit points remain the
  * canonical, serializable geometry.
  */
-export function connectorRoutePoints(element: Pick<SketchElement, 'points' | 'connectorRouting' | 'from' | 'to'>): Point[] {
+export function connectorRoutePoints(element: Pick<SketchElement, 'points' | 'connectorRouting' | 'from' | 'to'> & Partial<Pick<SketchElement, 'metadata'>>): Point[] {
   const points = (element.points ?? []).map((entry) => ({ x: entry.x, y: entry.y }));
   if (points.length < 2) return points;
   const start = points[0]!;
@@ -256,6 +306,8 @@ export function connectorRoutePoints(element: Pick<SketchElement, 'points' | 'co
   const routing = connectorRouting(element);
   // The selected routing mode owns the rendered geometry. This also normalizes
   // older documents that may still carry control points from another mode.
+  // A straight or curved arrow that is led around shapes keeps the waypoints of its detour.
+  if (routing !== 'elbowed' && points.length >= 3 && hasConnectorDetour(element)) return points;
   if (routing === 'straight') return [start, end];
   if (routing === 'elbowed' && points.length > 2) return orthogonalElbowedRoute(points);
   if (routing === 'curved' && points.length >= 4) return [start, points[1]!, points.at(-2)!, end];
@@ -300,7 +352,7 @@ export function connectorRoutePointsForRouting(
 }
 
 /** Deterministic SVG path projection shared by the live renderer and native SVG export. */
-export function connectorPathData(element: Pick<SketchElement, 'points' | 'connectorRouting' | 'from' | 'to'>): string {
+export function connectorPathData(element: Pick<SketchElement, 'points' | 'connectorRouting' | 'from' | 'to'> & Partial<Pick<SketchElement, 'metadata'>>): string {
   const points = connectorRoutePoints(element);
   if (points.length < 2) return '';
   const start = points[0]!;
@@ -309,6 +361,9 @@ export function connectorPathData(element: Pick<SketchElement, 'points' | 'conne
   if (routing === 'straight') return `M ${point(start)} ${points.slice(1).map((p) => `L ${point(p)}`).join(' ')}`;
   if (routing === 'elbowed') {
     return roundedPolyline(points, ELBOWED_CONNECTOR_CORNER_RADIUS);
+  }
+  if (points.length >= 3 && hasConnectorDetour(element)) {
+    return `M ${point(start)} ${smoothCurveSegments(points).map(([, a, b, c]) => `C ${point(a)} ${point(b)} ${point(c)}`).join(' ')}`;
   }
   const controlA = points[1]!;
   const controlB = points.at(-2)!;

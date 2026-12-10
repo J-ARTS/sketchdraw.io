@@ -1,47 +1,47 @@
-# Gemeinsame DocumentAuthority — Implementierung und Prüfnachweis
+# Shared DocumentAuthority — implementation and check evidence
 
-Stand: 17.10.2026. Issues [#13](https://github.com/J-ARTS/de.sketchdraw.io/issues/13), [#14](https://github.com/J-ARTS/de.sketchdraw.io/issues/14), Architektur [#6](https://github.com/J-ARTS/de.sketchdraw.io/issues/6). Implementierung: echter interner **Codex**-Subagent `domain_review`, nach ausdrücklicher Root-Delegation und Nutzerfreigabe zur Übernahme; kein Claude-Code-/Antigravity-Beitrag. Änderungen sind lokal, noch nicht integriert/committet. Root koordiniert GitHub-Status und unabhängige Abnahme.
+Status: 17.10.2026. Issues [#13](https://github.com/J-ARTS/de.sketchdraw.io/issues/13), [#14](https://github.com/J-ARTS/de.sketchdraw.io/issues/14), architecture [#6](https://github.com/J-ARTS/de.sketchdraw.io/issues/6). Implementation: real internal **Codex** subagent `domain_review`, after explicit Root delegation and user approval for the takeover; no Claude Code/Antigravity contribution. Changes are local, not yet integrated/committed. Root coordinates GitHub status and independent acceptance.
 
-## Ergebnis und öffentliche API
+## Result and public API
 
-`src/session/index.ts` exportiert den unveränderten gemeinsamen Vertrag aus §2/§8 von `docs/contracts-p2p.md`: `createDocumentAuthority`, `SessionAccessError` und Gateway-/Source-/Binding-/Commit-/Lifecycle-Typen. Nur die von Root freigegebene Ergänzung PP-01 wurde zusätzlich im Vertrag aufgenommen: `peerSessionId` an Peer-Bindings und `finalizePeerSession(peerSessionId)`.
+`src/session/index.ts` exports the unchanged shared contract from §2/§8 of `docs/contracts-p2p.md`: `createDocumentAuthority`, `SessionAccessError` and the gateway/source/binding/commit/lifecycle types. Only the supplement PP-01 approved by Root was additionally added to the contract: `peerSessionId` on peer bindings and `finalizePeerSession(peerSessionId)`.
 
-- Eine Authority übernimmt exklusiv genau einen bestehenden Domaincontroller und erzeugt die Epoche mittels Web Crypto. Derselbe Controller lässt sich nicht erneut übernehmen. Es gibt keinen direkten Schreibexport und keine Abhängigkeit von Vue, Electron, MCP oder Collaboration.
-- Unveränderliche Bindings halten Actor, Source, Grant und Generation. Synchrone Guards prüfen Reads, History, Benachrichtigungen, Ergebnisabfragen und Writes. Promise-, Throw-, fehlerhafte und reentrante Guards werden verweigert.
-- Die FIFO-Queue registriert IDs vor der ersten asynchronen Verarbeitung. Canonical JSON und SHA-256 unterscheiden identische Wiederholungen von veränderten Payloads. Ein Pending pro Actor gilt auch über dessen Human-/Code-/Import-Bindings hinweg. Angenommene fachliche Ablehnungen und No-Ops verbrauchen ihre Sequenz. Verdrängte Journalergebnisse bleiben über den High-Water-Mark gegen Wiederholung gesperrt.
-- Direkt vor Dispatch/Undo/Redo werden Grant, Authority, Gate und CAS synchron erneut geprüft. Die echte Domainhistory bleibt actorbezogen erhalten. Source- und Commitlistener erhalten Kopien; Journalabschluss erfolgt vor Benachrichtigung, Listenerfehler werden isoliert, reentrante Writes hinten eingereiht.
-- Controllerumgehung führt zum dauerhaften `AUTHORITY_DIVERGED`-Stopp ohne erfundene Commitmetadaten. Ist der eigene linearisierte Ausgang dadurch nicht vertrauenswürdig bestimmbar, lautet er `outcome-unknown`; ein bereits möglicherweise erfolgter Commit wird nicht als zurückgerollt dargestellt.
-- Revoke und Transition sperren schon synchron. Noch nicht linearisierte Einträge werden terminalisiert; Barrieren warten auf keine entfernten ACKs. Tokenidentität, Revision, Epoche und vom Store übergebene Draftgeneration sichern asynchrone Dialogfortsetzungen. Close/Replace legen die Authority endgültig still; Revoke-Abschluss erlaubt weiterhin berechtigte lokale Bindings.
-- Finalisierung vollständig widerrufener Peer-Gruppen entfernt ausschließlich deren Retentionsbudgets. Alte Gateway-/Sourceobjekte und die abgeschlossene Session-ID bleiben gesperrt. Lokale Bindings, History und Revision bleiben bestehen. Wiederholter Widerruf bleibt auch nach Finalisierung idempotent.
+- One authority takes over exactly one existing domain controller exclusively and creates the epoch by means of Web Crypto. The same controller cannot be taken over again. There is no direct write export and no dependency on Vue, Electron, MCP or collaboration.
+- Immutable bindings hold actor, source, grant and generation. Synchronous guards check reads, history, notifications, result queries and writes. Promise, throw, faulty and reentrant guards are refused.
+- The FIFO queue registers IDs before the first asynchronous processing. Canonical JSON and SHA-256 distinguish identical repetitions from changed payloads. One pending item per actor also applies across that actor's human/code/import bindings. Accepted domain rejections and no-ops consume their sequence. Evicted journal results remain blocked against repetition via the high-water mark.
+- Directly before dispatch/undo/redo, grant, authority, gate and CAS are checked again synchronously. The real domain history remains actor-related. Source and commit listeners receive copies; journal completion takes place before notification, listener errors are isolated, reentrant writes are queued at the back.
+- Controller bypass leads to a permanent `AUTHORITY_DIVERGED` stop without invented commit metadata. If the own linearized outcome cannot thereby be determined as trustworthy, it reads `outcome-unknown`; a commit that may already have happened is not presented as rolled back.
+- Revoke and transition lock already synchronously. Entries not yet linearized are terminalized; barriers wait for no remote ACKs. Token identity, revision, epoch and draft generation handed over by the store secure asynchronous dialog continuations. Close/replace silence the authority permanently; revoke completion still permits authorized local bindings.
+- Finalization of completely revoked peer groups removes exclusively their retention budgets. Old gateway/source objects and the completed session ID remain locked. Local bindings, history and revision remain. Repeated revocation stays idempotent even after finalization.
 
-Canonicalisierung akzeptiert reine JSON-Daten, keine Accessoren, Funktionen, Zyklen oder nicht endliche Zahlen; sie begrenzt UTF-8-Payloads auf 40 MiB. Der Vertrag begrenzt die Queue auf 64 Einträge, lokale Pendingeinträge auf 32, Retention auf 1.024 kleine Ergebnisse beziehungsweise 4 MiB und Bindingzahlen auf die festgelegten Grenzen. Bereits widerrufene, aber noch hashende Payloads behalten ihre Byte-Reservierung bis zum lokalen Abschluss: schnelles Widerrufen darf das Speicherbudget nicht umgehen. Diese Bytebudgets sind keine Gesamt-RAM-Garantie; große produktive Dokumente und Domainhistory benötigen weiterhin Lasttests.
+Canonicalization accepts pure JSON data only, no accessors, functions, cycles or non-finite numbers; it limits UTF-8 payloads to 40 MiB. The contract limits the queue to 64 entries, local pending entries to 32, retention to 1,024 small results or 4 MiB, and binding counts to the defined limits. Already revoked but still hashing payloads keep their byte reservation until local completion: fast revocation must not circumvent the memory budget. These byte budgets are not an overall RAM guarantee; large productive documents and domain history still need load tests.
 
-## Prüfungen
+## Checks
 
-Umgebung: macOS, Node 22.16.0, Vitest 5.0.5, TypeScript 6.0.3. Letzte gezielte Wiederholung am 17.10.2026, 16:02:43 lokale Toolzeit.
+Environment: macOS, Node 22.16.0, Vitest 5.0.5, TypeScript 6.0.3. Last targeted repetition on 17.10.2026, 16:02:43 local tool time.
 
-| Prüfung | Ergebnis |
+| Check | Result |
 | --- | --- |
-| `npx vitest run tests/unit/session/authority.spec.ts` | **19/19 bestanden** mit echtem Domaincontroller |
-| `npx tsc -p tsconfig.node.json --noEmit` | **Bestanden** |
-| `npx tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution bundler --lib ES2023,DOM --strict --noUnusedLocals --noUnusedParameters --noUncheckedIndexedAccess --skipLibCheck src/session/index.ts` | **Bestanden**, isolierter Session-/Domain-Importbaum |
-| Prüfung der Sessionimports | **Bestanden**, keine Node-/MCP-/Collaboration-/Vue-/Electronimporte |
-| Vollständiges `tsc -p tsconfig.app.json` um 15:58 | **Fehlgeschlagen** im gleichzeitig bearbeiteten Interop- und Rendererstand: `src/interop/xml.ts` Diagnostic-Arrayform und `src/renderer/state/whiteboard.ts` Typfehler; keine Sessionfehler. Der jeweilige Implementierer/Root wiederholt nach Integration. |
-| Browser-/Electron-/MCP-/P2P-Gesamtabnahme | **Nicht ausgeführt**: separater Integrationsumfang, Authority allein ist kein bestandener Produkt- oder Netzwerktest |
+| `npx vitest run tests/unit/session/authority.spec.ts` | **19/19 passed** with a real domain controller |
+| `npx tsc -p tsconfig.node.json --noEmit` | **Passed** |
+| `npx tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution bundler --lib ES2023,DOM --strict --noUnusedLocals --noUnusedParameters --noUncheckedIndexedAccess --skipLibCheck src/session/index.ts` | **Passed**, isolated session/domain import tree |
+| Check of session imports | **Passed**, no Node/MCP/collaboration/Vue/Electron imports |
+| Complete `tsc -p tsconfig.app.json` at 15:58 | **Failed** in the concurrently edited interop and renderer state: `src/interop/xml.ts` diagnostic array form and `src/renderer/state/whiteboard.ts` type error; no session errors. The respective implementer/Root repeats after integration. |
+| Browser/Electron/MCP/P2P overall acceptance | **Not run**: separate integration scope; the authority alone is not a passed product or network test |
 
-Die 19 Fälle prüfen Pending-/Terminal-Deduplizierung, Payloadabweichung und Detachment, Sequenzlücken, No-Op, CAS-Konflikt, Grantgeneration vor Commit, synchronen Revoke, sourceübergreifende Humanhistory, fremde Actoränderungen, Undo/Redo-CAS und History-Konflikte, atomare ungültige Commands, Subscriberisolation und reentrante Queue, eine Pendingoperation pro Actor, Barrier/Cancel/stale Tokens, Close/Replace, direkte und reentrante Controllerumgehung, fehlerhafte Guards, Peergruppenfreigabe mit 32 alten und 32 neuen Scopes, Bindinglimits, Eingabe-/Bytegrenzen, Proxyreentranz, Leserechte bei Subscriberzustellung und High-Water-Mark nach Journalverdrängung.
+The 19 cases check pending/terminal deduplication, payload deviation and detachment, sequence gaps, no-op, CAS conflict, grant generation before commit, synchronous revoke, cross-source human history, foreign actor changes, undo/redo CAS and history conflicts, atomic invalid commands, subscriber isolation and reentrant queue, one pending operation per actor, barrier/cancel/stale tokens, close/replace, direct and reentrant controller bypass, faulty guards, peer group release with 32 old and 32 new scopes, binding limits, input/byte limits, proxy reentrancy, read rights during subscriber delivery and high-water mark after journal eviction.
 
-## Übergabe
+## Handover
 
-Der Renderer-Implementierer `dependency_review` erhielt Composition und konkrete API direkt. Der Store hält weiterhin `savedRevision`, Dirtyzustand und Entwürfe; jede Pointer-/Text-/IME-/Codeänderung erhöht seine Draftgeneration synchron. Nach jeder asynchronen Dialog-/Speicherfortsetzung ist `isCurrent(barrier, aktuelleGeneration)` erforderlich. Die Sessionauthority kann einen nicht gemeldeten UI-Draft nicht erkennen.
+The renderer implementer `dependency_review` received the composition and the concrete API directly. The store continues to hold `savedRevision`, dirty state and drafts; every pointer/text/IME/code change synchronously increases its draft generation. After every asynchronous dialog/save continuation, `isCurrent(barrier, current generation)` is required. The session authority cannot recognize an unreported UI draft.
 
-Root prüft die Implementierung unabhängig, führt die Ergebnisse zusammen und aktualisiert Tickets/Ledger/Graph. Anschließend werden MCP, Collaboration und Renderer gegen dieselbe Authority integriert. Es wurden keine Domain-/Renderer-/Collaboration-/MCP-/Rootkonfigurationsdateien geändert und keine GitHub-/Graph-Schreiboperationen durch diesen Subagenten ausgeführt.
+Root checks the implementation independently, merges the results and updates tickets/ledger/graph. Afterward MCP, collaboration and renderer are integrated against the same authority. No domain/renderer/collaboration/MCP/root configuration files were changed and no GitHub/graph write operations were carried out by this subagent.
 
-## Geprüfte Dateistände
+## Checked file states
 
-SHA-256 des abschließend geprüften lokalen Stands:
+SHA-256 of the finally checked local state:
 
-| Datei | SHA-256 |
+| File | SHA-256 |
 | --- | --- |
 | `src/session/authority.ts` | `9811f336b4dcf3069aa7b385818ff90924cbe889f3d916036f2512dbebb5dd99` |
 | `src/session/errors.ts` | `62eed4a9d10b076ebc4541404db57e535e7622a44275590910a9465c6bbb8f63` |

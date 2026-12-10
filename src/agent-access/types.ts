@@ -22,6 +22,15 @@ export const AGENT_ACCESS_LIMITS = Object.freeze({
   DEFAULT_FIND_LIMIT: 50,
   MAX_FIND_LIMIT: 200,
   MAX_QUERY_LENGTH: 1024,
+  DEFAULT_LIBRARY_LIMIT: 30,
+  MAX_LIBRARY_LIMIT: 100,
+  /** The longer side of a page picture in pixels. */
+  DEFAULT_PREVIEW_SIZE: 1600,
+  MIN_PREVIEW_SIZE: 256,
+  MAX_PREVIEW_SIZE: 4096,
+  /** A page whose SVG is larger is not drawn for an agent; the answer would not fit a model's context anyway. */
+  MAX_PREVIEW_SVG_BYTES: 4 * 1024 * 1024,
+  MAX_PREVIEW_PNG_BASE64_BYTES: 12 * 1024 * 1024,
   DEFAULT_REQUEST_TIMEOUT_MS: 15_000,
   DEFAULT_CONTROL_TIMEOUT_MS: 5_000,
   CAPABILITY_BYTES: 32,
@@ -50,7 +59,9 @@ export type AgentAccessErrorCode =
   | 'REQUEST_TIMEOUT'
   | 'OUTCOME_UNKNOWN'
   | 'JOURNAL_FULL'
-  | 'REQUEST_ID_REUSED';
+  | 'REQUEST_ID_REUSED'
+  | 'SAVE_NOT_ALLOWED'
+  | 'SAVE_UNAVAILABLE';
 
 export interface AgentAccessErrorPayload {
   code: AgentAccessErrorCode;
@@ -67,18 +78,24 @@ export type AgentOperationName =
   | 'sketchdraw_analyze_document'
   | 'sketchdraw_apply_commands'
   | 'sketchdraw_read_code'
-  | 'sketchdraw_apply_code';
+  | 'sketchdraw_apply_code'
+  | 'sketchdraw_save'
+  | 'sketchdraw_search_library'
+  | 'sketchdraw_render_page';
 
 export const AGENT_READ_OPERATIONS: ReadonlySet<AgentOperationName> = new Set<AgentOperationName>([
   'sketchdraw_read_document',
   'sketchdraw_find_elements',
   'sketchdraw_analyze_document',
   'sketchdraw_read_code',
+  'sketchdraw_search_library',
+  'sketchdraw_render_page',
 ]);
 
 export const AGENT_WRITE_OPERATIONS: ReadonlySet<AgentOperationName> = new Set<AgentOperationName>([
   'sketchdraw_apply_commands',
   'sketchdraw_apply_code',
+  'sketchdraw_save',
 ]);
 
 export interface AgentSessionDescriptor {
@@ -192,6 +209,11 @@ export interface AnalyzeDocumentOutput {
   title: string;
   /** Every page with its ID, in order. */
   pages: Array<{ id: string; name: string; elementCount: number }>;
+  /**
+   * The component sets in the document and the types an added component may name. `components` is cut off after a
+   * fixed number of types over all sets; `componentCount` is the full count of a set.
+   */
+  componentSets: Array<{ id: string; name: string; componentCount: number; components: Array<{ type: string; name: string }> }>;
   summary: {
     pageCount: number;
     totalElements: number;
@@ -261,6 +283,90 @@ export interface ApplyCodeOutput {
   diagnostics: ParseDiagnostic[];
 }
 
+/** Writes the open document to the file it already has. Only while the user has switched on "Save automatically" (#324). */
+export interface SaveDocumentInput {
+  documentId: string;
+  expectedRevision: number;
+  commandId: string;
+}
+
+export interface SaveDocumentOutput {
+  documentId: string;
+  commandId: string;
+  revision: number;
+  previousRevision: number;
+  changed: false;
+  saved: true;
+  persistence: 'saved-to-file';
+  /** The name of the file, never its path. */
+  fileName: string;
+  deduplicated: boolean;
+}
+
+/** What the app answers when asked to save for an agent. `not-allowed`: the user has not switched saving on. */
+export type AgentSaveResult =
+  | { ok: true; fileName: string }
+  | { ok: false; reason: 'not-allowed' | 'unavailable'; message: string };
+
+/** Searches the component libraries of the app for types a `component` may name (#330). */
+export interface SearchLibraryInput {
+  documentId: string;
+  query: string;
+  provider?: 'aws' | 'azure' | 'gcp' | 'kubernetes' | 'generic' | 'custom';
+  limit?: number;
+}
+
+export interface LibraryMatch {
+  /** What a component names as its `componentType`. */
+  type: string;
+  name: string;
+  provider: 'aws' | 'azure' | 'gcp' | 'kubernetes' | 'generic' | 'custom';
+  category: string;
+  setId: string;
+  setName: string;
+  /** Whether the set is in the document already. A type of another set brings its set along when it is added. */
+  inDocument: boolean;
+}
+
+export interface SearchLibraryOutput {
+  documentId: string;
+  revision: number;
+  query: string;
+  totalMatches: number;
+  truncated: boolean;
+  matches: LibraryMatch[];
+}
+
+/** Draws one page as the user sees it, so that an agent can check its own work (#330). */
+export interface RenderPageInput {
+  documentId: string;
+  /** Default: the first page. */
+  pageId?: string;
+  /** Default: `png` where the app can draw one, else `svg`. */
+  format?: 'png' | 'svg';
+  /** PNG only: the longer side in pixels. */
+  maxSize?: number;
+}
+
+export interface RenderPageOutput {
+  documentId: string;
+  revision: number;
+  pageId: string;
+  pageName: string;
+  elementCount: number;
+  format: 'png' | 'svg';
+  mimeType: 'image/png' | 'image/svg+xml';
+  /** Pixels of the PNG, or document units of the SVG. */
+  width: number;
+  height: number;
+  /** Set when `png` was asked for and the answer is an SVG instead. */
+  note?: string;
+  /** The SVG source, for `format: "svg"`. */
+  svg?: string;
+  /** The PNG as base64, for `format: "png"`. The MCP adapter hands it on as an image block, not as text. */
+  data?: string;
+}
+
 export interface AgentOperationPayloadMap {
   sketchdraw_read_document: {
     input: ReadDocumentInput;
@@ -285,6 +391,18 @@ export interface AgentOperationPayloadMap {
   sketchdraw_apply_code: {
     input: ApplyCodeInput;
     output: ApplyCodeOutput;
+  };
+  sketchdraw_save: {
+    input: SaveDocumentInput;
+    output: SaveDocumentOutput;
+  };
+  sketchdraw_search_library: {
+    input: SearchLibraryInput;
+    output: SearchLibraryOutput;
+  };
+  sketchdraw_render_page: {
+    input: RenderPageInput;
+    output: RenderPageOutput;
   };
 }
 

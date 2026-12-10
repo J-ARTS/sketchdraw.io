@@ -1,38 +1,38 @@
-# #217 – unabhängige finale Prüfung der Cache-Konkurrenzkorrektur
+# #217 – independent final review of the cache-competition correction
 
-Codex `/root/live_correction_review`, delegiert in Kommentar6912405878. Geprüfter Freeze: `native-final-source-before.json` vom16.11.2026 09:21:02.962005UTC. Fable-Korrekturlauf war terminal; Root führte parallel ausschließlich seine nativen Tests aus. Hier nur Quellprüfung und eine in-memory fake-indexeddb-Probe. Keine Produkt-/Testdatei, App/UI, Tenant, Profil, Runtime, GitHub, Ledger oder Graph verändert.
+Codex `/root/live_correction_review`, delegated in comment 6912405878. Reviewed freeze: `native-final-source-before.json` from 16.11.2026 09:21:02.962005 UTC. The Fable correction run was terminal; Root ran only its native tests in parallel. Here only source review and an in-memory fake-indexeddb probe. No product/test file, app/UI, tenant, profile, runtime, GitHub, ledger or graph changed.
 
-## Ergebnis
+## Result
 
-**Der zuvor unabhängig reproduzierte Konkurrenzfehler ist für den eingefrorenen Stand behoben bestätigt. Kein neuer materieller Befund im begrenzten Reviewumfang.**
+**The independently reproduced competition error previously found is confirmed fixed for the frozen state. No new material finding within the limited review scope.**
 
-Die eigene ursprüngliche Probe wurde aus ihrem TypeScript-Harness neu gebündelt. Ablauf unverändert: zwei aktive Controller/Authorities mit genau demselben Dokument und Cache-Schlüssel, erster Attach ready, zweiter Attach ready, danach eine gültige Änderung über das echte Authority-Binding der ersten Instanz; reguläres Ende beider Handles und explizite Recovery. Angepasst wurden die erwarteten Assertions und der separate Ausgabepfad.
+The original probe of our own was rebuilt from its TypeScript harness. Sequence unchanged: two active controllers/authorities with exactly the same document and cache key, first attach ready, second attach ready, then one valid change via the real authority binding of the first instance; regular end of both handles and explicit recovery. The expected assertions and the separate output path were adapted.
 
-Ergebnis am16.11.2026 09:22:46.378–09:22:46.496UTC, Exit0:
+Result at 16.11.2026 09:22:46.378–09:22:46.496 UTC, exit 0:
 
-- Beide Handles melden ausschließlich loading/ready, keinen Persistenzfehler.
-- Beide Authorities bleiben lesbar und ohne Fatalereignis; die zweite behält ihren unveränderten Dokumentstand.
-- Die erste Änderung ist committed mit Revision1.
-- `createPersistedCrdtController` meldet recovered:true und liefert genau den neuen Titel der ersten Instanz: `Unsaved edit in still-active first instance`.
-- Die frühere Fehlerprobe und ihre Resultate bleiben bytegleich erhalten. Ihr Exit0 bedeutete Fehlerreproduktion; dieser neue Exit0 bedeutet bestandene Korrekturprüfung.
+- Both handles report only loading/ready, no persistence error.
+- Both authorities remain readable and without a fatal event; the second retains its unchanged document state.
+- The first change is committed with revision 1.
+- `createPersistedCrdtController` reports recovered:true and delivers exactly the new title of the first instance: `Unsaved edit in still-active first instance`.
+- The earlier error probe and its results remain byte-identical. Its exit 0 meant error reproduction; this new exit 0 means passed correction check.
 
-## Quellabgleich
+## Source comparison
 
-`src/crdt/persistence.ts:85–114` liest den Writer-Vermerk und schreibt Update oder vollständigen Ersatz in einer einzigen readwrite-Transaktion über updates/custom. Bei einem anderen letzten Schreiber, einer Sequenzlücke oder Verdichtung ersetzt dieselbe Transaktion den vollständigen Stand. Das normale Attach löscht keine Datenbank mehr und schließt dadurch keine fremde Verbindung.
+`src/crdt/persistence.ts:85–114` reads the writer note and writes either an update or a complete replacement in a single readwrite transaction over updates/custom. With a different last writer, a sequence gap or compaction, the same transaction replaces the complete state. Normal attach no longer deletes any database and therefore closes no foreign connection.
 
-Der Writer kodiert nur den Quellcontroller; es gibt keinen Cache→Controller-Rückkanal. Listener werden bei release unmittelbar entfernt. Bereits begonnene Transaktionen werden vor dem endgültigen Schließen abgewartet. Nach einer externen Datenbanklöschung wird die Verbindung freigegeben; eine weitere Änderung öffnet sie erneut und schreibt den vollständigen Zustand.
+The writer encodes only the source controller; there is no cache→controller return channel. Listeners are removed immediately on release. Transactions already begun are awaited before the final close. After an external database deletion the connection is released; a further change reopens it and writes the complete state.
 
-Die explizite Recovery liest weiterhin das y-indexeddb-Layout. `updates` enthält Yjs-V1-Updates (`update` / `Y.encodeStateAsUpdate`), die der bestehende y-indexeddb-Reader über `Y.applyUpdate` verarbeitet. Der eigene Writer-Vermerk liegt getrennt in custom. Das Format ist damit zum vorhandenen Reader passend; die eigene erfolgreiche Recoveryprobe bestätigt den ausgeübten Pfad.
+The explicit recovery still reads the y-indexeddb layout. `updates` contains Yjs V1 updates (`update` / `Y.encodeStateAsUpdate`), which the existing y-indexeddb reader processes via `Y.applyUpdate`. The own writer note lies separately in custom. The format therefore matches the existing reader; the own successful recovery probe confirms the path exercised.
 
-Die festgelegte Semantik hält einen vollständigen Dokumentstand des letzten Schreibers pro Cache-Schlüssel; Attach zählt als Schreiben. Sie führt unabhängige Dokumentstände nicht zusammen. Die zusätzlichen Fable-Regressionsnachweise wurden gelesen, hier nicht erneut ausgeführt. Dieses Review bestätigt keine native Transaktionsreihenfolge, MCP-/Quit-Abnahme, tatsächlichen Neustart oder Tenant-Abnahme; diese bleiben bei Root.
+The established semantics keep one complete document state of the last writer per cache key; attach counts as a write. It does not merge independent document states. The additional Fable regression evidence was read but not re-executed here. This review does not confirm native transaction ordering, MCP/quit acceptance, actual restart or tenant acceptance; these remain with Root.
 
-## Snapshotnachweis
+## Snapshot evidence
 
-Alle28 gebündelten Produktquelldateien stimmen mit dem Root-Freeze überein und blieben vor/nach Bundlebau sowie nach dem Lauf unverändert. Die erfassten Abhängigkeiten blieben ebenfalls unverändert.
+All **28 bundled product source files** match the Root freeze and remained unchanged before/after the bundle build as well as after the run. The captured dependencies also remained unchanged.
 
-- Persistence SHA256: `581dd836497f1cd31b8454932cdbf901bffeb990742fad32585f4b4c708c23dd`
-- Harness SHA256: `8e9b65b34e60fcb524870c322cfbfef2e00f5eba5938683847e6a530d615d885`
-- Ausgeführtes Bundle SHA256: `9b7472b33adfaaba8ecea967c0d7dc6b72895384996001a0a131c7e580c7f0b8`
-- Ergebnis SHA256: `594f0c1ad8d438039a609bd86463811ea2079b702548a4e1caffe82be311b7fc`
+- Persistence SHA-256: `581dd836497f1cd31b8454932cdbf901bffeb990742fad32585f4b4c708c23dd`
+- Harness SHA-256: `8e9b65b34e60fcb524870c322cfbfef2e00f5eba5938683847e6a530d615d885`
+- Executed bundle SHA-256: `9b7472b33adfaaba8ecea967c0d7dc6b72895384996001a0a131c7e580c7f0b8`
+- Result SHA-256: `594f0c1ad8d438039a609bd86463811ea2079b702548a4e1caffe82be311b7fc`
 
-Belege unter `/tmp/sketchdraw-217-concurrency-final-probe/`: `probe.ts`, `probe.cjs`, `result.json`, `source-manifest.json`, `historical-integrity-before.json`. Exakte Vorgeschichte unter `/tmp/sketchdraw-217-concurrency-probe/` unverändert. Keine großen Bundle-Dateien ins Repository kopiert.
+Evidence under `/tmp/sketchdraw-217-concurrency-final-probe/`: `probe.ts`, `probe.cjs`, `result.json`, `source-manifest.json`, `historical-integrity-before.json`. Exact history under `/tmp/sketchdraw-217-concurrency-probe/` unchanged. No large bundle files copied into the repository.

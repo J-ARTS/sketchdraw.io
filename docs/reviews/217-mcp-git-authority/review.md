@@ -1,49 +1,49 @@
-# #217 – isolierter Authority-/Git-Reproducer
+# #217 – isolated authority/Git reproducer
 
-Stand: 2026-11-16, unabhängiger Codex-Nachweis; keine Fable-Leistung. Genehmigter Scope: Kommentar6911717877. Ausschließlich `/tmp`, reale Produktfunktionen, synthetisches `fake-indexeddb` im Arbeitsspeicher. Keine App, UI, Tenant- oder Runtime-Verbindung, keine Benutzer-Caches oder Zugangsdaten, keine Produkt-/Testdateien verändert.
+Status: 2026-11-16, independent Codex proof; not a Fable achievement. Approved scope: comment 6911717877. Exclusively `/tmp`, real product functions, synthetic `fake-indexeddb` in memory. No app, UI, tenant or runtime connection, no user caches or credentials, no product/test files modified.
 
-## Bestätigtes Ergebnis
+## Confirmed result
 
-Ein extern geladenes Git-Dokument mit gleicher Dokument-ID kann durch einen älteren IndexedDB-CRDT-Zustand nach Installation der neuen Authority intern überschrieben werden. Im tatsächlichen Store-Pfad bleibt die Oberfläche beim neuen Titel und `saved`, während der Controller den alten Cache-Titel und Revision1 enthält. Die echte Authority beendet sich mit `AUTHORITY_DIVERGED`.
+An externally loaded Git document with the same document ID can be overwritten internally by an older IndexedDB CRDT state after installation of the new authority. On the actual store path, the interface stays with the new title and `saved`, while the controller contains the old cache title and revision 1. The real authority terminates with `AUTHORITY_DIVERGED`.
 
-Der kontrollierte Lauf um08:55:39.019Z bestätigt zusätzlich:
+The controlled run at 08:55:39.019Z additionally confirms:
 
-- `authority.bindActor()` scheitert mit `AUTHORITY_DIVERGED`.
-- Echter Store-Schließlistener + echter `CloseHandshakeCoordinator`: `preventDefault`, Antwort `cancel`, kein `closeWindow`, kein bestätigtes Schließen.
-- `store.save()` wirft `AUTHORITY_DIVERGED`, bevor `bridge.saveDocument()` aufgerufen wird (0Aufrufe).
-- Store-Meldung enthält `AUTHORITY_DIVERGED`; `store.dispose()` wirft denselben Fehler.
-- Der Low-Level-Pfad aus echter Persistence, Controller und Authority zeigt denselben Cache-Rückfall.
+- `authority.bindActor()` fails with `AUTHORITY_DIVERGED`.
+- Real store close listener + real `CloseHandshakeCoordinator`: `preventDefault`, response `cancel`, no `closeWindow`, no confirmed close.
+- `store.save()` throws `AUTHORITY_DIVERGED` before `bridge.saveDocument()` is called (0 calls).
+- Store message contains `AUTHORITY_DIVERGED`; `store.dispose()` throws the same error.
+- The low-level path from real persistence, controller and authority shows the same cache fallback.
 
-Die Ausgabe beweist den beschriebenen lokalen Produktmechanismus. Sie ersetzt weder den nativen Restarttest noch einen Mitschnitt der konkreten fehlgeschlagenen MCP-IPC-Stufe in der Nutzer-App. Die vorhandene native Meldung und fehlende Discovery-Datei sind damit konsistent; der Reproducer greift nicht auf diese Datei zu.
+The output proves the described local product mechanism. It replaces neither the native restart test nor a recording of the concrete failed MCP-IPC stage in the user app. The existing native message and the missing discovery file are therefore consistent; the reproducer does not access that file.
 
-## Reproduktion und Snapshotgrenze
+## Reproduction and snapshot limit
 
-`first-probe.cjs` ist der eingefrorene Produktsnapshot des ersten Laufs08:51:49.118Z. Erstlauf: Store-Fehler bestätigt, Low-Level-Kontrollfall blieb gesund. Exit2 war die Folge einer zu strengen Harness-Assertion, die beide Fehler verlangte; kein grüner Gesamtlauf. Die damalige Behauptung deterministischer Gewinnerreihenfolge war falsch: Ein erst nach dem Bootstrap geänderter Yjs-clientID kontrolliert die zuvor angelegten Root-Einträge nicht. Originaldateien bleiben unverändert als `first-*` erhalten; Korrektur steht auch in `first-manifest.json`.
+`first-probe.cjs` is the frozen product snapshot of the first run at 08:51:49.118Z. First run: store error confirmed, low-level control case stayed healthy. Exit 2 was the consequence of an overly strict harness assertion that demanded both errors; not a green overall run. The earlier claim of deterministic winner order was wrong: a Yjs client ID changed only after bootstrap does not control the root entries created before it. Original files remain unchanged as `first-*`; the correction is also in `first-manifest.json`.
 
-`controlled-probe.cjs` ersetzt ausschließlich die synthetische `seeded()`-Funktion und die Ausgabeangaben des Harness. Der gesamte davor liegende Produktcode ist byte-identisch zum ersten Bundle. Die Cache-Root-Einträge werden vor ihrer Erzeugung mit dem größten 32-Bit-clientID geschrieben, über die echte `writeDocumentToCrdt`-Funktion; anschließend lädt der echte Controller dieses Update. Der neue Store-Controller nutzt weiterhin unveränderten Produktcode mit frischer Zufalls-ID. Theoretische Gleichheit der Zufalls-ID mit dem Maximalwert:1/2^32; die konkreten Ergebnisse belegen die tatsächlich ausgeübte Gewinnerreihenfolge. Kein Quellbundle während Fables laufender Bearbeitung erzeugt.
+`controlled-probe.cjs` replaces only the synthetic `seeded()` function and the output details of the harness. All product code before it is byte-identical to the first bundle. The cache root entries are written before their creation with the largest 32-bit client ID, via the real `writeDocumentToCrdt` function; then the real controller loads this update. The new store controller continues to use unchanged product code with a fresh random ID. Theoretical equality of the random ID with the maximum value: 1/2^32; the concrete results prove the winner order actually exercised. No source bundle was created while Fable was still editing.
 
-Ausführung: `node /tmp/sketchdraw-217-authority-probe/controlled-probe.cjs` → Exit0. Es wurden keine Projekt-Tests wiederholt. Die Hashes der einzelnen TS-Quellen wurden vor dem Erstlauf nicht erfasst; die exakte ausgeführte Bundle-Datei und ihr Produktpräfix sind archiviert. Aktuelle Workspace-Hashes dürfen nicht nachträglich als Hashes dieses Laufs ausgegeben werden.
+Execution: `node /tmp/sketchdraw-217-authority-probe/controlled-probe.cjs` → exit 0. No project tests were repeated. The hashes of the individual TS sources were not recorded before the first run; the exact bundle file executed and its product prefix are archived. Current workspace hashes must not be retroactively presented as hashes of this run.
 
-## Belegter Quellpfad (Vor-Fix-Stand)
+## Source path evidence (pre-fix state)
 
-- `whiteboard.ts:120–140`: gleicher Cache-Schlüssel `document:${document.id}`, asynchrone Persistence wird gestartet, Authority entsteht ohne Abwarten von `ready`.
-- `whiteboard.ts:910–935,2197–2200`: externe Datei wird als neuer Controller/Authority installiert, gleicher Dokument-ID-Cache.
-- `persistence.ts:22–38`: Cache wird später unmittelbar über `controller.applyRemoteUpdate` bzw. über die lebende Yjs-Persistence eingespielt.
-- `authority.ts:613–617`: unerwartete Controller-Mutation beendet die Authority; `bindActor` prüft Konsistenz.
-- `whiteboard.ts:974–988`: fehlgeschlagene Transition erzeugt die Fehlermeldung und `cancel`; `close-handshake.ts:37–76` schließt dann nicht.
-- `whiteboard.ts:872–879`: Snapshotabruf vor dem Save-Bridge-Aufruf scheitert.
+- `whiteboard.ts:120–140`: same cache key `document:${document.id}`, asynchronous persistence is started, authority is created without waiting for `ready`.
+- `whiteboard.ts:910–935,2197–2200`: external file is installed as new controller/authority, same document-ID cache.
+- `persistence.ts:22–38`: cache is later applied directly via `controller.applyRemoteUpdate` or via the live Yjs persistence.
+- `authority.ts:613–617`: unexpected controller mutation terminates the authority; `bindActor` checks consistency.
+- `whiteboard.ts:974–988`: failed transition produces the error message and `cancel`; `close-handshake.ts:37–76` then does not close.
+- `whiteboard.ts:872–879`: snapshot retrieval before the save-bridge call fails.
 
-Zeilen beziehen sich auf den geprüften Vor-Fix-Stand; Fable bearbeitet die Produktquellen inzwischen. Kein zweiter vollständiger Backendreview.
+Line numbers refer to the reviewed pre-fix state; Fable is now editing the product sources. No second complete backend review.
 
-## Minimaler Fix- und Regressionbedarf
+## Minimal fix and regression requirements
 
-Datei-/Git-Inhalt muss maßgeblich bleiben. Nur die Persistence-Mutation in `authority.applyExternalUpdate` einzuschließen würde den Cache-Rückfall zulassen und genügt nicht. Explizite Wiederherstellung über `createPersistedCrdtController` beibehalten; normale Datei-/Git-Installation darf einen alten Cache nicht als maßgeblichen Zustand übernehmen. Alte/entsorgte Generationen dürfen keine späten Updates oder Seiteneffekte in neue Generationen übertragen.
+File/Git content must remain authoritative. Merely including the persistence mutation in `authority.applyExternalUpdate` would allow the cache fallback and is not sufficient. Keep explicit recovery via `createPersistedCrdtController`; normal file/Git installation must not adopt an old cache as the authoritative state. Old/discarded generations must not carry late updates or side effects into new generations.
 
-Regression mit IndexedDB und gleicher Dokument-ID: ältere abweichende Cache-Daten, neuere Datei-/Git-Daten; nach sämtlichen asynchronen Hydrierungen exakt neue Inhalte, konsistente Authority, neues Agent-Binding mit Lesen/Schreiben, altes Binding ungültig, normaler Save und Schließentscheid. Zusätzlich schnelle Dokumentwechsel/Dispose während ausstehender Persistence und explizite Recovery prüfen. Native MCP-Discovery/Neustart bleibt Root-Abnahme.
+Regression with IndexedDB and the same document ID: older deviating cache data, newer file/Git data; after all asynchronous hydrations exactly the new contents, consistent authority, new agent binding with read/write, old binding invalid, normal save and close decision. Additionally check rapid document switches/dispose during pending persistence and explicit recovery. Native MCP discovery/restart remains a root acceptance item.
 
-Der vorbereitete Fable-Prompt deckt diesen Fixumfang ab, bewahrt Security-Grenzen und begrenzt Änderungen sinnvoll; keine zusätzlichen Produktdateien oder generischen Retrymechanismen aus diesem Befund nötig.
+The prepared Fable prompt covers this fix scope, preserves security boundaries and sensibly limits changes; no additional product files or generic retry mechanisms are needed for this finding.
 
-## Artefakte
+## Artifacts
 
-- `first-probe.ts`, `first-probe.cjs`, `first-result.json`, `first-manifest.json`: unveränderte Ersthistorie.
-- `controlled-probe.cjs`, `controlled-result.json`, `controlled-manifest.json`: korrigierter isolierter Reproducer und Snapshotnachweis.
+- `first-probe.ts`, `first-probe.cjs`, `first-result.json`, `first-manifest.json`: unchanged first-run history.
+- `controlled-probe.cjs`, `controlled-result.json`, `controlled-manifest.json`: corrected isolated reproducer and snapshot evidence.

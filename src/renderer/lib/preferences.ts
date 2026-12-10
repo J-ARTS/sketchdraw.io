@@ -3,11 +3,14 @@ import type { ThemeName } from './theme';
 import { L } from '@/renderer/i18n';
 export const PREFERENCES_KEY = 'sketchdraw.preferences.v1';
 
-export type LanguageCode = 'de' | 'en';
+export type LanguageCode = 'de' | 'en' | 'es' | 'fr' | 'pt';
 /** `available: false` entries are listed but cannot be chosen until their translation exists. */
 export const LANGUAGES: ReadonlyArray<{ code: LanguageCode; label: string; available: boolean }> = [
   { code: 'de', label: 'Deutsch', available: true },
   { code: 'en', label: 'English', available: true },
+  { code: 'es', label: 'Español', available: true },
+  { code: 'fr', label: 'Français', available: true },
+  { code: 'pt', label: 'Português', available: true },
 ];
 
 /** Canvas background presets; each has a tuned variant per theme. `default` keeps the theme's own canvas color. */
@@ -49,9 +52,11 @@ export interface Preferences {
   /** Guides and snapping while elements are moved (#224). */
   smartGuides: boolean;
   paperPattern: PaperPattern;
+  /** The open local file is saved by the app after a short pause, and agents may save through MCP (#324). Off unless switched on. */
+  autoSave: boolean;
 }
 
-export const DEFAULT_PREFERENCES: Readonly<Preferences> = { theme: null, canvasBackground: null, language: 'de', smartGuides: true, paperPattern: 'dots' };
+export const DEFAULT_PREFERENCES: Readonly<Preferences> = { theme: null, canvasBackground: null, language: 'de', smartGuides: true, paperPattern: 'dots', autoSave: false };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const PRESET_IDS = new Set(CANVAS_BACKGROUNDS.map((entry) => entry.id));
@@ -85,6 +90,8 @@ export function loadPreferences(storage: StorageLike | undefined = browserStorag
       smartGuides: parsed.smartGuides !== false,
       // Dots are what the canvas always had; older stored preferences do not have the entry.
       paperPattern: isPaperPattern(parsed.paperPattern) ? parsed.paperPattern : 'dots',
+      // Off unless it was switched on: nothing is saved behind the user's back by default.
+      autoSave: parsed.autoSave === true,
     };
   } catch {
     return fallback;

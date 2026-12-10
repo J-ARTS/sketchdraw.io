@@ -197,7 +197,7 @@ describe('Real local agent host and renderer authority', () => {
     expect(sdk.getServerVersion()?.version).toMatch(/^\d+\.\d+\.\d+/);
     expect(sdk.getServerVersion()?.version).not.toBe('0.0.0');
     const tools = (await sdk.listTools()).tools;
-    expect(new Set(tools.map(tool => tool.description)).size).toBe(6);
+    expect(new Set(tools.map(tool => tool.description)).size).toBe(9);
     const command = (tools.find(tool => tool.name === 'sketchdraw_apply_commands')!.inputSchema.properties as Record<string, { properties?: Record<string, { enum?: string[] }> }>).command!;
     expect(command.properties!.type!.enum).toContain('add');
     // A client that hands its model only the text still gets the whole result.
@@ -214,6 +214,11 @@ describe('Real local agent host and renderer authority', () => {
     expect(text(failed)).toContain('VALIDATION_FAILED: Command rejected:');
     expect(text(failed)).toContain('box:missing');
     expect(JSON.parse(text(failed).split('\n')[1]!)).toMatchObject({ error: { code: 'VALIDATION_FAILED', issues: [expect.objectContaining({ code: 'UNKNOWN_DELETE_ID' })] } });
+    // Saving is a tool of its own, and the app decides: this fixture has no way to save, so the error comes back as text (#324).
+    const unsaved = await sdk.callTool({ name: 'sketchdraw_save', arguments: { documentId: 'doc:mcp', expectedRevision: 1, commandId: 'text-save' } });
+    expect(unsaved.isError).toBe(true);
+    expect(text(unsaved)).toContain('SAVE_UNAVAILABLE:');
+    expect(JSON.parse(text(unsaved).split('\n')[1]!)).toMatchObject({ error: { code: 'SAVE_UNAVAILABLE' } });
     // Six reads at once: the adapter queues what the app would refuse as BUSY.
     const parallel = await Promise.all(Array.from({ length: 6 }, () => sdk.callTool({ name: 'sketchdraw_read_code', arguments: {} })));
     expect(parallel.map(result => result.isError === true)).toEqual([false, false, false, false, false, false]);
@@ -247,7 +252,7 @@ describe('Real local agent host and renderer authority', () => {
     const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('dist-mcp/server.cjs')], env: { ...f.grant.env }, stderr: 'pipe', maxBufferSize: 40 * 1024 * 1024 });
     cleanup.push(() => sdk.close());
     await sdk.connect(transport);
-    expect((await sdk.listTools()).tools).toHaveLength(6);
+    expect((await sdk.listTools()).tools).toHaveLength(9);
     const result = await sdk.callTool({ name: 'sketchdraw_apply_commands', arguments: rename('sdk', 'SDK changed') });
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toMatchObject({ revision: 1, saved: false });

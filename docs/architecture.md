@@ -1,100 +1,100 @@
-# Sketchdraw — Architektur und Research
+# Sketchdraw — Architecture and research
 
-Status: Entwurf zur unabhängigen Prüfung, 17.10.2026. Issue: [#6](https://github.com/J-ARTS/de.sketchdraw.io/issues/6), Gesamtziel [#4](https://github.com/J-ARTS/de.sketchdraw.io/issues/4). Dies ist ein Zielentwurf, kein Nachweis einer fertigen Implementierung.
+Status: draft for independent review, 17.10.2026. Issue: [#6](https://github.com/J-ARTS/de.sketchdraw.io/issues/6), overall goal [#4](https://github.com/J-ARTS/de.sketchdraw.io/issues/4). This is a target draft, not evidence of a finished implementation.
 
-## Produktgrenzen
+## Product boundaries
 
-Alle sechs Fähigkeiten aus AGENTS.md bleiben Teil des Produkts. Das Programm läuft lokal auf Windows, Linux und macOS. Browserausführung dient zusätzlich der Entwicklung und UI-Prüfung. Keine Anmeldung bei einem zentralen Dokumentdienst, kein zentraler Dokumentenspeicher und kein versteckter Signaling-/Relay-Fallback. Die Verbindungsgrenzen dieses Modells müssen in der Oberfläche sichtbar sein.
+All six capabilities from AGENTS.md remain part of the product. The program runs locally on Windows, Linux and macOS. Browser execution additionally serves development and UI checks. No sign-in with a central document service, no central document storage and no hidden signaling/relay fallback. The connection limits of this model must be visible in the interface.
 
-## Aufbau
+## Structure
 
-Ein TypeScript-Projekt als modularer Monolith reduziert die anfängliche Integrationslast. Electron enthält nur privilegierte Desktop-Funktionen; Vue enthält Darstellung und Interaktion. Das reine Dokumentmodell ist von beiden unabhängig.
+A TypeScript project as a modular monolith reduces the initial integration load. Electron contains only privileged desktop functions; Vue contains presentation and interaction. The pure document model is independent of both.
 
 ```mermaid
 flowchart TB
-  Human[Mensch] --> UI[Vue Renderer: Canvas und Code]
+  Human[Human] --> UI[Vue Renderer: Canvas and Code]
   Agents[Claude Code / Codex / Antigravity] --> MCP[Lokaler MCP stdio Adapter]
-  UI --> Commands[Validierte Commands und Revisionen]
-  MCP --> Bridge[Lokale authentifizierte Desktop-Brücke]
+  UI --> Commands[Validated commands and revisions]
+  MCP --> Bridge[Local authenticated desktop bridge]
   Bridge --> Commands
   Commands --> Domain[Kanonisches Dokumentmodell]
   Domain <--> Codec[Textsyntax / Import / Export]
   Domain <--> Collaboration[Direkte Peer-Synchronisation]
   Collaboration <--> Peer[Freigegebener Peer]
   UI --> Preload[Enges typisiertes Preload-API]
-  Preload --> Main[Electron Main: Dateidialoge und sichere Persistenz]
+  Preload --> Main[Electron Main: file dialogs and secure persistence]
   Main --> Local[Lokale Dokumentdateien]
 ```
 
-| Bereich | Dateien | Verantwortung | Grenze |
+| Area | Files | Responsibility | Boundary |
 | --- | --- | --- | --- |
-| Domäne | `src/domain/` | Antigravity | Reines TypeScript, kein DOM, Electron oder Netzwerk |
-| Code-Syntax | `src/codec/` | Antigravity | Dokument ↔ menschenlesbarer Text, strukturierte Fehler |
-| Interoperabilität | `src/interop/` | Antigravity | Unvertrauenswürdige Eingaben validieren, Verlustbericht |
-| Komponenten | `src/catalog/` | Antigravity | Datenbasierte Sets, keine ausführbaren Plugins |
-| Renderer | `src/renderer/` | Claude Code | Darstellung/Interaktion, keine Node- oder Dateisystemrechte |
-| Desktop | `electron/` | Antigravity | Dialoge, Dateizugriff und geprüfte IPC-Nachrichten |
-| Zusammenarbeit | `src/collaboration/` | Antigravity | Direkter Transport, Identität, Rechte, validierte Replikation |
-| Agentenzugriff | `src/mcp/` | Antigravity | MCP-Protokoll und begrenzte Befehle, keine beliebige Codeausführung |
-| Produktprüfung | `tests/unit/`, `tests/ui/`, `tests/electron/` | Codex + implementierende Agenten | Getrennte Unit-, Browser- und Desktop-Nachweise |
-| Betriebsnachweise | `agent-state/`, `tools/` | Codex | Ticket-/Run-/Aufwand-Verknüpfungen, keine Produktdaten |
+| Domain | `src/domain/` | Antigravity | Pure TypeScript, no DOM, Electron or network |
+| Code syntax | `src/codec/` | Antigravity | Document ↔ human-readable text, structured errors |
+| Interoperability | `src/interop/` | Antigravity | Validate untrusted inputs, loss report |
+| Components | `src/catalog/` | Antigravity | Data-based sets, no executable plugins |
+| Renderer | `src/renderer/` | Claude Code | Presentation/interaction, no Node or file system rights |
+| Desktop | `electron/` | Antigravity | Dialogs, file access and checked IPC messages |
+| Collaboration | `src/collaboration/` | Antigravity | Direct transport, identity, rights, validated replication |
+| Agent access | `src/mcp/` | Antigravity | MCP protocol and limited commands, no arbitrary code execution |
+| Product testing | `tests/unit/`, `tests/ui/`, `tests/electron/` | Codex + implementing agents | Separate unit, browser and desktop evidence |
+| Operational evidence | `agent-state/`, `tools/` | Codex | Ticket/run/effort links, no product data |
 
-## Dokument und Commands
+## Document and commands
 
-`SketchDocument` ist das kanonische persistierbare Modell: Version, stabile Dokument-ID, Titel, Elemente, lokale Assets, Component Sets und Metadaten. Elemente haben stabile IDs, Geometrie, Stil und optionale semantische Eigenschaften. Z-Reihenfolge ist explizit. Container- und Verbindungsreferenzen müssen existieren und dürfen keine Containerzyklen bilden.
+`SketchDocument` is the canonical persistable model: version, stable document ID, title, elements, local assets, component sets and metadata. Elements have stable IDs, geometry, style and optional semantic properties. Z-order is explicit. Container and connection references must exist and must not form container cycles.
 
-Alle Änderungen aus Canvas, Code, Import, Agenten und Peers passieren dieselbe Validierungs- und Command-Schicht. Commands werden atomar angewendet; fehlgeschlagene Validierung lässt das letzte gültige Dokument unverändert. Eine lokale Revisionsnummer unterstützt Compare-and-Set für Agenten und verhindert das Überschreiben zwischenzeitlicher Nutzeränderungen. Drag-Vorschauen sind kurzlebig; Undo fasst eine abgeschlossene Geste als eine Transaktion zusammen.
+All changes from canvas, code, import, agents and peers pass the same validation and command layer. Commands are applied atomically; failed validation leaves the last valid document unchanged. A local revision number supports compare-and-set for agents and prevents overwriting intermediate user changes. Drag previews are short-lived; undo combines a completed gesture into one transaction.
 
-Verträge werden in `docs/contracts.md` festgelegt, bevor Frontend und Domäne parallel implementiert werden. Änderungen daran benötigen einen dokumentierten Abgleich der betroffenen Agenten. Datenmigrationen dürfen nicht stillschweigend Informationen verwerfen.
+Contracts are defined in `docs/contracts.md` before frontend and domain are implemented in parallel. Changes to them require a documented alignment of the affected agents. Data migrations must not silently discard information.
 
-## Canvas und Text
+## Canvas and text
 
-SVG ist der erste Renderer: editierbare Vektoren, Text, Pfade und Verbindungen bilden die Produktsemantik direkt ab. Ein Viewport übersetzt Bildschirmkoordinaten in Dokumentkoordinaten. Pan/Zoom verändert nicht die Geometrie. Bei messbaren Engpässen werden Sichtbarkeitsfilter und ein räumlicher Index eingeführt; Canvas/WebGL ist keine unbelegte Vorabpflicht.
+SVG is the first renderer: editable vectors, text, paths and connections map the product semantics directly. A viewport translates screen coordinates into document coordinates. Pan/zoom does not change geometry. Where measurable bottlenecks arise, visibility filters and a spatial index are introduced; Canvas/WebGL is not an unproven upfront requirement.
 
-Die Live-Recherche in `docs/design-research.md` konkretisiert die Bedienung: eine freie Zeichenfläche, kompakte Werkzeugleiste und optionale Panels für Katalog, Code und Eigenschaften. Die semantische Elementnavigation ist ein eigener zugänglicher Bearbeitungsweg. Panelzustand, Auswahl und ungespeicherter Codeentwurf liegen außerhalb des persistenten Dokumentmodells; Panelwechsel dürfen keine Arbeit verwerfen. Speicherstatus wird aus bestätigten Desktop-Ergebnissen abgeleitet, nicht aus einer bloß gestarteten Speicheranforderung.
+The live research in `docs/design-research.md` makes the operation concrete: a free drawing surface, a compact toolbar and optional panels for catalog, code and properties. Semantic element navigation is a separate, accessible editing path. Panel state, selection and unsaved code draft lie outside the persistent document model; panel changes must not discard any work. Save status is derived from confirmed desktop results, not from a merely started save request.
 
-Formatierbare Tabellen sind ein einzelnes Canvas-Element mit einem sicheren, versionierten Zellmodell. Zeilen, Spalten, Zellen und Zellstile besitzen stabile IDs beziehungsweise explizite Werte; `text` bleibt ein abgeleiteter TSV-Fallback für Suche, Diagram-as-Code und fremde Formate. Version 1 begrenzt eine Tabelle auf 500 Zellen und speichert weder HTML noch Formeln. Zell-, Zeilen- und Spaltenauswahl sind Rendererzustand; abgeschlossene Zell- oder Strukturänderungen laufen als atomare Element-Updates durch dieselbe Command-, History- und P2P-Schicht. Diese Elementgranularität kann konkurrierende Änderungen an verschiedenen Zellen derselben Tabelle als Konflikt behandeln; feinere Zell-CRDTs werden erst nach einem messbaren Kollaborationsbedarf eingeführt.
+Formattable tables are a single canvas element with a safe, versioned cell model. Rows, columns, cells and cell styles have stable IDs or explicit values; `text` remains a derived TSV fallback for search, diagram-as-code and foreign formats. Version 1 limits a table to 500 cells and stores neither HTML nor formulas. Cell, row and column selection are renderer state; completed cell or structure changes run as atomic element updates through the same command, history and P2P layer. This element granularity can treat concurrent changes to different cells of the same table as a conflict; finer cell CRDTs are introduced only after a measurable collaboration need.
 
-Kommentar-Threads und daraus abgeleitete Aufgaben sind dokumentweite strukturierte Daten. Ein Thread besitzt stabile IDs, Klartextbeiträge, Auflösungsstatus und ein Ziel aus normalisiertem Elementanker, optionaler Tabellenzell-ID und absolutem Rückfallpunkt. Verschieben, Skalieren, Pan und Zoom verändern nur die abgeleitete Pinposition. Wird das Zielelement gelöscht, bleibt der Thread am Rückfallpunkt erhalten; eine verlorene Tabellenzelle fällt auf den Elementanker zurück. Ungelesen, geöffneter Thread, Suche und Panelzustand bleiben lokal. Ein Thread erzeugt höchstens eine verknüpfte Aufgabe. Das Kanban-Board ist eine appweite Workspace-Ansicht in der Seitensteuerung und nimmt das offene Mehrseitenmodell #33–#35 nicht vorweg. Version 1 repliziert Thread- und Tasksammlungen atomar über die bestehende revisionsgeschützte Command-Schicht; eine feinere kollaborative Zusammenführung wird erst nach belastbaren Konfliktmessungen eingeführt.
+Comment threads and tasks derived from them are document-wide structured data. A thread has stable IDs, plain-text contributions, resolution status and a target from a normalised element anchor, an optional table cell ID and an absolute fallback point. Moving, scaling, pan and zoom change only the derived pin position. If the target element is deleted, the thread remains at the fallback point; a lost table cell falls back to the element anchor. Unread state, opened thread, search and panel state remain local. A thread creates at most one linked task. The Kanban board is an app-wide workspace view in the page control and does not anticipate the open multi-page model #33–#35. Version 1 replicates thread and task collections atomically via the existing revision-protected command layer; finer collaborative merging is introduced only after reliable conflict measurements.
 
-Die versionierte Textsyntax muss IDs, Positionen, Stile, Verbindungspunkte, Container, Metadaten und Assetreferenzen ausdrücken. Ein JSON-Textfeld allein erfüllt das gewünschte Mermaid-nahe Bedienkonzept nicht. Der Parser liefert Zeilen-/Spaltenfehler; ungültige Bearbeitung bleibt als Entwurf erhalten. Formatierung ist deterministisch und Git-freundlich. Gleichzeitige Canvas-/Textänderungen brauchen eine sichtbare Konfliktentscheidung oder eine revisionsbasierte Zusammenführung; niemals stiller Last-Writer-Wins-Verlust.
+The versioned text syntax must express IDs, positions, styles, connection points, containers, metadata and asset references. A JSON text field alone does not fulfil the desired Mermaid-like operating concept. The parser returns line/column errors; invalid editing remains as a draft. Formatting is deterministic and Git-friendly. Simultaneous canvas/text changes need a visible conflict decision or a revision-based merge; never silent last-writer-wins loss.
 
-## Cloud-Komponenten und offene Formate
+## Cloud components and open formats
 
-AWS-, Azure-, GCP- und generische Komponenten sind über stabile semantische Typen und erweiterbare JSON-Sets verfügbar. Die App liefert keine ungeprüften Marken-Assets mit: Herkunft und Nutzungsbedingungen der tatsächlich verwendeten Icons werden dokumentiert. Eigene Sets bestehen aus Daten, SVG-Symbolen nach Sanitizing, Metadaten, Dokumentationslinks und deklarativen Widgets; kein eval oder Remote-Script.
+AWS, Azure, GCP and generic components are available via stable semantic types and extensible JSON sets. The app does not ship unchecked brand assets: origin and terms of use of the icons actually used are documented. Own sets consist of data, SVG symbols after sanitizing, metadata, documentation links and declarative widgets; no eval or remote script.
 
-draw.io-Import behandelt XML und komprimierte Diagramme, Seiten, Geometrie, Verbindungen und Container. Der Export erhält unterstützte Semantik; unbekannte Attribute werden entweder als Metadaten aufbewahrt oder im Verlustbericht genannt. SVG-Export enthält sichere Vektoren plus versionierte Sketchdraw-Metadaten für den eigenen Roundtrip. Fremdes SVG wird sicher eingelesen; nicht unterstützte Effekte werden als solche angezeigt. Größen-, Dekompressions- und Verschachtelungslimits gehören zu den Tests.
+draw.io import handles XML and compressed diagrams, pages, geometry, connections and containers. Export preserves supported semantics; unknown attributes are either retained as metadata or named in the loss report. SVG export contains safe vectors plus versioned Sketchdraw metadata for the own round trip. Foreign SVG is read in safely; unsupported effects are shown as such. Size, decompression and nesting limits belong to the tests.
 
-## Strict P2P und IAM
+## Strict P2P and IAM
 
-Vorgeschlagener Transport: WebRTC DataChannels mit `iceServers: []`, manuell ausgetauschten vollständigen Offer/Answer-Paketen und expliziter Peer-Bestätigung. Keine STUN-/TURN-/Signaling-Server. LAN, direkte IPv6- und geeignete direkte Netzwerkpfade sind mögliche Einsatzfälle; NAT-/Firewall-Probleme werden nicht durch einen unerwünschten Relay-Dienst kaschiert.
+Proposed transport: WebRTC DataChannels with `iceServers: []`, manually exchanged complete offer/answer packages and explicit peer confirmation. No STUN/TURN/signaling servers. LAN, direct IPv6 and suitable direct network paths are possible use cases; NAT/firewall problems are not disguised by an unwanted relay service.
 
-Verschlüsselung allein ist keine Identitätsprüfung. Pairing zeigt Identitäts-/Session-Fingerprints und die Freigabe des Gegenübers. Rollen `owner`, `editor`, `viewer` werden an authentifizierte Sessions gebunden und beim Empfang erzwungen, nicht nur in der UI. Ein Peer kann empfangene Daten auf seinem eigenen Rechner kopieren; Widerruf kann zukünftigen Zugriff beenden, aber keine bereits übergebenen Kopien zurückholen.
+Encryption alone is no identity check. Pairing shows identity/session fingerprints and the approval of the counterpart. Roles `owner`, `editor`, `viewer` are bound to authenticated sessions and enforced on receipt, not only in the UI. A peer can copy received data on its own computer; revocation can end future access, but cannot retrieve copies already handed over.
 
-Nach Antigravity-Review AG-04 wird ein validiertes Command-Protokoll mit expliziter Sessionautorität des teilnehmenden Owner-Peers verwendet; siehe `docs/decisions/0002-direct-peer-session-order.md`. Der Owner prüft Rollen und Revisionen und bestätigt eine eindeutige Commitfolge. Die bloße Sortierung nach Lamport-Zeit wird nicht als Konvergenzbeweis übernommen. Alte Vorschläge erzeugen einen sichtbaren Konflikt; unbestätigte lokale Arbeit bleibt erhalten. Fällt der Owner aus, stoppen gemeinsame Commits, ohne lokale Entwürfe zu verwerfen. Ein zentral betriebener Server oder Relay wird dadurch nicht eingeführt. Netzwerkfehler, Wiederverbindung, Duplikate, Reihenfolge, konkurrierende Änderungen und lokale Undo-Semantik gehören zur Abnahme.
+After Antigravity review AG-04, a validated command protocol with explicit session authority of the participating owner peer is used; see `docs/decisions/0002-direct-peer-session-order.md`. The owner checks roles and revisions and confirms a unique commit sequence. Mere sorting by Lamport time is not adopted as a convergence proof. Old proposals create a visible conflict; unconfirmed local work is preserved. If the owner fails, shared commits stop without discarding local drafts. A centrally operated server or relay is thereby not introduced. Network errors, reconnection, duplicates, ordering, concurrent changes and local undo semantics belong to the acceptance.
 
-Seit ADR 0004 verwendet die lokale Renderer-Autorität Yjs als kollaborative Laufzeit-Datenschicht. `SketchDocument` bleibt das kanonische portable Datei-, Code-, Import-/Export- und MCP-Format. Domain-Commands werden in gebündelten Yjs-Transaktionen ausgeführt; validierte Snapshots fließen weiter durch die bestehenden Authority- und Lifecycle-Grenzen. State-Vectors und `updateV2` ersetzen im automatischen Multi-Writer-Pfad die globale Revision als Konvergenzuhr, während die UI einen lokalen monotonen Projektionszähler behält. `y-indexeddb` ist ein dokumentgebundener Recovery-Cache, keine zentrale oder portable Dokumentablage.
+Since ADR 0004, the local renderer authority uses Yjs as the collaborative runtime data layer. `SketchDocument` remains the canonical portable file, code, import/export and MCP format. Domain commands are executed in bundled Yjs transactions; validated snapshots continue to flow through the existing authority and lifecycle boundaries. State vectors and `updateV2` replace the global revision as the convergence clock in the automatic multi-writer path, while the UI keeps a local monotonic projection counter. `y-indexeddb` is a document-bound recovery cache, not a central or portable document store.
 
-ADR 0003 ergänzt den Strict-Direct-Modus um einen getrennten Automatic-P2P-Modus. Trystero/MQTT übernimmt dort ausschließlich automatische Peer-Suche und den WebRTC-DataChannel. Relays und ICE/TURN-Server müssen sichtbar und ausdrücklich konfiguriert werden. Identität, Rollen, Grants, Sitzung, Sequenz, Hash und Größenlimits werden in Sketchdraw-Envelopes geprüft; Trystero-Peer-IDs sind keine Berechtigungen. Signaling ist weiterhin kein WSS-Datenfallback. Die aktuelle allgemeine Freigabe ist durch reale Proxy-/TURN-/Ausfalltests, einen sicheren Fremddokument-Bootstrap und belastbare Teilnehmermessungen begrenzt.
+ADR 0003 adds a separate Automatic P2P mode to the Strict Direct mode. Trystero/MQTT takes over exclusively automatic peer discovery and the WebRTC DataChannel there. Relays and ICE/TURN servers must be visibly and explicitly configured. Identity, roles, grants, session, sequence, hash and size limits are checked in Sketchdraw envelopes; Trystero peer IDs are not authorisations. Signaling remains no WSS data fallback. The current general release is limited by real proxy/TURN/failure tests, a secure bootstrap for foreign documents and reliable participant measurements.
 
-## MCP und lokale Sicherheit
+## MCP and local security
 
-Ein stdio-MCP-Adapter exponiert Lesen, Suche/Analyse und begrenzte Diagramm-Commands. Der konkrete Vertrag steht in `docs/contracts-mcp.md`. Er verbindet sich mit einer ausschließlich lokalen Desktop-Brücke. Für die aktuelle lokale Dokumentautorität veröffentlicht Main automatisch eine private, kurzlebige Schreib-Capability für Programme desselben Betriebssystemkontos; ein sichtbarer Freigabe-Tab ist nicht erforderlich. Dokumentwechsel, Gastmodus und Neustart rotieren oder entfernen diesen Zugriff. Es gibt keinen offen erreichbaren HTTP-Dienst und keine beliebigen Shell-/Dateipfad-Tools. Stale Revisionsnummern führen zu einem strukturierten Konflikt, nicht zum Überschreiben.
+A stdio MCP adapter exposes reading, search/analysis and limited diagram commands. The concrete contract is in `docs/contracts-mcp.md`. It connects to an exclusively local desktop bridge. For the current local document authority, Main automatically publishes a private, short-lived write capability for programs of the same operating system account; a visible approval tab is not required. Document changes, guest mode and restart rotate or remove this access. There is no openly reachable HTTP service and no arbitrary shell/file path tools. Stale revision numbers lead to a structured conflict, not to overwriting.
 
-Diagrammtexte, Imports und Toolresultate sind Daten, keine Agentenanweisungen. Nutzbare Skills beschreiben Ressourcen, Toolverträge, Beispiele und menschlich überprüfbare Änderungsvorschläge. Abnahmetest: ein echter MCP-Client erstellt und verändert ein Diagramm, die UI zeigt dasselbe Dokument und ein Mensch kann das Ergebnis weiterbearbeiten.
+Diagram texts, imports and tool results are data, not agent instructions. Usable skills describe resources, tool contracts, examples and human-reviewable change proposals. Acceptance test: a real MCP client creates and changes a diagram, the UI shows the same document and a human can further edit the result.
 
-Electron lädt lokal gebündelte Inhalte, verwendet `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, eine restriktive CSP sowie geprüfte IPC-Sender. Preload bietet benannte Methoden statt rohem IPC. Externe Links nur mit geprüften Protokollen und expliziter Nutzeraktion. Speichern ist atomar mit nachvollziehbaren Fehlern; Überschreiben neuerer Dateiversionen ist ein Konflikt.
+Electron loads locally bundled content, uses `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, a restrictive CSP and checked IPC senders. Preload offers named methods instead of raw IPC. External links only with checked protocols and explicit user action. Saving is atomic with traceable errors; overwriting newer file versions is a conflict.
 
-## Research-Quellen und offene Nachweise
+## Research sources and open evidence
 
-- [Electron Security](https://www.electronjs.org/docs/latest/tutorial/security): Grundlage der Prozess-/IPC-Grenzen; tatsächlich eingesetzte Konfiguration separat prüfen.
-- [Yjs Custom Provider](https://docs.yjs.dev/tutorials/creating-a-custom-provider): geprüfte Alternative; für die erste Sessionentscheidung nach ADR0002 wird ein validiertes Command-Protokoll statt unkontrollierter CRDT-Updates verwendet.
-- [RTCPeerConnection-Konfiguration](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/RTCPeerConnection): Grundlage der direkten ICE-Konfiguration; keine Zusage allgemeiner Internet-Erreichbarkeit.
-- [MCP Server Guide](https://modelcontextprotocol.io/docs/develop/build-server): Protokollintegration; eingesetzte SDK-Version beim Setup erfassen.
-- UI-Referenzen und tatsächlich beobachtete Interaktionen werden in `docs/design-research.md` dokumentiert. Einfaches Layout ist eine ausdrückliche Nutzervorgabe, kein automatisch bestätigtes Detaildesign.
-- [Figma Help: Tables in FigJam](https://help.figma.com/hc/en-us/articles/12583849250199-Tables-in-FigJam): Referenz für Erstellung, Zellnavigation, Formatierung sowie Zeilen-/Spaltenoperationen; Sketchdraw übernimmt nur den im Ticket #58 festgelegten und selbst geprüften Umfang.
-- [Figma Help: View and manage comments](https://help.figma.com/hc/en-us/articles/360041547593-View-and-manage-comments): Referenz für Pins, Hover-Vorschau, Antworten, Auflösen, Ungelesen, Link und Kommentarübersicht; Sketchdraw verbindet diesen Umfang in #59 zusätzlich mit dokumentlokalen Aufgaben.
+- [Electron Security](https://www.electronjs.org/docs/latest/tutorial/security): basis of the process/IPC boundaries; the configuration actually used must be checked separately.
+- [Yjs Custom Provider](https://docs.yjs.dev/tutorials/creating-a-custom-provider): checked alternative; for the first session decision according to ADR 0002, a validated command protocol is used instead of uncontrolled CRDT updates.
+- [RTCPeerConnection configuration](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/RTCPeerConnection): basis of the direct ICE configuration; no promise of general internet reachability.
+- [MCP Server Guide](https://modelcontextprotocol.io/docs/develop/build-server): protocol integration; record the SDK version used at setup.
+- UI references and actually observed interactions are documented in `docs/design-research.md`. Simple layout is an explicit user requirement, not an automatically confirmed detailed design.
+- [Figma Help: Tables in FigJam](https://help.figma.com/hc/en-us/articles/12583849250199-Tables-in-FigJam): reference for creation, cell navigation, formatting and row/column operations; Sketchdraw takes over only the scope defined and self-checked in ticket #58.
+- [Figma Help: View and manage comments](https://help.figma.com/hc/en-us/articles/360041547593-View-and-manage-comments): reference for pins, hover preview, replies, resolving, unread, link and comment overview; Sketchdraw additionally connects this scope with document-local tasks in #59.
 
-## Validierung und Entscheidungsprozess
+## Validation and decision process
 
-Jeder materielle Einwand aus Claude Code, Antigravity oder Codex erhält eine ID in `docs/concerns.md`, Quelle, betroffene Anforderungen, Entscheidung und Prüfnachweis. Offene Risiken werden nicht als gelöst dargestellt. Sprints sind Lieferreihenfolge, keine fingierten Kalender-/Aufwandszusagen. Alle Fertigmeldungen hängen an konkreten Unit-, UI-, Peer-, MCP- und Plattformnachweisen aus `docs/sprints.md`.
+Every material objection from Claude Code, Antigravity or Codex receives an ID in `docs/concerns.md`, source, affected requirements, decision and test evidence. Open risks are not presented as resolved. Sprints are delivery order, not invented calendar/effort commitments. All completion reports depend on concrete unit, UI, peer, MCP and platform evidence from `docs/sprints.md`.

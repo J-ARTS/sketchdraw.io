@@ -1,43 +1,43 @@
 # #153 — SVG, Mermaid, draw.io Import/Export
 
-- Status: in Arbeit, lokal auf bestehendem `codex/149-hyperdht-relay` / `bd610f6`. Vorherige P2P-Änderungen #149–#151 erhalten, nicht integriert.
-- Nutzerauftrag: drei Formate importieren/exportieren und tatsächliches Fable-5.2/high-Sparring.
-- SVG/draw.io existieren aus #12. Mermaid neu als ausdrücklich benannter editierbarer Flowchart-Adapter, keine Vollunterstützung aller Mermaid-Diagrammtypen behaupten.
-- Besitz: lifecycle-Agent nur neue `src/interop/mermaid.ts`/Tests/Fixtures; guest-Agent nur InteropPanel/en.ts/UI-Tests; architecture-Agent nach Übergabe nur drawio.ts und eigene Regressionen; Root gemeinsame Typen, Plattform-/Electron-Vertrag, Plattformtests, Review/GitHub/Graph.
-- Bestandsreview reproduziert #154 Verlust eigener Metadaten auf später gewählter draw.io-Seite und #155 unbeschränkte Tabellenallokation vor Validierung. Separate Issues vor Fix angelegt.
-- Vertrag: importMermaid/prepareMermaidExport/exportMermaid synchron, bestehende Interop-Diagnosen und Bestätigung, .mmd/text/plain, Datenmodell in Kommentar nur bei unveränderter sichtbarer Projektion. Kein Live-DOM oder Codeausführen.
-- Root-Plattformprüfung: 3 Suites / 12 Tests bestanden, `/tmp/sketchdraw-153-platform.log`; neue Mermaid-Dateibridge plus bestehende Exportbudgets und IPC-Schutz. Noch keine Mermaid-/UI-/Gesamtabnahme.
-- Externes Fable-Sparring noch nicht gestartet. Wird erst auf konkretem Diff über vorhandene ClaudeCode2.1.321 ausgeführt, Modell/High-Effort protokollieren.
-- Nächster Schritt: Adapter/Panel finalisieren, Repros korrigieren, Fable prüfen lassen, Findings gegenprüfen, Tests/Issue/Ledger/Graph nachführen.
+- Status: in progress, locally on existing `codex/149-hyperdht-relay` / `bd610f6`. Previous P2P changes #149–#151 preserved, not integrated.
+- User request: import/export three formats and actual Fable-5.2/high sparring.
+- SVG/draw.io already exist from #12. Mermaid is new as an explicitly named editable flowchart adapter; do not claim full support for all Mermaid diagram types.
+- Ownership: lifecycle agent only new `src/interop/mermaid.ts`/tests/fixtures; guest agent only InteropPanel/en.ts/UI tests; architecture agent after handover only drawio.ts and its own regressions; Root shared types, platform/Electron contract, platform tests, review/GitHub/graph.
+- Inventory review reproduces #154, loss of own metadata on a draw.io page selected later, and #155, unbounded table allocation before validation. Separate issues were created before the fix.
+- Contract: importMermaid/prepareMermaidExport/exportMermaid synchronous, existing interop diagnostics and confirmation, .mmd/text/plain, data model in comment only when the visible projection is unchanged. No live DOM or code execution.
+- Root platform check: 3 suites / 12 tests passed, `/tmp/sketchdraw-153-platform.log`; new Mermaid file bridge plus existing export budgets and IPC protection. No Mermaid/UI/overall acceptance yet.
+- External Fable sparring not yet started. Will only run on a concrete diff via the existing ClaudeCode 2.1.321; log model/high effort.
+- Next step: finalize adapter/panel, correct repros, have Fable review, verify findings, update tests/issue/ledger/graph.
 
-## Zwischenabnahme
+## Interim acceptance
 
-- Mermaid und Panel implementiert; vier zusätzliche Mitgliedschaftsregressionen nach Gegenprüfung mit tatsächlichem Mermaid12.3. Gruppen werden beim `end` geschlossen, spätere Referenzen entfernen keine Mitgliedschaft; zyklische/übertiefe Hierarchien abgewiesen.
-- Bestätigt: vollständiger Typecheck; 99 Suites/804 Unit-Tests; 11 Interop-UI-, 7 Electron-, 61 Build-Lifecycle- und 22 Python-Tests; Build. Neue Electron-Stufe speichert alle drei Formate über echtes Renderer/Preload/IPC/Atomic-Persistence; nur OS-Dialogantwort isoliert.
-- Offizieller Mermaid12.3-Parser/Graphdaten gegen acht synthetische Fälle geprüft, Beleg `docs/reviews/153-mermaid-reference.json`; kein Pixelrendering-Nachweis.
-- #154, #155, #156 offen mit `status: review`, lokale Fixes geprüft, Zielbranchintegration ausstehend. Kommentare 6805970154 / 6805970735 / 6805970980.
-- Tatsächlicher Claude Code2.1.321-Lauf Fable5.2/high läuft, Sitzung `a2327c2e-97f8-479d-b658-60aea0a73996`, ausschließlich Read/Grep/Glob. Root wartet auf abschließendes Ergebnis. Prompt `docs/reviews/153-fable-prompt.md`.
-- Graphify-Codeupdate durch bestehenden Knotenschutz abgewiesen: 5.882 neue / 6.052 vorhandene Knoten. Kein Force; bekanntes #145. Finale Traceability nach abgeschlossenem Review folgt.
+- Mermaid and panel implemented; four additional membership regressions after verification against the actual Mermaid 12.3. Groups are closed at `end`, later references do not remove membership; cyclic/too-deep hierarchies rejected.
+- Confirmed: full typecheck; 99 suites / 804 unit tests; 11 interop UI, 7 Electron, 61 build lifecycle and 22 Python tests; build. New Electron stage saves all three formats via real renderer/preload/IPC/atomic persistence; only the OS dialog response isolated.
+- Official Mermaid 12.3 parser/graph data checked against eight synthetic cases, evidence `docs/reviews/153-mermaid-reference.json`; no pixel-rendering proof.
+- #154, #155, #156 open with `status: review`, local fixes verified, target-branch integration pending. Comments 6805970154 / 6805970735 / 6805970980.
+- Actual Claude Code 2.1.321 run Fable 5.2/high is running, session `a2327c2e-97f8-479d-b658-60aea0a73996`, Read/Grep/Glob only. Root is waiting for the final result. Prompt `docs/reviews/153-fable-prompt.md`.
+- Graphify code update rejected by the existing node protection: 5,882 new / 6,052 existing nodes. No force; known #145. Final traceability follows after the review is complete.
 
-## Finale Übergabe
+## Final handover
 
-- #153–#157: lokale Implementierung und Abnahme abgeschlossen; GitHub-Status Review / Integration ausstehend. Kein Commit, Push, Merge oder Release dieser Änderung.
-- Fable-Run `claude-153-fable-sparring`: tatsächlich ClaudeCode2.1.321 / claude-fable-5-2 / high / Sitzung a2327c2e-97f8-479d-b658-60aea0a73996, erfolgreich abgeschlossen; Originalbericht, Metriken und Codex-Disposition in docs/reviews. Nicht als Fable-Implementierung/Tests ausgeben.
-- Alle sieben Befundgruppen unabhängig bewertet. Bestätigte Backend/UI/Standardfarbfehler korrigiert, spekulative Parserfehler gezielt widerlegt. Zusätzlich frühe Subgraph-Mitgliedschaften und Label-only-Elemente abgesichert. Drei Subagenten mit getrennten Dateien abgeschlossen.
-- Finale Prüfung: 830 Unit-, 13 Interop-UI-, 7 Electron-, 61 Lifecycle- und 22 Python-Tests; Typecheck/Build/diff-check grün. 19 tatsächliche Mermaid12.3-Parser-/Graphdatenfälle und begrenzte adversariale200k-Fälle bestanden. Reales >3MiB-Mermaid/Bild-UI-Roundtrip geprüft.
-- Maßgeblicher Quellhash-/Befehlsnachweis: docs/reviews/153-local-validation.json. Keine neue vollständige Mermaid-Layout-/Pixelabnahme, Windows/Linux oder Installer dieser Revision behauptet. Kein Mermaid-Runtime-Paket in der Produktabhängigkeit.
-- Graphify-Codeupdate erneut durch Schutz abgewiesen (5912 vs6052), #145 weiterhin offen; kein Force. Traceability wird nach endgültigem Ledgerstand separat erzeugt/geprüft.
-- Nächster Schritt: aktuellen GitHub-Stand lesen, lokalen Branch codex/149-hyperdht-relay auf Basis bd610f6 samt vorherigen P2P-Fixes gezielt integrieren, CI/Plattformprüfung durchführen. #153–157 erst nach Zielbranchintegration schließen. Fremde .claude/.idea-Änderungen erhalten.
+- #153–#157: local implementation and acceptance completed; GitHub status review / integration pending. No commit, push, merge or release of this change.
+- Fable run `claude-153-fable-sparring`: actually ClaudeCode 2.1.321 / claude-fable-5-2 / high / session a2327c2e-97f8-479d-b658-60aea0a73996, completed successfully; original report, metrics and Codex disposition in docs/reviews. Not to be presented as a Fable implementation/tests.
+- All seven finding groups independently assessed. Confirmed backend/UI/default color errors corrected, speculative parser errors specifically refuted. Additionally secured early subgraph memberships and label-only elements. Three subagents with separate files completed.
+- Final check: 830 unit, 13 interop UI, 7 Electron, 61 lifecycle and 22 Python tests; typecheck/build/diff check green. 19 actual Mermaid 12.3 parser/graph data cases and limited adversarial 200k cases passed. Real >3 MiB Mermaid/image UI round trip checked.
+- Authoritative source hash/command evidence: docs/reviews/153-local-validation.json. No new complete Mermaid layout/pixel acceptance, Windows/Linux or installer of this revision claimed. No Mermaid runtime package in the product dependencies.
+- Graphify code update rejected again by protection (5912 vs 6052), #145 still open; no force. Traceability is generated/checked separately after the final ledger state.
+- Next step: read the current GitHub state, integrate the local branch codex/149-hyperdht-relay on the basis of bd610f6 including the previous P2P fixes in a targeted way, run CI/platform check. Close #153–#157 only after target-branch integration. Preserve foreign .claude/.idea changes.
 
-GitHub-Abgleich bestätigt: #153–#157 tatsächlich offen mit ausschließlich `status: review`, Kommentare:
+GitHub reconciliation confirmed: #153–#157 actually open with only `status: review`, comments:
 - https://github.com/J-ARTS/de.sketchdraw.io/issues/153#issuecomment-6806165260
 - https://github.com/J-ARTS/de.sketchdraw.io/issues/154#issuecomment-6806165583
 - https://github.com/J-ARTS/de.sketchdraw.io/issues/155#issuecomment-6806166050
 - https://github.com/J-ARTS/de.sketchdraw.io/issues/156#issuecomment-6806166217
 - https://github.com/J-ARTS/de.sketchdraw.io/issues/157#issuecomment-6806166845
 
-Traceability-Merge und --check bestanden; Codegraphschutz #145 separat als https://github.com/J-ARTS/de.sketchdraw.io/issues/145#issuecomment-6806166944 dokumentiert.
+Traceability merge and --check passed; graph protection #145 documented separately as https://github.com/J-ARTS/de.sketchdraw.io/issues/145#issuecomment-6806166944.
 
 ## Main integration (2026-11-11)
 
-User-authorized commit, fast-forward merge and push completed at `bdfbb20`. Initial CI: Linux product checks/package passed; direct P2P product-UI test still used controls hidden by the new layout. Test-only selector correction independently reproduced and verified: all3 native P2P tests passed. Final CI pending after correction; tickets remain review. Durable evidence: `docs/reviews/149-153-main-integration.json`. No release published. Earlier local-only entries are historical.
+User-authorized commit, fast-forward merge and push completed at `bdfbb20`. Initial CI: Linux product checks/package passed; direct P2P product-UI test still used controls hidden by the new layout. Test-only selector correction independently reproduced and verified: all 3 native P2P tests passed. Final CI pending after correction; tickets remain review. Durable evidence: `docs/reviews/149-153-main-integration.json`. No release published. Earlier local-only entries are historical.

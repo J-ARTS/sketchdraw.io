@@ -1,52 +1,52 @@
-# UI-Code-Review des Renderers
+# UI Code Review of the Renderer
 
-Stand: 18.10.2026. Reviewer und ausführendes Tool: Claude Code (Rolle UI). Bezug: Audit [#75](https://github.com/J-ARTS/de.sketchdraw.io/issues/75), Tickets #76–#88.
+Status: 18.10.2026. Reviewer and executing tool: Claude Code (UI role). Reference: audit [#75](https://github.com/J-ARTS/de.sketchdraw.io/issues/75), tickets #76–#88.
 
-## Ergebnis
+## Result
 
-Code-Review aller Vue-Komponenten und Stylesheets unter `src/renderer` mit anschließender Prüfung im lokalen Browser-Build. Die sieben Audit-Befunde #76–#82 sind bestätigt. Zusätzlich wurden sechs neue Befunde gefunden: fünf sind behoben (#83–#87), einer ist als offenes Ticket erfasst (#88).
+Code review of all Vue components and stylesheets under `src/renderer`, followed by verification in the local browser build. The seven audit findings #76–#82 are confirmed. In addition, six new findings were found: five are fixed (#83–#87), one is recorded as an open ticket (#88).
 
-| Ticket | Befund | Ursache | Korrektur |
+| Ticket | Finding | Cause | Correction |
 | --- | --- | --- | --- |
-| #76 | Kopf bei 320 px überlagert | Dokumentkarte und Arbeitsbereich-Leiste unabhängig absolut positioniert | Gemeinsames Grid `.top-chrome`; bis 640 px wandern Objekte, Hilfe und Design ins Arbeitsbereich-Menü |
-| #77 | Eigenschaftenleiste verdeckt Formenleiste | z-index 20 über 12 | Seitenpanels auf Ebene 22, über Eigenschaftenleiste und Kommentar-Pins |
-| #78 | Überlauf ohne Hinweis | `overflow-x: auto` ohne Affordanz, Scrollbar ausgeblendet | `useHorizontalOverflow`: Pfeil-Buttons mit eigenem Platz, Mausrad horizontal, Fokus und aktives Werkzeug werden vollständig eingeblendet |
-| #79 | Plugin-Dialog lässt Fokus entkommen | Eigener `role="dialog"` ohne Fokusmodell | Natives `<dialog>` mit `showModal()`, Tab-Schleife, Fokusrückgabe |
-| #80 | Aufgaben-Dialog ohne Fokus/Escape | wie #79 | wie #79, Anfangsfokus im Titel, Rückgabe an die Karte |
-| #81 | Aufgaben-Dialog abgeschnitten | Keine Höhenbegrenzung, Backdrop unter der Kopfzeile | Top Layer, `max-height` mit internem Scrollbereich, umbrechende Aktionszeile |
-| #82 | Kommentarmenü ohne Tastaturmuster | Nur ARIA-Rollen | Menübutton-Muster wie im Dateimenü (Pfeile, Home/End, Escape, Tab, Klick außerhalb) |
-| #83 | Undefinierte Tokens, Kontrastfehler | `--surface-hover`, `--shadow-1/2/3`, `--text-secondary`, `--canvas-bg`, `--font-ui` existieren nicht; Weiß auf hellem Dark-Mode-Akzent (≈ 2,2:1); Kommentarmenü fest dunkel | Vorhandene Tokens, `--accent-contrast`, Menü-Tokens; Unit-Test prüft alle `var(--…)` |
-| #84 | Kopfleisten verdecken Hauptleiste und Panels | Feste Insets (330/230 px) und feste Panel-Oberkanten | Grid (siehe #76) und Token `--panel-top` für alle Seitenpanels und Kommentar-Popover |
-| #85 | „Folien“ auf der Minimap, Zoomleiste ragt über 320 px | `bottom: 76px` ignoriert Minimaphöhe | `bottom: 150px`; kompakte Abstände bis 360 px |
-| #86 | Popover außerhalb des Viewports | `maxHeight 0` wurde als „unbegrenzt“ behandelt | Ausweichplatzierung auf die Seite der Leiste mit mehr Platz |
-| #87 | Suchfelder ohne Fokusindikator | `outline: 0` ohne Ersatz | `:focus-within`-Rahmen mit `--focus-ring` |
-| #88 | Kommentar-Editor unter Meldungen | Untere Begrenzung ignoriert Meldungsstapel | Offen (nicht Teil dieser Korrektur) |
+| #76 | Header overlaid at 320 px | Document card and workspace bar positioned absolutely and independently | Shared grid `.top-chrome`; up to 640 px, objects, help and design move into the workspace menu |
+| #77 | Properties bar covers shape bar | z-index 20 above 12 | Side panels to level 22, above properties bar and comment pins |
+| #78 | Overflow without a hint | `overflow-x: auto` without affordance, scrollbar hidden | `useHorizontalOverflow`: arrow buttons with their own space, mouse wheel horizontal, focus and active tool are fully brought into view |
+| #79 | Plugin dialog lets focus escape | Own `role="dialog"` without focus model | Native `<dialog>` with `showModal()`, Tab loop, focus return |
+| #80 | Task dialog without focus/Escape | As #79 | As #79, initial focus in the title, return to the card |
+| #81 | Task dialog cut off | No height limit, backdrop under the header | Top layer, `max-height` with internal scroll area, wrapping action row |
+| #82 | Comment menu without keyboard pattern | ARIA roles only | Menu-button pattern as in the file menu (arrows, Home/End, Escape, Tab, click outside) |
+| #83 | Undefined tokens, contrast errors | `--surface-hover`, `--shadow-1/2/3`, `--text-secondary`, `--canvas-bg`, `--font-ui` do not exist; white on light dark-mode accent (≈ 2.2:1); comment menu permanently dark | Existing tokens, `--accent-contrast`, menu tokens; unit test checks all `var(--…)` |
+| #84 | Header bars cover main bar and panels | Fixed insets (330/230 px) and fixed panel top edges | Grid (see #76) and token `--panel-top` for all side panels and comment popovers |
+| #85 | "Slides" on the minimap, zoom bar protrudes above 320 px | `bottom: 76px` ignores minimap height | `bottom: 150px`; compact spacing up to 360 px |
+| #86 | Popover outside the viewport | `maxHeight 0` was treated as "unlimited" | Fallback placement on the side of the bar with more space |
+| #87 | Search fields without focus indicator | `outline: 0` without replacement | `:focus-within` border with `--focus-ring` |
+| #88 | Comment editor under messages | Lower boundary ignores the message stack | Open (not part of this correction) |
 
-## Gestaltungsentscheidungen
+## Design decisions
 
-- **Kopfbereich als Grid:** Drei Spalten `minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)`. Die Werkzeugleiste bleibt zentriert, solange Platz ist, und schrumpft sonst – unabhängig von Titel- oder Seitennamenlänge. Bis 1040 px liegt sie wie bisher in Zeile 2 (84–140 px).
-- **Kompakter Kopf bis 640 px:** Statt einer dritten Kopfzeile wandern seltene Aktionen ins vorhandene Arbeitsbereich-Menü; die Leistenhöhe `--chrome-height` bleibt überall 56 px.
-- **Überlauf statt Umbruch:** Ein Umbruch hätte bei 320 px vier Leistenzeilen erzeugt. Die Pfeil-Buttons belegen eigenen Platz, damit sie nie ein Werkzeug verdecken; sie sind reine Zeiger-Affordanz (`aria-hidden`, `tabindex="-1"`), Tastaturnutzer navigieren mit den vorhandenen Pfeiltasten.
-- **Native Dialoge:** Konsistent mit Hilfe-, Speichern- und Web-Embed-Dialog. Escape im Aufgaben-Dialog verwirft den ungespeicherten Entwurf wie „Schließen“; gespeicherte Daten bleiben unberührt.
+- **Header as grid:** Three columns `minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)`. The tool bar stays centered as long as there is space, and otherwise shrinks — independent of title or page name length. Up to 1040 px it sits in row 2 as before (84–140 px).
+- **Compact header up to 640 px:** Instead of a third header row, rarely used actions move into the existing workspace menu; the bar height `--chrome-height` remains 56 px everywhere.
+- **Overflow instead of wrapping:** Wrapping would have produced four bar rows at 320 px. The arrow buttons take their own space so that they never cover a tool; they are pure pointer affordance (`aria-hidden`, `tabindex="-1"`), keyboard users navigate with the existing arrow keys.
+- **Native dialogs:** Consistent with the help, save and web-embed dialogs. Escape in the task dialog discards the unsaved draft like "Close"; saved data remains untouched.
 
-## Bedenken und Folgearbeit
+## Concerns and follow-up work
 
-- **Werkzeugleiste zu breit:** 22 Einträge benötigen 1165 px; bei 1440 px sind 861 px verfügbar. Die Leiste ist jetzt vollständig erreichbar, ein Teil liegt aber hinter dem Pfeil. Empfehlung: Priority+-Menü „Weitere Werkzeuge“ für selten genutzte Werkzeuge (Web-Embed, Laserpointer, Frame, Container) nach Nutzungsdaten.
-- **Meldungen ohne Zeitlimit:** Auch Hinweis-Meldungen bleiben bis zum Schließen stehen und können Bedienelemente überdecken (#88).
-- **Graphify:** `graphify update .` verweigerte das Überschreiben (Claude-Lauf: 3919 statt 4059 Knoten; abschließender Codex-Lauf nach den kombinierten Änderungen: 3947 statt 4059 Knoten). Die Schutzschranke gegen fehlende Chunk-Dateien wurde nicht umgangen; `tools/graphify-links.py --check` ist gültig.
+- **Tool bar too wide:** 22 entries need 1165 px; at 1440 px, 861 px are available. The bar is now fully reachable, but some entries lie behind the arrow. Recommendation: a Priority+ menu "More tools" for rarely used tools (web embed, laser pointer, frame, container), based on usage data.
+- **Messages without time limit:** Even notice messages remain until closed and can cover controls (#88).
+- **Graphify:** `graphify update .` refused the overwrite (Claude run: 3919 instead of 4059 nodes; final Codex run after the combined changes: 3947 instead of 4059 nodes). The protection against missing chunk files was not circumvented; `tools/graphify-links.py --check` is valid.
 
-## Prüfungen
+## Checks
 
-Geprüfter Stand: lokale, noch nicht committete Änderungen auf `main` (Basis `f079849`), macOS, Chromium (Playwright) und Electron 44.
+Verified state: local, not yet committed changes on `main` (base `f079849`), macOS, Chromium (Playwright) and Electron 44.
 
-| Prüfung | Ergebnis |
+| Check | Result |
 | --- | --- |
-| `npm run typecheck` | bestanden |
-| `npm run test:unit` | bestanden, 48 Dateien / 378 Tests (neu: `tests/unit/renderer/design-tokens.spec.ts`) |
-| `npm run test:ui` | bestanden, 74/74 (neu: `tests/ui/layout-review.spec.ts`, 13 Tests, dreimal stabil) |
-| `npm run test:electron` | bestanden, 6/6 (inklusive Renderer-, Electron- und MCP-Build) |
-| `node --test tests/unit/*.test.mjs` | bestanden, 59/59 |
-| Gegenprobe #86 ohne Fix | Test schlägt erwartungsgemäß fehl (Popover bei y = −648) |
-| Manuelle Browserprüfung | 320×568, 480×320, 480×720, 1024×768, 1280×800, 1440×900, 1600×900; Light und Dark |
+| `npm run typecheck` | passed |
+| `npm run test:unit` | passed, 48 files / 378 tests (new: `tests/unit/renderer/design-tokens.spec.ts`) |
+| `npm run test:ui` | passed, 74/74 (new: `tests/ui/layout-review.spec.ts`, 13 tests, stable three times) |
+| `npm run test:electron` | passed, 6/6 (including renderer, Electron and MCP build) |
+| `node --test tests/unit/*.test.mjs` | passed, 59/59 |
+| Counter-check #86 without fix | Test fails as expected (popover at y = −648) |
+| Manual browser check | 320×568, 480×320, 480×720, 1024×768, 1280×800, 1440×900, 1600×900; light and dark |
 
-Nicht geprüft: echte VoiceOver-/NVDA-/JAWS-Sitzungen, Windows- und Linux-Sichtprüfung, Nutzerstudien.
+Not checked: real VoiceOver/NVDA/JAWS sessions, visual checks on Windows and Linux, user studies.

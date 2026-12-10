@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, createDocument, createElement, type DocumentCommand, type SketchElement } from '../../../src/domain';
 import { explainCommandRejection, prepareAgentCommand, summarizeIssues } from '../../../src/agent-access/agent-commands';
+import { builtInComponentSets } from '../../../src/catalog';
 
 // #176: an agent that knows only the tool schema sends lean commands; they must become complete, valid elements.
 const lean = (command: unknown) => command as DocumentCommand;
@@ -172,5 +173,94 @@ describe('explainCommandRejection', () => {
     // At most twenty issues travel to the agent.
     const many = explainCommandRejection(document, lean({ type: 'delete', ids: Array.from({ length: 60 }, (_, index) => `missing:${index}`) }));
     expect(many).toHaveLength(20);
+  });
+});
+
+// #325: an agent names a component by its type; the set the app ships comes into the document in the same step.
+describe('prepareAgentCommand with the component sets of the app', () => {
+  const sets = builtInComponentSets;
+  const commandsOf = (command: DocumentCommand) => (command as Extract<DocumentCommand, { type: 'batch' }>).commands;
+
+  it('completes a component from its definition and brings the shipped set along once', () => {
+    const document = createDocument('Agent');
+    const { command, issues } = prepareAgentCommand(lean({ type: 'add', elements: [
+      { id: 'fn:resize', kind: 'component', componentType: 'aws.compute.lambda', x: 100, y: 100 },
+      { id: 'fn:notify', kind: 'component', componentType: 'aws.compute.lambda', x: 400, y: 100, text: 'Notify', width: 96, height: 96, style: { fill: '#ffffff' } },
+      { id: 'link:fn', kind: 'connector', from: { elementId: 'fn:resize' }, to: { elementId: 'fn:notify' } },
+    ] }), document, sets);
+    expect(issues).toEqual([]);
+    const [setSets, add] = commandsOf(command);
+    expect((setSets as Extract<DocumentCommand, { type: 'set-component-sets' }>).sets.map((set) => set.id)).toEqual(['sketchdraw.aws']);
+    const [first, second] = added(add!);
+    expect(first).toMatchObject({ componentType: 'aws.compute.lambda', width: 168, height: 168, text: 'AWS Lambda', label: 'AWS Lambda', documentationUrl: 'https://docs.aws.amazon.com/lambda/', style: { stroke: '#b45309', fill: '#fffbeb' }, metadata: { provenance: 'official-architecture-icon' } });
+    // What the agent chose stays; the definition only fills the rest.
+    expect(second).toMatchObject({ text: 'Notify', width: 96, height: 96, style: { stroke: '#b45309', fill: '#ffffff' } });
+    expect(second).not.toHaveProperty('label');
+    const next = applyCommand(document, command);
+    expect(next.componentSets.map((set) => set.id)).toEqual(['sketchdraw.aws']);
+    expect(next.elements.map((element) => element.id)).toEqual(['fn:resize', 'fn:notify', 'link:fn']);
+
+    // The set is in the document now: the next component of it is a plain add, and the other sets stay.
+    const again = prepareAgentCommand(lean({ type: 'batch', commands: [
+      { type: 'add', elements: [{ id: 'bucket', kind: 'component', componentType: 'aws.storage.object', x: 0, y: 400 }] },
+      { type: 'add', elements: [{ id: 'user', kind: 'component', componentType: 'generic.user', x: 300, y: 400 }] },
+    ] }), next, sets);
+    expect(again.issues).toEqual([]);
+    const batch = commandsOf(again.command);
+    // A batch takes the sets as its first step instead of being wrapped, so its depth stays.
+    expect(batch).toHaveLength(3);
+    expect((batch[0] as Extract<DocumentCommand, { type: 'set-component-sets' }>).sets.map((set) => set.id)).toEqual(['sketchdraw.aws', 'sketchdraw.generic']);
+    expect(applyCommand(next, again.command).elements).toHaveLength(5);
+  });
+
+  it('brings the set along when an update changes a component to a shipped type', () => {
+    const document = applyCommand(createDocument('Agent'), prepareAgentCommand(lean({ type: 'add', elements: [{ id: 'store', kind: 'component', componentType: 'generic.database', x: 0, y: 0 }] }), createDocument('Agent'), sets).command);
+    const { command, issues } = prepareAgentCommand(lean({ type: 'update', changes: [{ id: 'store', patch: { componentType: 'gcp.database.sql' } }] }), document, sets);
+    expect(issues).toEqual([]);
+    expect(applyCommand(document, command).componentSets.map((set) => set.id)).toEqual(['sketchdraw.generic', 'sketchdraw.gcp']);
+  });
+
+  it('names similar types for one that does not exist, and a missing type', () => {
+    const { command, issues } = prepareAgentCommand(lean({ type: 'add', elements: [
+      { id: 'a', kind: 'component', componentType: 'aws.lambda', x: 0, y: 0 },
+      { id: 'b', kind: 'component', x: 0, y: 200 },
+    ] }), createDocument('Agent'), sets);
+    expect(issues.map((issue) => [issue.path, issue.code])).toEqual([['elements[0].componentType', 'UNKNOWN_COMPONENT_TYPE'], ['elements[1].componentType', 'MISSING_COMPONENT_TYPE']]);
+    expect(issues[0]!.message).toContain('"aws.compute.lambda" (AWS Lambda)');
+    // Nothing is completed when something is wrong.
+    expect(command).toEqual({ type: 'add', elements: [{ id: 'a', kind: 'component', componentType: 'aws.lambda', x: 0, y: 0 }, { id: 'b', kind: 'component', x: 0, y: 200 }] });
+  });
+
+  it('gives a text without a size a box that holds its caption, and keeps a size the agent chose', () => {
+    const { command, issues } = prepareAgentCommand(lean({ type: 'add', elements: [
+      { id: 'title', kind: 'text', x: 0, y: 0, text: 'Checkout service, production', style: { fontSize: 28 } },
+      { id: 'short', kind: 'text', x: 0, y: 100, text: 'EDGE' },
+      { id: 'lines', kind: 'text', x: 0, y: 200, text: 'first line\nsecond line\nthird line' },
+      { id: 'long', kind: 'text', x: 0, y: 300, text: 'word '.repeat(60).trim() },
+      { id: 'narrow', kind: 'text', x: 0, y: 500, width: 100, text: 'a caption that wraps in a narrow box' },
+      { id: 'fixed', kind: 'text', x: 0, y: 700, width: 80, height: 20, text: 'a caption in a box the agent chose' },
+    ] }), createDocument('Agent'), sets);
+    expect(issues).toEqual([]);
+    const [title, short, lines, long, narrow, fixed] = added(command);
+    // 28 characters at 28 px need more than the default 160; one line of 28 px needs more than 32.
+    expect(title).toMatchObject({ width: 488, height: 35 });
+    expect(short).toMatchObject({ width: 160, height: 32 });
+    expect(lines).toMatchObject({ width: 160, height: 60 });
+    // A very long caption wraps at the limit and gets the height of its lines.
+    expect(long!.width).toBe(960);
+    expect(long!.height).toBe(3 * 20);
+    expect(narrow).toMatchObject({ width: 100, height: 80 });
+    expect(fixed).toMatchObject({ width: 80, height: 20 });
+  });
+
+  it('adds nothing on behalf of a command that sets the component sets itself', () => {
+    const own = { id: 'custom.team.icons', name: 'Team', version: '1.0.0', components: [{ type: 'custom.team.gateway', name: 'Gateway', provider: 'custom', category: 'Network', defaultWidth: 140, defaultHeight: 90, style: { stroke: '#0f766e' } }] };
+    const { command, issues } = prepareAgentCommand(lean({ type: 'batch', commands: [
+      { type: 'set-component-sets', sets: [own] },
+      { type: 'add', elements: [{ id: 'gw', kind: 'component', componentType: 'custom.team.gateway', x: 0, y: 0, width: 140, height: 90, text: 'Gateway' }] },
+    ] }), createDocument('Agent'), sets);
+    expect(issues).toEqual([]);
+    expect(commandsOf(command)).toHaveLength(2);
+    expect(applyCommand(createDocument('Agent'), command).componentSets.map((set) => set.id)).toEqual(['custom.team.icons']);
   });
 });

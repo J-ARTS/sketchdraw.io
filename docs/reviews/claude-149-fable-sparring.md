@@ -1,119 +1,119 @@
-# #149 / #150 / #151 — Fable 5.2: unabhängiges Sparring
+# #149 / #150 / #151 — Fable 5.2: independent sparring
 
-Der tatsächliche Aufruf erfolgte mit Claude Code 2.1.321, `--model claude-fable-5-2 --effort high`. Init, Assistant-Nachrichten und Abschlussmetrik bestätigen das Modell. Die ältere CLI 2.1.185 wurde zunächst mit API400 abgewiesen; dieser Versuch lieferte keinen Review. Kein Modellwechsel.
+The actual call was made with Claude Code 2.1.321, `--model claude-fable-5-2 --effort high`. Init, assistant messages and the completion metric confirm the model. The older CLI 2.1.185 was first rejected with API400; this attempt produced no review. No model change.
 
-Sitzung: `5db4e51b-d87f-4bd2-a71a-44ca84903e8c`. Nur Read/Grep/Glob; keine Tests, Codeänderungen oder GitHub-Schreibvorgänge durch Fable. Auftrag: `/tmp/sketchdraw-149-fable-sparring.md`, Rohlog: `/tmp/sketchdraw-149-fable-sparring-v2.jsonl`.
+Session: `5db4e51b-d87f-4bd2-a71a-44ca84903e8c`. Read/Grep/Glob only; no tests, code changes or GitHub writes by Fable. Brief: `/tmp/sketchdraw-149-fable-sparring.md`, raw log: `/tmp/sketchdraw-149-fable-sparring-v2.jsonl`.
 
-## Tatsächliche Abschlussmetrik
+## Actual completion metric
 
-- Erfolgreich abgeschlossen, is_error=false, 50 Turns, 508.246 s Laufzeit.
-- Vom CLI gemeldete Kosten (Listenpreis): 4.702750 USD; kein gesonderter Zahlungsnachweis.
-- Input: 28; Cache-Erstellung: 158621; Cache-Lesen: 1175151; Output: 48239 Tokens.
+- Completed successfully, is_error=false, 50 turns, 508.246 s runtime.
+- Costs reported by the CLI (list price): 4.702750 USD; no separate payment record.
+- Input: 28; cache creation: 158621; cache read: 1175151; output: 48239 tokens.
 
-## Unveränderter Fable-Abschlussbericht
+## Unaltered Fable completion report
 
-Die folgende Aussage, dass Laufmetrik/Effort dem Reviewer unbekannt seien, beschreibt dessen Sicht. Der Aufruf und die tatsächliche Abschlussmetrik sind oben durch Codex separat belegt.
+The following statement that run metrics/effort are unknown to the reviewer describes the reviewer's view. The call and the actual completion metric are documented separately above by Codex.
 
-# Review #149 – HyperDHT-Relay (nur lesend)
+# Review #149 – HyperDHT relay (read-only)
 
-**Lauf:** Claude Code, Modell laut Laufzeit `claude-fable-5-2` (Fable 5.2). Die Effort-Stufe kann ich aus der Laufzeit nicht ablesen; Zeit, Tokens und Kosten sind unbekannt. Ich habe nichts geändert und nichts ausgeführt: keine Tests, kein Netzwerk, keine Issue-Updates. `graphify query` konnte ich mangels Shell nicht starten, und `graphify-out/` enthält keine Treffer zu den uncommitteten #149-Dateien, daher habe ich die Quellen direkt gelesen.
+**Run:** Claude Code, model according to runtime `claude-fable-5-2` (Fable 5.2). I cannot read the effort level from the runtime. Time, tokens and cost are unknown. I changed nothing and ran nothing: no tests, no network, no issue updates. I could not start `graphify query` for lack of a shell, and `graphify-out/` contains no hits for the uncommitted #149 files, so I read the sources directly.
 
-Es gibt fünf materielle Befunde. Der schwerste ist ein stiller Datenverlust bei Dokumenten oder Updates über 4 MiB.
+There are five material findings. The most severe is silent data loss for documents or updates over 4 MiB.
 
-## Befunde
+## Findings
 
-### 1 · P1 · Stiller Verlust und dauerhafte Divergenz ab 4 MiB
-- **Stelle:**
-  - `src/collaboration/crdt.ts:33-43` und `:62` verschlucken jeden Sendefehler; `:55-57` verschluckt abgelehnte Remote-Updates.
-  - `src/collaboration/hdht/session.ts:227`, `:230` und `:511` werfen `TRANSPORT_MESSAGE_LIMIT` bzw. `TRANSPORT_BACKPRESSURE`, bevor etwas gesendet wird; der Kanal bleibt offen.
-  - `src/crdt/controller.ts:181-188` prüft lokale Updates nicht auf Größe.
-- **Auslöser:** Bild-Assets liegen als `dataUrl` im Yjs-Dokument (`src/crdt/projection.ts:657`) und dürfen 8 MiB groß sein (`src/domain/limits.ts:29`). Der `update`-Kanal und `CRDT_UPDATE_LIMIT_BYTES` enden bei 4 MiB. Es genügt ein Bild ab etwa 3 MiB oder ein Gesamtzustand über 4 MiB; bei fünf Gästen reicht ein 3,3-MiB-Update für das 16-MiB-Budget.
-- **Auswirkung:**
-  - Der Gast läuft beim Beitritt 35 s in `DIRECT_CONNECTION_TIMEOUT` (`crdt.ts:123`) und sieht die irreführende Meldung „Keine Verbindung erreichbar … WSS-Gateway“ (`HdhtSession.vue:58`).
-  - Im laufenden Betrieb fehlt der Gegenseite das Update. Alle Folgeänderungen desselben Yjs-Clients bleiben dort als Pending-Structs liegen, während der Status „Verbunden“ zeigt.
-  - Ein Reconnect heilt das nicht, weil der Diff wieder über 4 MiB liegt.
-- **Kleinste Korrektur:**
-  - Beim Sessionstart und bei lokalen Änderungen die Größe prüfen und sichtbar ablehnen.
-  - Einen abgelehnten `update`-Send als Sync-Fehler behandeln: den Peer mit benanntem Grund (z. B. `SYNC_TOO_LARGE`) schließen und den Grund in der UI anzeigen.
-- **Test:** Host-Dokument mit 3,5-MiB-PNG: `bootstrapRoomDocument` muss in unter 2 s mit spezifischem Code scheitern. Verbundener Editor: großes Asset, dann Umbenennen; heute bleibt der Titel beim Gast alt bei `state: ready`.
-- **Nachweislücke:** Der 8-MiB-Test (`session-peer-relay.spec.ts:129-135`) sendet über den Kanal `asset`, den kein Produktivcode nutzt. Er belegt den Dokumentpfad nicht.
+### 1 · P1 · Silent loss and permanent divergence from 4 MiB
+- **Location:**
+  - `src/collaboration/crdt.ts:33-43` and `:62` swallow every send error; `:55-57` swallows rejected remote updates.
+  - `src/collaboration/hdht/session.ts:227`, `:230` and `:511` throw `TRANSPORT_MESSAGE_LIMIT` or `TRANSPORT_BACKPRESSURE` before anything is sent; the channel remains open.
+  - `src/crdt/controller.ts:181-188` does not check local updates for size.
+- **Trigger:** Image assets lie as `dataUrl` in the Yjs document (`src/crdt/projection.ts:657`) and may be 8 MiB large (`src/domain/limits.ts:29`). The `update` channel and `CRDT_UPDATE_LIMIT_BYTES` end at 4 MiB. An image from about 3 MiB or a total state over 4 MiB is enough; with five guests, a 3.3 MiB update suffices for the 16 MiB budget.
+- **Impact:**
+  - The guest runs into `DIRECT_CONNECTION_TIMEOUT` (`crdt.ts:123`) for 35 s on joining and sees the misleading message "Keine Verbindung erreichbar … WSS-Gateway" (no connection reachable … WSS gateway) (`HdhtSession.vue:58`).
+  - During operation the counterpart misses the update. All subsequent changes of the same Yjs client remain as pending structs there, while the status shows "Connected".
+  - A reconnect does not heal this, because the diff is again above 4 MiB.
+- **Smallest correction:**
+  - Check the size at session start and for local changes, and refuse it visibly.
+  - Treat a rejected `update` send as a sync error: close the peer with a named reason (e.g. `SYNC_TOO_LARGE`) and show the reason in the UI.
+- **Test:** Host document with a 3.5 MiB PNG: `bootstrapRoomDocument` must fail in under 2 s with a specific code. Connected editor: large asset, then rename; today the title stays old at the guest with `state: ready`.
+- **Evidence gap:** The 8 MiB test (`session-peer-relay.spec.ts:129-135`) sends via the `asset` channel, which no production code uses. It does not prove the document path.
 
-### 2 · P1/P2 · Hub trennt gesunde Verbindungen bei Kontrollframes unter Rückstau
-- **Stelle:** `relay/hub.mjs:99` schließt mit `slow-consumer`, sobald mehr als 64 KiB gepuffert sind und ein Kontrollframe ansteht. Das betrifft `pong` (`:149`), `guest-join` (`:193`) und `guest-leave` (`:233`). Beim Helfer ist `bufferedAmount` der Schreibrückstau desselben Kanals (`electron/peer-relay-service.ts:224`).
-- **Auslöser:** Jeder Helfer-Client sendet alle 20 s einen Text-Ping (`channel-socket.ts:47`). Zwei Records im Rückstau (etwa 123 KiB) genügen. Das tritt bei jedem mehrere MiB großen Transfer auf, wenn der Empfänger langsamer ist als der Sender.
-- **Auswirkung:** Der Gast fliegt mitten im Abgleich. Beim Host fällt die Registrierung, alle Gäste dieses Helfers werden getrennt und der Helfer ist 60 s gesperrt. Das ist probabilistisch, kein Datenverlust, aber Flattern.
-- **Kleinste Korrektur:** Für beigetretene Verbindungen bei Kontrollframes `maxBufferedBytes` anwenden; die 64-KiB-Grenze nur vor dem Join. Alternativ nur Kontrollbytes zählen.
-- **Test:** `relay-hub.spec.ts:113-120` schreibt das Fehlverhalten fest. Gegenfall: Host mit 200 KiB Puffer erhält `guest-join` und bleibt verbunden.
+### 2 · P1/P2 · Hub disconnects healthy connections on control frames under backpressure
+- **Location:** `relay/hub.mjs:99` closes with `slow-consumer` as soon as more than 64 KiB are buffered and a control frame is pending. This concerns `pong` (`:149`), `guest-join` (`:193`) and `guest-leave` (`:233`). For the helper, `bufferedAmount` is the write backpressure of the same channel (`electron/peer-relay-service.ts:224`).
+- **Trigger:** Every helper client sends a text ping every 20 s (`channel-socket.ts:47`). Two records in backpressure (about 123 KiB) suffice. This occurs with every transfer of several MiB if the receiver is slower than the sender.
+- **Impact:** The guest drops in the middle of the sync. At the host the registration falls, all guests of this helper are disconnected and the helper is blocked for 60 s. This is probabilistic, not data loss, but flapping.
+- **Smallest correction:** For joined connections apply `maxBufferedBytes` to control frames; keep the 64 KiB limit only before the join. Alternatively count only control bytes.
+- **Test:** `relay-hub.spec.ts:113-120` fixes the faulty behaviour. Counter-case: a host with 200 KiB buffer receives `guest-join` and stays connected.
 
-### 3 · P2 · Der Helfer begrenzt die Rate, nicht den Speicher
-- **Stelle:** `HELPER_DEFAULT_LIMITS` (`electron/peer-relay-service.ts:26-32`) überschreibt `maxBufferedBytes` nicht. Es gelten 12 MiB je Ziel (`relay/hub.mjs:22`, `:215`) bei 48 Verbindungen.
-- **Auslöser:** Ein Angreifer registriert zwei eigene Hosts mit 46 nicht lesenden Gästen und füllt jeden Puffer knapp unter 12 MiB. Kleine Records alle 60 s halten die Verbindungen bis zu 13 h offen.
-- **Auswirkung:** Rund 0,5 GiB im Electron-Hauptprozess eines Freiwilligen, in etwa 46 s gefüllt; dazu kommen nicht mitgezählte UDX-Puffer.
-- **Kleinste Korrektur:** Ein Gesamtbudget im Hub (z. B. 64 MiB über alle Verbindungen), geprüft in `forward()`. Zusätzlich kann die Ziel-Grenze auf die reale Maximalnachricht sinken, da der 8-MiB-Kanal ungenutzt ist.
-- **Test:** Fake-Stream ohne Drain, 2 Hosts und N Gäste; die Summe von `pendingBytes` muss unter dem Budget bleiben.
+### 3 · P2 · The helper limits the rate, not the memory
+- **Location:** `HELPER_DEFAULT_LIMITS` (`electron/peer-relay-service.ts:26-32`) does not override `maxBufferedBytes`. 12 MiB per target apply (`relay/hub.mjs:22`, `:215`) with 48 connections.
+- **Trigger:** An attacker registers two own hosts with 46 non-reading guests and fills each buffer just below 12 MiB. Small records every 60 s keep the connections open for up to 13 h.
+- **Impact:** About 0.5 GiB in the Electron main process of a volunteer, filled in about 46 s; plus UDX buffers that are not counted.
+- **Smallest correction:** A total budget in the hub (e.g. 64 MiB across all connections), checked in `forward()`. In addition, the per-target limit can drop to the real maximum message size, since the 8 MiB channel is unused.
+- **Test:** Fake stream without drain, 2 hosts and N guests; the sum of `pendingBytes` must stay below the budget.
 
-### 4 · P2 · Der Direktweg wird unnötig verworfen
-- **4-s-Abbruch:** `session.ts:346` bricht den Direktversuch nach 4 s ab. Der Client-DHT-Knoten entsteht erst beim ersten Lookup oder Connect (`electron/direct-service.ts:292`, `:323`). Kaltstart, Peer-Suche und Holepunch müssen also in 4 s passen, dreimal, dann ist Schluss. Ohne Helfer und Gateway ist das der einzige Weg. Die Tests laufen nur auf einem lokalen DHT ohne NAT; das Budget ist ungeprüft.
-  - **Korrektur:** Den Sonderabbruch streichen. Der Parallelstart nach 1,5 s und das 20-s-Gesamtlimit begrenzen bereits.
-- **Link ohne Direktschlüssel:** Der Link wird vor `hostStart` gebaut (`HdhtSession.vue:90`) und erst danach ergänzt (`:96`). Er ist sichtbar, sobald ein Gateway oder Helfer „ready“ meldet (`:198-200`, `session.ts:90`). Ein früh kopierter Link hat dauerhaft `d: ""`.
-  - **Korrektur:** Link und Kopieren erst freigeben, wenn `hostStart` entschieden ist.
-- **Test:** Verzögertes `hostStart` mit schnellem Gateway; der kopierbare Link muss `d` enthalten.
+### 4 · P2 · The direct path is discarded unnecessarily
+- **4-s abort:** `session.ts:346` aborts the direct attempt after 4 s. The client DHT node is only created at the first lookup or connect (`electron/direct-service.ts:292`, `:323`). A cold start, peer search and hole punching must therefore fit within 4 s, three times, then it is over. Without a helper and gateway this is the only route. The tests run only on a local DHT without NAT; the budget is unverified.
+  - **Correction:** Remove the special abort. The parallel start after 1.5 s and the 20-s overall limit already bound it.
+- **Link without direct key:** The link is built before `hostStart` (`HdhtSession.vue:90`) and only supplemented afterwards (`:96`). It is visible as soon as a gateway or helper reports "ready" (`:198-200`, `session.ts:90`). A link copied early has `d: ""` permanently.
+  - **Correction:** Release link and copy only once `hostStart` has been decided.
+- **Test:** Delayed `hostStart` with a fast gateway; the copyable link must contain `d`.
 
-### 5 · P2 · Reconnect hängt an der PIN und kennt kein Ende
-- **PIN-Sperre trifft Authentifizierte:** `PinGate.attempt` liefert während der Abklingzeit `PIN_LOCKED`, auch bei richtiger PIN (`invitation.ts:178-179`). Der Gast wertet das als endgültig (`session.ts:19`, `:448-451`). Wer nur die URL kennt, rät fünfmal falsch; jeder Gast mit kurzem Abriss im Fenster ist endgültig draußen. Dasselbe gilt nach „Neue PIN“ und nach 20 Fehlversuchen.
-  - **Kleinste Korrektur:** Für bereits verbundene Gäste `PIN_LOCKED` nicht fatal behandeln, sondern nach `retryAfterMs` erneut versuchen. Sauberer wäre ein Resume-Geheimnis in `AUTH_OK`, das am PIN-Zähler vorbei prüft.
-- **Flattern ohne Grenze:** `session.ts:485` setzt den Fehlerzähler nach jeder Authentifizierung auf 0. Trennt etwas direkt danach (Befunde 1 bis 3), läuft die Schleife im 500-ms-Takt endlos.
-  - **Korrektur:** Erst nach stabiler Sitzung (z. B. 30 s) zurücksetzen.
-- **Test:** Verbundener Gast, fünf Fehlversuche eines Dritten, Kanal kappen; erwartet `ready`, heute `error: PIN_LOCKED`.
+### 5 · P2 · Reconnect depends on the PIN and has no end
+- **PIN lock affects authenticated users:** `PinGate.attempt` returns `PIN_LOCKED` during the cool-down period, even with the correct PIN (`invitation.ts:178-179`). The guest interprets this as final (`session.ts:19`, `:448-451`). Anyone who only knows the URL guesses wrongly five times; every guest with a short dropout in the window is permanently excluded. The same applies after "New PIN" and after 20 failed attempts.
+  - **Smallest correction:** For guests who are already connected, do not treat `PIN_LOCKED` as fatal; retry after `retryAfterMs`. Cleaner would be a resume secret in `AUTH_OK` that is checked bypassing the PIN counter.
+- **Flapping without limit:** `session.ts:485` resets the error counter to 0 after every authentication. If something disconnects right afterwards (findings 1 to 3), the loop runs endlessly at a 500 ms rhythm.
+  - **Correction:** Reset only after a stable session (e.g. 30 s).
+- **Test:** Connected guest, five failed attempts by a third party, cut the channel; expected `ready`, today `error: PIN_LOCKED`.
 
-## R31 – Restlücke, kein neuer Befund
-Die Reihenfolge in `HdhtSession.vue:138-139` stimmt jetzt. `flushed` bedeutet aber nur „an UDX übergeben“. Das anschließende `hostStop` zerstört den Knoten sofort mit `force` (`direct-service.ts:214`, `:454`) und hebt das 1-s-Fenster aus `:434-436` auf. Geht das eine Bye-Datagramm verloren, läuft der Gast durch bis zu acht Reconnects statt „Gastgeber hat beendet“ zu sehen.
+## R31 – residual gap, not a new finding
+The order in `HdhtSession.vue:138-139` is now correct. However, `flushed` only means "handed over to UDX". The subsequent `hostStop` destroys the node immediately with `force` (`direct-service.ts:214`, `:454`) and lifts the 1-s window from `:434-436`. If the one bye datagram is lost, the guest runs through up to eight reconnects instead of showing "Gastgeber hat beendet" (host has ended).
 
-## Dezentralität und Zuverlässigkeit
+## Decentralisation and reliability
 
-**Behebbar (Engineering):**
-- Der Helfer bewirbt sich ohne Erreichbarkeitsprüfung (`peer-relay-service.ts:124`). `dht-rpc` kennt `firewalled` und `randomized`, wird aber nicht abgefragt. Ein Helfer hinter zufälligem NAT nützt genau den Paaren nicht, die ein Relay brauchen.
-- Der Host fragt alle 3 s ohne Backoff das DHT ab, solange weniger als zwei Helfer registriert sind (`peer-relay.ts:211`). Ohne Flotte ist das der Dauerzustand, bis zu 12 h.
-- Ein Host kann nicht erkennen, ob ein Helfer nur „ready“ meldet und nichts weiterleitet. Ein begrenzter Schleifentest über den Helfer fehlt.
-- `new DHT()` läuft ohne gespeicherte Knoten (`direct-service.ts:89`); pro App entstehen bis zu drei getrennte DHT-Instanzen.
+**Fixable (engineering):**
+- The helper advertises itself without a reachability check (`peer-relay-service.ts:124`). `dht-rpc` knows `firewalled` and `randomized`, but is not queried. A helper behind random NAT is of no use to exactly the pairs that need a relay.
+- The host queries the DHT every 3 s without backoff as long as fewer than two helpers are registered (`peer-relay.ts:211`). Without a fleet this is the permanent state, up to 12 h.
+- A host cannot tell whether a helper merely reports "ready" and forwards nothing. A bounded loop test through the helper is missing.
+- `new DHT()` runs without stored nodes (`direct-service.ts:89`); up to three separate DHT instances arise per app.
 
-**Nicht wegzuentwickeln:**
-- Der Einstieg hängt an drei fremden Bootstrap-Knoten von hyperdht.org (`node_modules/hyperdht/lib/constants.js:17-21`).
-- Die Helfersuche ist gegen Sybil-Einträge offen. Ein DHT-Knoten liefert höchstens 20 Einträge je Topic (`persistent.js:32`); der Lookup nimmt die ersten 8 in Ankunftsreihenfolge (`direct-service.ts:304-306`). Jeder Helfer, bei dem sich ein Host registriert, kennt dessen Session-Topic. Mit etwa 12 Scheinschlüsseln (4 Kandidaten × 3 Versuche, je 8 s) kann er den Helferweg dieser Session blockieren.
-- Wer die URL ohne PIN kennt, kann die 8 Auth-Slots belegen (`session.ts:16`, `:105`) und so Beitritte blockieren.
-- Ohne UDP und ohne erreichbares Gateway gibt es keinen Weg. Zwei symmetrische NATs brauchen einen tatsächlich erreichbaren Dritten.
-- Helfer sehen IP-Adressen, Zeitpunkte, Topics und Datenmengen.
+**Not developable away:**
+- The entry point depends on three external bootstrap nodes of hyperdht.org (`node_modules/hyperdht/lib/constants.js:17-21`).
+- The helper search is open to Sybil entries. A DHT node returns at most 20 entries per topic (`persistent.js:32`); the lookup takes the first 8 in arrival order (`direct-service.ts:304-306`). Every helper with which a host registers knows that host's session topic. With about 12 dummy keys (4 candidates × 3 attempts, each 8 s) it can block the helper path of this session.
+- Anyone who knows the URL without the PIN can occupy the 8 auth slots (`session.ts:16`, `:105`) and thereby block joins.
+- Without UDP and without a reachable gateway there is no route. Two symmetric NATs need a genuinely reachable third party.
+- Helpers see IP addresses, times, topics and data volumes.
 
-## Unbelegt
-Bestandene lokale Tests sind keine Produktionsfreigabe. Nicht belegt sind:
-- Verhalten hinter echtem NAT, CGNAT oder Proxy sowie die realen Zeitbudgets (4 s, 8 s, 20 s).
-- Discovery im öffentlichen DHT und die Existenz einer Helferflotte.
-- Die Firewall-Reihenfolge habe ich nur am installierten Quelltext nachvollzogen (`node_modules/hyperdht/lib/server.js:270` vor `:429`), nicht ausgeführt. Ressourcen vor dem Hook (Upstream #296) bleiben offen.
-- Das tatsächliche Speicherverhalten von UDX unter Rückstau.
-- Konvergenz bei Dokumenten nahe 4 MiB und bei mehreren gleichzeitigen Beitritten.
+## Unverified
+Passed local tests are no production approval. Not proven are:
+- Behaviour behind real NAT, CGNAT or proxy, and the real time budgets (4 s, 8 s, 20 s).
+- Discovery in the public DHT and the existence of a helper fleet.
+- The firewall order I have only traced in the installed source (`node_modules/hyperdht/lib/server.js:270` before `:429`), not executed. Resources before the hook (upstream #296) remain open.
+- The actual memory behaviour of UDX under backpressure.
+- Convergence for documents near 4 MiB and with several simultaneous joins.
 
-## Codex-Gegenprüfung und Korrekturen
+## Codex cross-check and corrections
 
-Der Originalbericht ist oben unverändert erhalten. Codex hat die Befunde gegen den Arbeitsstand geprüft und die folgenden Änderungen selbst umgesetzt; Fable hat keinen Code geschrieben und keine Tests ausgeführt.
+The original report is preserved above unchanged. Codex checked the findings against the working state and implemented the following changes itself; Fable wrote no code and ran no tests.
 
-| Fable-Befund | Gegenprüfung und Entscheidung |
+| Fable finding | Cross-check and decision |
 | --- | --- |
-| 1: gültige große Dokumente / stiller Sendefehler | Unabhängig mit 4.526.689 Yjs-Bytes reproduziert. Auf zusätzliche Nutzeranweisung vollständiger Transfer für Bilder, Seiten, Notizen und übrige Elemente statt bloßer 4-MiB-Abweisung: versionierte 48-KiB-Chunks, exakte Yjs-IDs, SHA-256, Zeit-/Gesamtbudgets, validierter Snapshotimport. Normale Delta-Schranke bleibt 4 MiB. Sendefehler werden sichtbar. #151. |
-| 2: Kontrollframe bei normalem Rückstau | Neue Regressionen waren vor dem Fix rot. Nach Join gilt auch für Kontrollen das normale Zielbudget. 200 KiB Rückstau führen nicht allein zum Verbindungsabbruch. |
-| 3: gemeinsames Speicherbudget | Vor jedem Daten-/Kontrollsend wird das gemeinsame Adapterpufferbudget von 64 MiB einschließlich Framingreserve geprüft. 12 MiB je Ziel bleiben erhalten. Keine Zusage für gesamten RSS-/UDX-/Kernelverbrauch. |
-| 4a: Direktversuch nach vier Sekunden beendet | Standardfrist auf die bereits begrenzte gemeinsame Verbindungsfrist vereinheitlicht; sekundäre Wege starten weiterhin parallel verzögert. Kontrolliert verzögerter Direktweg geprüft. |
-| 4b: vorzeitig kopierter Link ohne Direktkey | Das pauschale Warten würde den bereits getesteten Gatewayweg bei blockiertem UDP unzugänglich machen. Stattdessen während Native-Start zunächst Vorbereitung anzeigen; Relay-Link nur über ausdrückliche Aktion freigeben. Sobald der Direktkey vorhanden ist, vollständigen Link zeigen. |
-| 5: PIN-Sperre und unbegrenztes Flattern | Nur bereits authentifizierte Gäste warten bei vorübergehendem PIN_LOCKED begrenzt erneut; PIN-Erneuerung/endgültige Sperren werden nicht umgangen. Fehlerbudget erst nach 30 Sekunden stabiler Verbindung zurücksetzen. Vorher-Nachher-Regressionen bestätigt. |
-| R31: Native-Abbau vor Streamabschluss | Bereits geschlossene native Streams bleiben bis Close oder maximal einer Sekunde vor Node-Abbau berücksichtigt. Fokussierter Test bestätigt, dass hostStop das Fenster nicht sofort abbricht. Das ist kein Remote-ACK und keine Garantie bei Paketverlust. |
+| 1: valid large documents / silent send error | Independently reproduced with 4,526,689 Yjs bytes. On an additional user instruction, complete transfer for images, pages, notes and other elements instead of a mere 4-MiB rejection: versioned 48-KiB chunks, exact Yjs IDs, SHA-256, time/total budgets, validated snapshot import. The normal delta limit remains 4 MiB. Send errors become visible. #151. |
+| 2: control frame under normal backpressure | New regressions were red before the fix. After join the normal target budget also applies to controls. 200 KiB of backpressure no longer alone leads to a connection abort. |
+| 3: shared memory budget | Before every data/control send the shared adapter buffer budget of 64 MiB, including framing reserve, is checked. 12 MiB per target remain. No guarantee for total RSS/UDX/kernel consumption. |
+| 4a: direct attempt ended after four seconds | Default deadline unified to the already limited shared connection deadline; secondary paths still start in parallel with delay. Controlled delayed direct path checked. |
+| 4b: link copied early without direct key | Blanket waiting would make the already tested gateway path inaccessible when UDP is blocked. Instead, during native start preparation is shown first; the relay link is released only via an explicit action. As soon as the direct key is present, the complete link is shown. |
+| 5: PIN lock and unlimited flapping | Only already authenticated guests retry for a temporary PIN_LOCKED, within limits; PIN renewal/final locks are not circumvented. Error budget reset only after 30 seconds of stable connection. Before/after regressions confirmed. |
+| R31: native teardown before stream completion | Already closed native streams remain considered until close or at most one second before node teardown. Focused test confirms that hostStop does not abort the window immediately. This is no remote ACK and no guarantee on packet loss. |
 
-### Weitere unabhängige Prüfungen des neuen Großtransfers
+### Further independent checks of the new large transfer
 
-Das separate Codex-Review fand und reproduzierte drei Fehler im ersten Entwurf: Pufferfreigabe während noch laufender Hashprüfung; inkrementeller Wechsel der Dokument-ID; Abbruch während blockiertem Send. Root korrigierte sie und ergänzte Regressionen. Alle drei Originalreproduktionen bestehen nach Korrektur. Ein weiterer Mehrpeer-Test fand den Viewer-Reconnect-Fehler: Host fragte den Viewer nach Updates, dessen Rollenprüfung die Antwort zu Recht ablehnte. Host/Viewer senden jetzt keine unzulässigen Antworten; Warteschlangen prüfen die konkrete Verbindungsgeneration und duplizieren bei Teilfehlern keine Chunks an gesunde Empfänger.
+The separate Codex review found and reproduced three errors in the first draft: buffer release while the hash check was still running; incremental change of the document ID; abort during a blocked send. The root corrected them and added regressions. All three original reproductions pass after the correction. A further multi-peer test found the viewer reconnect error: the host asked the viewer for updates, whose role check rightly rejected the answer. Host/viewer now send no impermissible answers; queues check the concrete connection generation and do not duplicate chunks to healthy recipients on partial errors.
 
-Bestätigt: unabhängiger gültiger 4.526.550-Byte-Zustand wird in 93 Frames bytegleich übertragen, nachfolgender normaler Delta konvergiert. Alter 4-MiB-Import und Viewer-Schutz bleiben wirksam. Browser: 10 HDHT-Fälle einschließlich gültigem großem Dokument und Folgeänderung bestanden. Echter nativer Großbildtest: vollständiger Mehrseiteninhalt und zweites, vom Gast eingefügtes PNG bytegleich beim Host; Annotationen, Kommentare, Aufgaben und Notizen Bestandteil des geprüften Dokuments. Abschließende Nachweise: 751 Unit-, 10 Browser- und 7 Electron-Tests bestanden; neues macOS-arm64-Paket samt Sandbox/MCP und 8-MiB-Nativübertragung bestanden. Quell-/Paket-Hashes und Grenzen stehen in `149-local-validation.json` und `codex-149-validation.md`.
+Confirmed: an independent valid 4,526,550-byte state is transferred byte-identically in 93 frames, the subsequent normal delta converges. The old 4-MiB import and viewer protection remain effective. Browser: 10 HDHT cases including a valid large document and subsequent change passed. Real native large-image test: complete multi-page content and a second PNG inserted by the guest arrive byte-identical at the host; annotations, comments, tasks and notes are part of the checked document. Final evidence: 751 unit, 10 browser and 7 Electron tests passed; new macOS arm64 package including sandbox/MCP and 8 MiB native transfer passed. Source/package hashes and limits are in `149-local-validation.json` and `codex-149-validation.md`.
 
-### Weiterhin offene Grenzen
+### Remaining open limits
 
-Kein `relayThrough`-/`blind-relay`-Wechsel. Keine erfundene Relay-Flotte oder garantierte Verbindung bei vollständig blockiertem UDP ohne erreichbaren anderen Transportweg. Öffentliche Discovery ist weiter Sybil-anfällig; Auth-Slots und Erreichbarkeit geeigneter Helfer bleiben Verfügbarkeitsgrenzen. Bootstrapknoten sind externe Infrastruktur der Bibliothek. Reale NAT-, CGNAT-, Proxy-, Skalierungs- und Paketverlustprüfungen bleiben in #72 offen. Behauptete Kapazitäten nicht als geprüfte Anbieterzusagen behandeln. Alle Produktänderungen sind lokal auf `codex/149-hyperdht-relay`, noch nicht integriert oder veröffentlicht.
+No `relayThrough`/`blind-relay` switch. No invented relay fleet and no guaranteed connection with completely blocked UDP without a reachable alternative transport path. Public discovery remains Sybil-vulnerable; auth slots and reachability of suitable helpers remain availability limits. Bootstrap nodes are external infrastructure of the library. Real NAT, CGNAT, proxy, scaling and packet-loss tests remain open in #72. Do not treat claimed capacities as checked provider commitments. All product changes are local on `codex/149-hyperdht-relay`, not yet integrated or published.
 
-Fables weitere Engineering-Hinweise zur dauerhaften Helfersuche, Eignung und tatsächlichen Weiterleitung sind als geplanter Folgeauftrag [#152](https://github.com/J-ARTS/de.sketchdraw.io/issues/152) erfasst. Sie sind keine erledigten Fixes dieses Laufs.
+Fable's further engineering notes on durable helper search, suitability and actual forwarding are recorded as the planned follow-up task [#152](https://github.com/J-ARTS/de.sketchdraw.io/issues/152). They are not completed fixes of this run.

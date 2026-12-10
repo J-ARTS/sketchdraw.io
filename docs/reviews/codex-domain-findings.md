@@ -1,13 +1,13 @@
-# Unabhängiger Domain-Review — Reparaturauftrag
+# Independent domain review — repair order
 
-Issues #9/#15, Folgebugs #18–#21. Lokale Basis17.10.2026; Node22.16/Vitest5.0.5. Antigravity-Domain-Erstlauf abgeschlossen. Keine Src-Änderungen durch Reviewer.
+Issues #9/#15, follow-up bugs #18–#21. Local base 17.10.2026; Node 22.16 / Vitest 5.0.5. The Antigravity domain first run is complete. No src changes by the reviewer.
 
-- 18 ursprüngliche Abnahmetests bestanden; Konfigurations-/Test-Typecheck bestand.
-- #18: Eigene Connectorrotation fehlt in Welt→Lokal-Ankerumrechnung. `tests/unit/geometry-acceptance.spec.ts` fehlgeschlagen. Endpunkt muss bei eigener Rotation, Bewegung und Abkopplung auf sichtbarem Welt-Anker bleiben.
-- #19: replace kann kind ändern, History ignoriert kind. Undo meldet Erfolg ohne Wiederherstellung.
-- #20: Validierung/Commit erlaubt JSON oberhalb32MiB; erst Serialisierung scheitert. Größenbudget muss vor erfolgreichem Commit gelten, auch für Controllerstart/Undo/Redo und direkte applyCommand/validateDocument-Einstiege. Kanonische Ausgabe mit Einrückung/JSON-Escaping berücksichtigen; keine Rekursionsschleife validation→serialize→validation.
-- #21: Revision2**53 und Inkremente überMAX_SAFE_INTEGER brechen CAS. Sichere nichtnegative Ganzzahl und Überlaufschutz vor Mutation/Historyänderung erforderlich; semantische NoOps erhöhen nicht und bleiben am Limit erlaubt.
+- 18 original acceptance tests passed; config/test typecheck passed.
+- #18: Own connector rotation is missing in the world-to-local anchor conversion. `tests/unit/geometry-acceptance.spec.ts` failed. The endpoint must stay on the visible world anchor during own rotation, movement and detachment.
+- #19: replace can change the kind, history ignores the kind. Undo reports success without restoring anything.
+- #20: Validation/commit allows JSON above 32 MiB; only serialization fails. The size budget must apply before a successful commit, including for controller start, undo/redo and the direct applyCommand/validateDocument entry points. Take canonical output with indentation and JSON escaping into account; no recursion loop validation→serialize→validation.
+- #21: Revision 2**53 and increments above MAX_SAFE_INTEGER break the CAS. A safe non-negative integer and overflow protection before any mutation or history change are required; semantic no-ops do not increment and remain allowed at the limit.
 
-`tests/unit/domain-review.spec.ts` enthielt drei reproduzierte Fehlschläge; Root ergänzte MAX_SAFE_INTEGER-Commit/Undo/Redo-Regressionsfall. Diese unabhängigen Tests nicht abschwächen. Geprüfte Ersthashes im GitHub-Review, Reparatur erhält eigenen Stand.
+`tests/unit/domain-review.spec.ts` contained three reproduced failures; root added a MAX_SAFE_INTEGER commit/undo/redo regression case. Do not weaken these independent tests. The initial verified hashes are in the GitHub review; the repair keeps its own state.
 
-Prüfbefehle nach Reparatur: `npx vitest run tests/unit/domain.spec.ts tests/unit/domain-review.spec.ts tests/unit/geometry-acceptance.spec.ts tests/unit/domain/`; `npm run typecheck:config`. Shell führt Codex aus.
+Check commands after the repair: `npx vitest run tests/unit/domain.spec.ts tests/unit/domain-review.spec.ts tests/unit/geometry-acceptance.spec.ts tests/unit/domain/`; `npm run typecheck:config`. The shell run is performed by Codex.

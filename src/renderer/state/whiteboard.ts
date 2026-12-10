@@ -5,7 +5,7 @@ import {
   formatTableCells, insertTableRow, insertTableColumn, deleteTableRow, deleteTableColumn,
   duplicateTableRow, duplicateTableColumn, moveTableRow, moveTableColumn, setTableCellText as updateTableCellText,
   tablePlainText,
-  connectorEndMarker, connectorRoutePoints, connectorRoutePointsForRouting, connectorRouting, connectorStartMarker,
+  connectorEndMarker, connectorRoutePoints, connectorRoutePointsForRouting, connectorRouting, connectorStartMarker, CONNECTOR_MANUAL_ROUTE_KEY, hasConnectorDetour,
   moveElbowedSegment, copyPageContent, DOMAIN_LIMITS, serializeDocument,
   resolveAnchorWorldPoint, worldToElementLocalPoint,
   type ComponentSet, type DocumentCommand, type DocumentSession, type ElementPatch, type OpenDocumentResult,
@@ -36,7 +36,8 @@ import type {
 import { ACTOR_ID, DEFAULT_STYLE, defaultSizeFor, NEW_TEXT_ALIGNMENT, QUICK_CONNECT_KINDS, ROTATABLE_KINDS, STYLE_BY_KIND } from '../lib/constants';
 import { bounds, center, drawnFrame, endpointAt, hitElement, insideContainer, normalizedRect, rotatePoint, topSelected } from '../lib/geometry';
 import { docToScreen, fitRect, screenToDoc, wheelToAction, zoomAround } from '../lib/viewport';
-import { deriveSaveStatus, needsClosePrompt, suggestFileName } from '../lib/savestate';
+import { deriveSaveStatus, isDirty, needsClosePrompt, suggestFileName } from '../lib/savestate';
+import { createAutoSaveScheduler, decideAutoSave } from '../lib/autosave';
 import { describeElement, describeSelection } from '../lib/describe';
 import { resolveShortcut } from '../lib/shortcuts';
 import {
@@ -157,10 +158,10 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   const preferenceStore = options.preferences === undefined
     ? { load: () => loadPreferences(), save: (value: Preferences) => { savePreferences(value); } }
     : options.preferences;
-  const savedPreferences: Preferences = preferenceStore ? preferenceStore.load() : { theme: null, canvasBackground: null, language: 'de', smartGuides: true, paperPattern: 'dots' };
+  const savedPreferences: Preferences = preferenceStore ? preferenceStore.load() : { theme: null, canvasBackground: null, language: 'de', smartGuides: true, paperPattern: 'dots', autoSave: false };
   setLocale(savedPreferences.language);
   void bridge.setLanguage?.(savedPreferences.language)?.catch(() => undefined);
-  function persistPreferences(): void { preferenceStore?.save({ theme: state.theme, canvasBackground: state.canvasBackground, language: state.language, smartGuides: state.smartGuides, paperPattern: state.paperPattern }); }
+  function persistPreferences(): void { preferenceStore?.save({ theme: state.theme, canvasBackground: state.canvasBackground, language: state.language, smartGuides: state.smartGuides, paperPattern: state.paperPattern, autoSave: state.autoSave }); }
   const initialController = options.controller ?? (options.authority ? null : managedController(createDocument('Unbenannt')));
   let authority: DocumentAuthority | null = options.authority ?? factory(initialController!);
   let guest: GuestSession | null = null;
@@ -442,6 +443,19 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   let spaceHeld = false;
   let inputComposing = false;
   let nudge: { base: DocumentSession; ids: string[]; dx: number; dy: number } | null = null;
+  /**
+   * Autosave (#324): after a quiet moment the open local file is written, but only when nothing is half-way. It writes
+   * the file and nothing else; Git and wiki publication stay with a save by hand.
+   */
+  const autoSave = createAutoSaveScheduler({
+    decide: () => decideAutoSave({
+      enabled: state.autoSave, disposed, guest: guest !== null || state.roomGuest !== null, hasFile: state.file.handle !== null,
+      dirty: isDirty(state.file, state.revision), conflict: state.file.conflict, failed: state.file.lastError !== null,
+      transitioning: state.transitioning, saving: state.file.saving,
+      midEdit: state.hasDraft || inputComposing || nudge !== null || titleDraft !== state.title || unknownWrite !== null || pendingWrites > 0,
+    }),
+    run: () => saveFile(false, undefined, true),
+  });
   let noticeId = 0;
   let localCommit = false;
   let lastPointerScreen: Point | null = null;
@@ -509,7 +523,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     textEdit: null as WhiteboardState['textEdit'], tableSelection: null as WhiteboardState['tableSelection'], gestureConflict: null as WhiteboardState['gestureConflict'],
     file: freshFile(), dialog: null as WhiteboardState['dialog'], notices: [] as WhiteboardState['notices'],
     liveMessage: '', offscreenChanges: 0, objectsOpen: false, propertiesCollapsed: false,
-    theme: options.initialTheme ?? savedPreferences.theme ?? 'light', canvasBackground: savedPreferences.canvasBackground, paperPattern: savedPreferences.paperPattern, smartGuides: savedPreferences.smartGuides, guides: [] as readonly SmartGuide[], language: savedPreferences.language, bridgePlatform: bridge.platform,
+    theme: options.initialTheme ?? savedPreferences.theme ?? 'light', canvasBackground: savedPreferences.canvasBackground, paperPattern: savedPreferences.paperPattern, smartGuides: savedPreferences.smartGuides, autoSave: savedPreferences.autoSave, guides: [] as readonly SmartGuide[], language: savedPreferences.language, bridgePlatform: bridge.platform,
     pluginSettings: null as WhiteboardState['pluginSettings'], pluginBusy: false, jiraCreatingTaskIds: [] as string[],
     get jiraAvailable() { return jiraAvailable(); },
     get ticketProviders() { return writableTicketApis().map(({ provider, name }) => ({ id: provider, name })); },
@@ -533,6 +547,12 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         const card = elements.find((e) => e.id === this.textEdit!.elementId);
         const patch = card ? cardFieldPatch(card, this.textEdit.field, this.textEdit.draft, true) : null;
         if (patch && Object.keys(patch).length) { try { elements = applyCommand(this.document, { type: 'update', changes: [{ id: card!.id, patch }] }).elements; } catch { /* keep the committed elements */ } }
+      }
+      // Style changes made while the text is edited (fill, stroke, ...) live in the text draft until it is committed;
+      // the element on the canvas shows them right away, so a color picked in the toolbar is visible at once.
+      else if (this.textEdit?.elementId && !this.textEdit.field) {
+        const style = textStyleChanges(this.textEdit);
+        if (Object.keys(style).length) { try { elements = applyCommand(this.document, { type: 'update', changes: [{ id: this.textEdit.elementId, patch: { style } }] }).elements; } catch { /* keep the committed elements */ } }
       }
       return elements.filter((e) => e.pageId === this.activePageId);
     },
@@ -590,7 +610,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
             if (Math.hypot(to.x - from.x, to.y - from.y) < MIN_SEGMENT_HANDLE_LENGTH) continue;
             handles.push({ id: `connector-segment:${index}`, elementId: element.id, ...screenPoint({ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }), kind: 'connector-segment', orientation });
           }
-        } else if (routing === 'curved') {
+        } else if (routing === 'curved' && !hasConnectorDetour(element)) {
           route.slice(1, -1).forEach((point, index) => handles.push({ id: `connector-control:${index + 1}`, elementId: element.id, ...screenPoint(point), kind: 'connector-control' }));
         }
         // A selected connector with text offers a grip below the text to slide it along the line (#195).
@@ -779,6 +799,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   function sync(snapshot: DocumentSession) {
     const before = state.document;
     state.document = Object.freeze(snapshot.document); state.revision = snapshot.revision;
+    autoSave.touch();
     state.activePageId = resolveActivePage(before, snapshot.document, state.activePageId);
     const onPage = pageElsOf(snapshot.document);
     state.selection = state.selection.filter((id) => onPage.some((e) => e.id === id));
@@ -1272,9 +1293,14 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     if (gesture && !await finishGesture(gesture)) return false;
     return applyCode();
   }
-  async function saveFile(saveAs: boolean, frozen?: DocumentSession): Promise<boolean> {
+  /**
+   * `auto` is the save of the autosave setting (#324): it only rewrites a file the document already has, asks nothing,
+   * shows no dialog and publishes nothing; a conflict or an error stops further autosaves until a save by hand.
+   */
+  async function saveFile(saveAs: boolean, frozen?: DocumentSession, auto = false): Promise<boolean> {
     if (state.file.saving) return false;
-    if (!frozen && !await prepareDrafts()) return false;
+    if (auto && (saveAs || !state.file.handle)) return false;
+    if (!frozen && !auto && !await prepareDrafts()) return false;
     const session = activeSession();
     const snapshot = frozen ?? snapshotSource().getSnapshot();
     state.file.saving = true; state.file.lastError = null; state.file.conflict = false;
@@ -1288,6 +1314,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       if (result.status === 'saved') {
         if (state.file.handle?.handleId !== result.file.handleId) clearPluginContext();
         state.file.handle = result.file; state.file.savedRevision = snapshot.revision;
+        if (auto) return true;
         const generation = pluginGeneration;
         await store.refreshPluginSettings();
         if (!pluginContextCurrent(generation) || activeSession() !== session) return false;
@@ -1301,10 +1328,11 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       if (result.status === 'download-initiated') { state.file.handedOffRevision = snapshot.revision; notice(t('Als Download übergeben: {name}', { name: result.name })); return true; }
       if (result.status === 'conflict') {
         state.file.conflict = true;
-        if (!state.transitioning) state.dialog = { kind: 'save-conflict', message: t('Die Datei wurde außerhalb von Sketchdraw geändert. Deine Änderungen bleiben erhalten.') };
+        if (auto) notice(t('Automatisches Speichern pausiert: Die Datei wurde außerhalb von Sketchdraw geändert. Speichere von Hand, um fortzufahren.'), 'error');
+        else if (!state.transitioning) state.dialog = { kind: 'save-conflict', message: t('Die Datei wurde außerhalb von Sketchdraw geändert. Deine Änderungen bleiben erhalten.') };
         return false;
       }
-      if (result.status === 'error') { state.file.lastError = result.message; notice(t('Speichern fehlgeschlagen: {message}', { message: tm(result.message) }), 'error'); }
+      if (result.status === 'error') { state.file.lastError = result.message; notice(auto ? t('Automatisches Speichern fehlgeschlagen: {message}', { message: tm(result.message) }) : t('Speichern fehlgeschlagen: {message}', { message: tm(result.message) }), 'error'); }
       return false;
     } catch (error) { state.file.lastError = error instanceof Error ? error.message : t('Speichern fehlgeschlagen'); fail(error); return false; }
     finally { if (activeSession() === session) state.file.saving = false; }
@@ -1315,6 +1343,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     barrier = null; pendingImport = null; launchFile = null; state.transitioning = false; settleTransition(false);
   }
   function install(document: SketchDocument, file = freshFile(), nextGuest: GuestSession | null = null, room: CrdtDocumentController | null = null, roomRole: 'editor' | 'viewer' | null = null, access?: RoomAccess) {
+    autoSave.cancel();
     unsubscribe(); unsubscribeStatus();
     const nextSnapshot = nextGuest?.source.getSnapshot();
     if (barrier) lifecycle().completeTransition(barrier.token);
@@ -1757,6 +1786,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         if (g.connectorSegmentIndex !== undefined) {
           const local = worldToElementLocalPoint(element, point);
           route = moveElbowedSegment(route, g.connectorSegmentIndex, local, g.connectorStubLength, 6 / state.viewport.zoom);
+          // A route shaped by hand stays as it is when a shape moves (see CONNECTOR_MANUAL_ROUTE_KEY).
+          patch.metadata = { [CONNECTOR_MANUAL_ROUTE_KEY]: '1' };
         } else {
           const index = g.connectorPointIndex!;
           if (index === 0 || index === route.length - 1) {
@@ -1800,6 +1831,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
             route[index] = worldToElementLocalPoint(element, point);
           }
         }
+        // Moving an end gives the arrow an automatic route again.
+        if (g.connectorSegmentIndex === undefined) patch.metadata = { [CONNECTOR_MANUAL_ROUTE_KEY]: null };
         Object.assign(patch, connectorGeometryPatch(element, route));
         g.preview = { type: 'update', changes: [{ id: element.id, patch }] };
         state.previewCommand = g.preview;
@@ -2278,7 +2311,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
           return { id: element.id, patch: stylePatchFor(element, value) };
         }
         const route = connectorRoutePointsForRouting(element, value.connectorRouting);
-        return { id: element.id, patch: { ...value, ...connectorGeometryPatch(element, route) } };
+        return { id: element.id, patch: { ...value, ...connectorGeometryPatch(element, route), metadata: { [CONNECTOR_MANUAL_ROUTE_KEY]: null } } };
       }));
     },
     setNumeric(field, value) {
@@ -3136,6 +3169,23 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       if (!isPaperPattern(value) || value === state.paperPattern) return;
       state.paperPattern = value; persistPreferences();
     },
+    async saveForAgent() {
+      const unavailable = (message: string) => ({ ok: false, reason: 'unavailable', message }) as const;
+      if (!state.autoSave) return { ok: false, reason: 'not-allowed', message: 'The user has not allowed agents to save. Ask them to switch on "Save automatically" in the Sketchdraw settings.' } as const;
+      if (guest || state.roomGuest) return unavailable('A guest of a shared room has no file of its own to save.');
+      const handle = state.file.handle;
+      if (!handle) return unavailable('This diagram has no file yet. Ask the user to save it once; agents cannot choose a file.');
+      if (state.file.saving) return unavailable('A save is already running. Try again in a moment.');
+      if (isDirty(state.file, state.revision) && !await saveFile(false, undefined, true)) {
+        return unavailable(state.file.conflict ? 'The file was changed outside Sketchdraw. The user has to save by hand to resolve that; nothing was overwritten.' : `The file could not be written: ${state.file.lastError ?? 'unknown error'}.`);
+      }
+      return { ok: true, fileName: state.file.handle?.name ?? handle.name } as const;
+    },
+    setAutoSave(value) {
+      if (value === state.autoSave) return;
+      state.autoSave = value; persistPreferences();
+      if (value) autoSave.touch(); else autoSave.cancel();
+    },
     setSmartGuides(value) {
       if (value === state.smartGuides) return;
       state.smartGuides = value; state.guides = []; persistPreferences();
@@ -3197,7 +3247,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     },
     whenIdle() { return lastWrite; },
     needsCloseWarning() { return needsClosePrompt(state.file, state.revision, state.hasDraft) || pendingWrites > 0 || Boolean(unknownWrite) || guest?.getStatus().hasUnresolvedOutcome === true; },
-    dispose() { disposed = true; disposeLive(); for (const timer of noticeTimers.values()) clearTimeout(timer); noticeTimers.clear(); settleTransition(false); authorityListeners.clear(); unsubscribe(); unsubscribeStatus(); if (guest) void guest.leave(); unsubscribeClose(); unsubscribeMenu(); unsubscribeOpenFile?.(); unsubscribePluginEvents(); for (const binding of Object.values(bindings)) { try { authority?.revokeBinding(binding.bindingId); } catch (error) { if (!(error instanceof SessionAccessError && error.code === 'SESSION_CHANGED')) throw error; } } releaseLocalCrdt(); },
+    dispose() { disposed = true; autoSave.cancel(); disposeLive(); for (const timer of noticeTimers.values()) clearTimeout(timer); noticeTimers.clear(); settleTransition(false); authorityListeners.clear(); unsubscribe(); unsubscribeStatus(); if (guest) void guest.leave(); unsubscribeClose(); unsubscribeMenu(); unsubscribeOpenFile?.(); unsubscribePluginEvents(); for (const binding of Object.values(bindings)) { try { authority?.revokeBinding(binding.bindingId); } catch (error) { if (!(error instanceof SessionAccessError && error.code === 'SESSION_CHANGED')) throw error; } } releaseLocalCrdt(); },
   };
   const unsubscribeClose = bridge.onCloseRequested((requestId) => { void requestTransition('close', requestId); });
   // A double-clicked `.sketchdraw` file, or the file the app was started with (#322): it replaces the open document

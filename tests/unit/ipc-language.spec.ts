@@ -9,10 +9,11 @@ describe('setLanguage IPC contract', () => {
   it('accepts exactly the supported languages', () => {
     expect(validateSetLanguageRequest({ language: 'de' })).toBe('de');
     expect(validateSetLanguageRequest({ language: 'en' })).toBe('en');
+    for (const code of ['es', 'fr', 'pt']) expect(validateSetLanguageRequest({ language: code })).toBe(code);
   });
 
   it('rejects unknown languages, extra keys and non-records', () => {
-    for (const input of [{ language: 'fr' }, { language: 1 }, { language: 'en', extra: true }, {}, null, 'en', ['en'], JSON.parse('{"language":"en","__proto__":{}}')]) {
+    for (const input of [{ language: 'ja' }, { language: 1 }, { language: 'en', extra: true }, {}, null, 'en', ['en'], JSON.parse('{"language":"en","__proto__":{}}')]) {
       expect(() => validateSetLanguageRequest(input)).toThrow();
     }
   });

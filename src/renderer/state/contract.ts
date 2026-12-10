@@ -230,7 +230,7 @@ export interface SelectionInfo {
     stroke?: string; fill?: string; textColor?: string; strokeWidth?: number; opacity?: number; fontSize?: number;
     textAlign?: ElementStyle['textAlign']; verticalAlign?: ElementStyle['verticalAlign']; strokeDash?: ElementStyle['strokeDash'];
     fontFamily?: 'sans' | 'mono' | 'roboto' | 'scribbled'; label?: string; description?: string; text?: string;
-    fontWeight?: ElementStyle['fontWeight']; textDecoration?: ElementStyle['textDecoration']; listStyle?: ElementStyle['listStyle']; cornerRadius?: number; author?: string;
+    fontWeight?: ElementStyle['fontWeight']; textDecoration?: ElementStyle['textDecoration']; fontStyle?: ElementStyle['fontStyle']; listStyle?: ElementStyle['listStyle']; cornerRadius?: number; author?: string;
     connectorFrom?: string; connectorTo?: string; connectorRouting?: ConnectorRouting;
     startMarker?: ConnectorMarker; endMarker?: ConnectorMarker; parentName?: string;
   };
@@ -323,6 +323,11 @@ export interface WhiteboardState {
   paperPattern: PaperPattern;
   /** Guides and snapping while elements are moved are switched on (a personal preference). */
   smartGuides: boolean;
+  /**
+   * The open local file is saved by the app after a short pause, and agents may save it through MCP (#324).
+   * A personal preference, off by default.
+   */
+  autoSave: boolean;
   /** The lines to draw for the move in progress, in document coordinates; empty otherwise (#224). */
   guides: readonly SmartGuide[];
   language: LanguageCode;
@@ -722,6 +727,13 @@ export interface WhiteboardStore {
   /** Switches guides and snapping while moving on or off and remembers the choice on this device. */
   setPaperPattern(value: PaperPattern): void;
   setSmartGuides(value: boolean): void;
+  /** Switches autosave and the MCP save on or off and remembers the choice on this device. */
+  setAutoSave(value: boolean): void;
+  /**
+   * Saves the open document to its file because an agent asked through MCP (#324). Refuses unless autosave is switched
+   * on, and for a document without a file, a guest, a conflict or a failing write; the message is meant for the agent.
+   */
+  saveForAgent(): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'not-allowed' | 'unavailable'; message: string }>;
   setLanguage(language: LanguageCode): void;
   dismissNotice(id: number): void;
   /** Pauses the automatic dismissal of a hint while it is hovered or focused. */

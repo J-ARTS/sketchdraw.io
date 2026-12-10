@@ -1,153 +1,153 @@
-# Unabhängige Prüfung — HyperDHT / Relay (#149)
+# Independent review: HyperDHT / relay (#149)
 
-Status: laufende Implementierungsprüfung; mehrere Fehler nachgewiesen und zur Korrektur zurückgegeben. Noch keine Gesamtabnahme.
+Status: ongoing implementation review; several defects proven and returned for correction. No overall acceptance yet.
 
-## Ausgangsstand
+## Starting state
 
-`bd610f6`, macOS/Node lokal. `npx vitest run --config vitest.config.ts tests/unit/collaboration tests/unit/session`: 9 Dateien / 85 Tests bestanden (11.11.2026). Das prüft den bisherigen Stand; kein HyperDHT-/Relay-Nachweis.
+`bd610f6`, macOS/Node locally. `npx vitest run --config vitest.config.ts tests/unit/collaboration tests/unit/session`: 9 files / 85 tests passed (11.11.2026). This covers the previous state only; it is no HyperDHT/relay evidence.
 
-## Lesendes Architekturreview
+## Read-only architecture review
 
-Tatsächliches Tool: Codex-Subagent `/root/hyperdht_architecture_review`; keine Claude-Ausgabe. Der tatsächliche Implementierer ist separat Claude CLI, Sonnet 5.5/high.
+Actual tool: Codex subagent `/root/hyperdht_architecture_review`; no Claude output. The actual implementer is a separate Claude CLI, Sonnet 5.5/high.
 
-- Native HyperDHT-Laufzeit in Electron Main halten; Peer-Findung und UDX-Holepunch allein lösen blockiertes UDP nicht. Ein separater verschlüsselter WSS-Datenpfad muss auch dann bereitstehen, wenn der Host keinen DHT-Zugang hat.
-- Link pinnt Host-Identität. Erst authentisierter E2E-Kanal, danach PIN. Kein mitgeschnittener öffentlicher PIN-Prüfwert, keine PIN in Link oder Logs. Hostweite Versuchsbegrenzung darf nicht durch neue Peer-IDs umgangen werden.
-- Neue Verbindung nach Pfadwechsel/Reconnect erhält frische Schlüssel/Sequenzen; alte Generation darf keine Nachrichten oder Zustandsänderungen mehr liefern.
-- `bootstrapRoomDocument` merkt sich bislang nur `requested=true`; ein verlorener erster Sync vor einem Reconnect wird nicht wiederholt. In #149 beim neuen Fallback-/Reconnect-Pfad prüfen.
-- Bestehender Automatic-Beitritt installiert das Gastdokument als lokale Authority ohne Rolle. Viewer-Lokalbearbeitung und Agentenanbindung wurden separat in #150 erfasst. Neuer Modus muss Store-Schreibgate und Agentenautorität korrekt führen.
-- Native Pakete müssen aus dem gebauten Electron-Artefakt laden. Ein bestandener Typecheck oder ein Node-Test allein belegt keine funktionierende Electron-Verpackung.
+- Keep the native HyperDHT runtime in Electron main. Peer discovery and UDX hole punching alone do not resolve blocked UDP. A separate encrypted WSS data path must also be ready when the host has no DHT access.
+- The link pins the host identity. Only after an authenticated E2E channel is the PIN checked. No captured public PIN check value, and no PIN in the link or in logs. A host-wide attempt limit must not be bypassed by new peer IDs.
+- A new connection after a path change or reconnect receives fresh keys and sequences. An old generation must no longer deliver messages or state changes.
+- `bootstrapRoomDocument` so far only remembers `requested=true`; a lost first sync before a reconnect is not repeated. Check this in #149 on the new fallback/reconnect path.
+- The existing automatic join installs the guest document as a local authority without a role. Viewer local editing and agent connection were recorded separately in #150. The new mode must correctly govern the store write gate and agent authority.
+- Native packages must load from the built Electron artifact. A passing typecheck or a Node test alone does not prove a working Electron packaging.
 
-## Offene Prüfkriterien
+## Open acceptance criteria
 
-- Echte lokale HyperDHT-Verbindung und bidirektionaler Yjs-Abgleich.
-- Echter lokaler WebSocket-Relay bei unerreichbarem direkten Pfad; PIN, Bootstrap und bidirektionaler Abgleich.
-- PIN-Fehler, Link-/Host-Manipulation, abgelaufene Einladung, Replay, Viewer und Größen-/Queue-/Verbindungsgrenzen.
-- Abbruch/Reconnect beim Bootstrap, Relay-Ausfall, direkter Timeout und späte Ergebnisse nach Dokumentwechsel.
-- Relay sieht keine PIN/Klartext; UI meldet Verbindung erst nach Authentisierung und Dokumentabgleich.
-- Browser-/Electron-Anbindung, native Paketlaufzeit, Typecheck/Regression/Build.
+- Real local HyperDHT connection and bidirectional Yjs sync.
+- Real local WebSocket relay when the direct path is unreachable; PIN, bootstrap and bidirectional sync.
+- PIN errors, link/host manipulation, expired invitation, replay, viewer, and size/queue/connection limits.
+- Abort/reconnect during bootstrap, relay failure, direct timeout, and late results after a document switch.
+- The relay sees no PIN or plaintext; the UI reports a connection only after authentication and document sync.
+- Browser/Electron connection, native package runtime, typecheck/regression/build.
 
-Nicht durch lokale Loopback-Prüfung belegt: verschiedene reale NATs, Unternehmensproxy/PAC/NTLM/Kerberos, produktiver WSS/TLS-Endpunkt, Plattformen außerhalb der tatsächlich ausgeführten Umgebungen. #72 bleibt separat offen.
+Not proven by local loopback testing: different real NATs, corporate proxy/PAC/NTLM/Kerberos, a production WSS/TLS endpoint, and platforms other than the environments actually run. #72 remains open separately.
 
-## Erster konkreter Implementierungsreview
+## First concrete implementation review
 
-Lesender Subagent reproduzierte am entstehenden Code drei Fehler mit In-Memory-Bündelung und Node: (1) sechs parallele falsche PIN-Prüfungen umgehen den Cooldown durch Abschluss-Modulo; (2) altes Ergebnis nach `renew()` sperrt die neue PIN; (3) `WireInbox.drain().failure` wird beim Handshake verworfen und liefert einen offen erscheinenden Kanal nach Wire-Close. Zusätzlich fehlten Limits des Handshake-Inbox-Puffers. Diese Findings wurden Claude am ersten Checkpoint zur Korrektur und Regression übergeben; noch kein Fix-Nachweis.
+A read-only subagent reproduced three defects in the emerging code using in-memory bundling and Node: (1) six parallel incorrect PIN checks bypass the cooldown through completion modulo; (2) an old result after `renew()` blocks the new PIN; (3) `WireInbox.drain().failure` is discarded during the handshake and delivers a channel that appears open after the wire has closed. In addition, limits for the handshake inbox buffer were missing. These findings were handed to Claude at the first checkpoint for correction and regression; no fix proof yet.
 
-Claude-Sitzung bleibt `7fcd65b3-bd16-4c09-8731-18ec7a9f4487`; erste Ausführung kontrolliert unterbrochen und mit demselben Modell/`--effort high` plus konkretem Feedback fortgesetzt. Kein anderer Agent editiert die Implementierungsdateien.
+The Claude session remains `7fcd65b3-bd16-4c09-8731-18ec7a9f4487`. The first run was interrupted in a controlled way and continued with the same model/`--effort high` plus concrete feedback. No other agent edits the implementation files.
 
-## Zweiter Review-Checkpoint / fortlaufendes Feedback
+## Second review checkpoint / ongoing feedback
 
-- Erste PIN-/Handshake-Races unabhängig nachgeprüft: parallele Versuche begrenzt; erneuerte PIN bleibt durch alte Ergebnisse unverändert (`PIN_STALE`); geschlossenes Wire bricht Handshake ab; Inbox-Overflow erkannt.
-- Mit echtem lokalem Relay reproduziert: unauthentisierte Host-Registrierung verdrängt Host/Gäste; abgelehntes WebSocket-Upgrade verbraucht IP-Slot dauerhaft. Als R2 zurückgegeben, Eigentumsnachweis und vollständige Reservierungsfreigabe verlangt.
-- Weitere konkrete Fälle als R3/R5/R6 zurückgegeben: wartendes `WireInbox.next()` bei Dispose; große erlaubte Nachricht überschreitet Relay-Burst ohne Pacing; Kontrollnachrichten ohne Backpressure; native Connects bei Dispose nicht geschlossen; hängendes BYE verhindert echtes Close; asynchrones Decrypt liefert Message nach Close.
-- Positiver Teilnachweis: `WireInbox.dispose()` inzwischen repariert; frühe DirectBridge-Events vor `connect`-Antwort werden geordnet gepuffert. Keine Gesamtabnahme daraus abgeleitet.
-- Fortlaufender expliziter Feedbackpfad für Claude: `/tmp/sketchdraw-149-live-review.md` (R1–R6). Claude prüft ihn vor Komponenten/Testabschluss. Zweiter lesender Reviewer `/root/hyperdht_lifecycle_review` prüfte ausschließlich Direct-/Channel-Lifecycle; keine parallelen Edits.
+- First PIN/handshake races re-checked independently: parallel attempts limited; a renewed PIN remains unchanged by old results (`PIN_STALE`); a closed wire aborts the handshake; inbox overflow detected.
+- Reproduced with a real local relay: unauthenticated host registration displaces host/guests; a rejected WebSocket upgrade permanently consumes an IP slot. Returned as R2, with proof of ownership and full reservation release required.
+- Further concrete cases returned as R3/R5/R6: a waiting `WireInbox.next()` on dispose; a large permitted message exceeds the relay burst without pacing; control messages without backpressure; native connects not closed on dispose; a hanging BYE prevents a real close; an asynchronous decrypt delivers a message after close.
+- Partial positive proof: `WireInbox.dispose()` is now repaired; early DirectBridge events before the `connect` response are buffered in order. No overall acceptance derived from this.
+- Ongoing explicit feedback path for Claude: `/tmp/sketchdraw-149-live-review.md` (R1–R6). Claude checks it before component/test completion. A second reviewer, `/root/hyperdht_lifecycle_review`, examined only the direct/channel lifecycle; no parallel edits.
 
-## Dritter Checkpoint: echter Relay und native Laufzeit
+## Third checkpoint: real relay and native runtime
 
-- Codex führte `npx vitest run --config vitest.config.ts tests/unit/collaboration/hdht/relay-server.spec.ts` unabhängig aus: **5/5 bestanden**, macOS, lokaler Arbeitsstand 11.11.2026, Log `/tmp/sketchdraw-149-root-relay-check.log`. Geprüft: Datenweiterleitung, fremde Host-Übernahme/Preclaim/Replay, berechtigter Host-Reconnect, fehlerhafte/abgebrochene Upgrades mit anschließender gültiger Verbindung. Kein vollständiger URL-/PIN-/Yjs-Abnahmetest daraus abgeleitet.
-- Lesender Reviewer übertrug nach Pacing-Korrektur 8.388.609 Bytes (8 MiB + Nachrichtentyp) über den echten lokalen Relay und verschlüsselten Kanal. Originaler Burst-Fehler behoben.
-- R7 weiterhin zur Abnahme: Host-Stop muss bestehende Kanäle/Pacer/Session-Promise tatsächlich beenden; übergroße Kontrollnachricht muss den echten WebSocket schließen, nicht nur Close melden.
-- R8/R9/R10 native Findings: Stop/Dispose während ausstehendem `listen` erreicht Ressourcen nicht; `server.close()` kann auf Listen warten und Destroy blockieren; ein Zwischenfix schließt sogar regulär erfolgreiches Listen vor Aktivierung. Realer SecretStream hat kein `writableLength`; sein Streamx-`write` unterstützt außerdem keinen Node-Write-Callback. Reproduktionen mit realem Streamx/SecretStream belegen unwirksames Pufferlimit beziehungsweise nie endendes Send-Promise. Claude erhielt konkrete Korrekturhinweise und muss reale native Regressionen nachweisen.
-- Positiv aus Lifecycle-Review: Framing für geteilte Header/Payload, mehrere Frames und Oversize-Abweisung geprüft. Das ersetzt keinen funktionsfähigen Direktkanal.
-- Zwei separate Codex-Reviewer prüfen lesend Kerntransport/Auth sowie native Lifecycle/IPC. Live-Feedback `/tmp/sketchdraw-149-live-review.md`, inzwischen R1–R10. Claude bleibt alleiniger Implementierungsautor.
+- Codex independently ran `npx vitest run --config vitest.config.ts tests/unit/collaboration/hdht/relay-server.spec.ts`: **5/5 passed**, macOS, local working state 11.11.2026, log `/tmp/sketchdraw-149-root-relay-check.log`. Checked: data forwarding, foreign host takeover/preclaim/replay, authorized host reconnect, faulty/aborted upgrades followed by a valid connection. No full URL/PIN/Yjs acceptance test derived from this.
+- A reviewing agent transferred 8,388,609 bytes (8 MiB plus message type) over the real local relay and encrypted channel after the pacing correction. The original burst defect is fixed.
+- R7 still pending acceptance: a host stop must actually end existing channels, pacers, and the session promise; an oversized control message must close the real WebSocket, not just report a close.
+- R8/R9/R10 native findings: stop/dispose during a pending `listen` does not reach the resources; `server.close()` can wait on listen and block destroy; an intermediate fix even closes a regularly successful listen before activation. The real SecretStream has no `writableLength`; its Streamx `write` also does not support a Node write callback. Reproductions with real Streamx/SecretStream prove an ineffective buffer limit and a never-ending send promise respectively. Claude received concrete correction hints and must prove real native regressions.
+- Positive from the lifecycle review: framing for split headers/payloads, multiple frames and oversize rejection checked. This does not replace a working direct channel.
+- Two separate Codex reviewers read the core transport/auth and the native lifecycle/IPC. Live feedback `/tmp/sketchdraw-149-live-review.md`, now R1–R10. Claude remains the sole implementation author.
 
-## Vierter Checkpoint: Session-Authentifizierung
+## Fourth checkpoint: session authentication
 
-- Unabhängiger Codex-Lauf: `npx vitest run --config vitest.config.ts tests/unit/collaboration/hdht/{pin-gate,relay-channel,channel-io,relay-server}.spec.ts`: **4 Dateien/31 Tests bestanden**, 11.11.2026 19:39 lokal, Log `/tmp/sketchdraw-149-root-protocol-check.log`. Noch kein vollständiger Direkt-/UI-Nachweis.
-- R7 unabhängig bestanden: Host-Stop schließt verschlüsselte Kanäle und spätere Sends schlagen fehl; übergroße Kontrollnachrichten schließen den tatsächlichen WebSocket.
-- R11 echte Relay-Repros: Abbruch während Auth hinterlässt Host-Peer/Socket; parallele PIN-Erfolge überschreiten Teilnehmerlimit; erste Sync-Nachricht trifft vor asynchron fertig aufgebautem Gast-Host-Peer und löst `PROTOCOL_ERROR` aus. Für die letzten zwei Fälle wurde der Digest gezielt verzögert, um reguläre Async-Interleavings deterministisch zu erzeugen.
-- R13 echte Relay-Repros: Kick wird automatisch rückgängig gemacht (Gast verbindet erneut); explizites Host-Ende beendet Relay vor Abschlussnachricht, daher nur `CONNECTION_LOST` statt `SESSION_ENDED`.
-- R14 echte Relay-Repro: abgelaufener Original-Link wird lokal abgewiesen, ausschließlich verlängertes `e`-Feld hingegen ermöglicht noch Anmeldung beim Host. Verbindliche Gastgeber-Ablaufzeit und Prüfung nach Async-Authentifizierung verlangt; bestehende autorisierte Sessions dürfen bleiben.
-- R12 nativer Neustart nach abgebrochenem Start übernimmt noch altes Start-Promise. R15 ergänzt Abnahme für Gastrolle/MCP auch bei gleicher Dokument-ID und atomarem Dokumentübergang.
-- Claude vor der nächsten Testphase mit allen R1–R15 explizit im selben CLI-/Modell-/Effort-Run fortgesetzt; Implementierung weiter ausschließlich durch Claude. Neue Befunde sind noch nicht als behoben abgenommen.
+- Independent Codex run: `npx vitest run --config vitest.config.ts tests/unit/collaboration/hdht/{pin-gate,relay-channel,channel-io,relay-server}.spec.ts`: **4 files / 31 tests passed**, 11.11.2026 19:39 local, log `/tmp/sketchdraw-149-root-protocol-check.log`. No full direct/UI proof yet.
+- R7 independently passed: a host stop closes encrypted channels and later sends fail; oversized control messages close the actual WebSocket.
+- R11 real relay reproductions: abort during auth leaves the host peer/socket behind; parallel PIN successes exceed the participant limit; the first sync message hits a guest host peer that is still being built asynchronously and triggers `PROTOCOL_ERROR`. For the last two cases the digest was deliberately delayed to produce regular async interleavings deterministically.
+- R13 real relay reproductions: a kick is automatically reverted (the guest reconnects); an explicit host end terminates the relay before the closing message, so only `CONNECTION_LOST` instead of `SESSION_ENDED` appears.
+- R14 real relay reproduction: an expired original link is rejected locally, while only an extended `e` field still allows login at the host. A binding host expiry time and a check after asynchronous authentication are required; existing authorized sessions may remain.
+- R12 native restart after an aborted start still takes over the old start promise. R15 adds acceptance for guest role/MCP even with the same document ID and an atomic document transition.
+- Claude was explicitly resumed with all R1–R15 in the same CLI/model/effort run before the next test phase; implementation continues exclusively through Claude. New findings are not yet accepted as fixed.
 
-## Unabhängige native Nachprüfung bestanden
+## Independent native re-check passed
 
-Codex-Lifecycle-Reviewer prüfte `electron/direct-service.ts` Snapshot SHA-256 `0d641a3ec3e4f87fa2387aa50aef67daf91239f046cdb3afaeed2fd323528f58` mit eigener Reproduktion `/tmp/sketchdraw-review149-direct.mjs` (keine Repository-Edits):
+A Codex lifecycle reviewer examined `electron/direct-service.ts`, snapshot SHA-256 `0d641a3ec3e4f87fa2387aa50aef67daf91239f046cdb3afaeed2fd323528f58`, with its own reproduction `/tmp/sketchdraw-review149-direct.mjs` (no repository edits):
 
-- Erfolgreiches Hosting bleibt aktiv; Stop während Startup mit sofortigem Neustart erzeugt getrennte Generationen; verspätetes altes `listen` bleibt inert.
-- Nie endendes natives Close/Destroy ist nach 2.004 ms begrenzt.
-- Tatsächliches Streamx: Drain löst Send auf, 7 MiB + 7 MiB reservieren korrekt und weiterer großer Send wird abgewiesen; Close beendet wartende Sends; Host-Stop erhält ausgehende Kanäle.
-- Tatsächliches lokales HyperDHT-Testnetz: beide Enden haben dieselbe Handshake-Bindung, bidirektionale Übertragung einschließlich 8.388.609 Bytes exakt, Stop schließt Verbindung, Neustart rotiert Schlüssel und erneuter Beitritt funktioniert.
-- `streamx@2.28.1` direkte Runtime-Abhängigkeit, dedupliziert mit SecretStream. Native Verpackung statisch passend, aber noch kein tatsächlicher Electron-Paketnachweis.
+- Successful hosting stays active; a stop during startup followed by an immediate restart produces separate generations; a late old `listen` stays inert.
+- A never-ending native close/destroy is bounded after 2,004 ms.
+- Real Streamx: drain resolves the send, 7 MiB + 7 MiB reserve correctly, and a further large send is rejected; close ends waiting sends; host stop preserves outgoing channels.
+- Real local HyperDHT test network: both ends have the same handshake binding, bidirectional transfer including 8,388,609 bytes exactly, stop closes the connection, restart rotates keys, and re-joining works.
+- `streamx@2.28.1` is a direct runtime dependency, deduplicated with SecretStream. Native packaging is statically matching, but there is no actual Electron package proof yet.
 
-R8/R9/R10/R12 damit im geprüften nativen Umfang bestätigt behoben. Neue UI-/Transportänderungen und endgültige Gesamtregression separat prüfen.
+R8/R9/R10/R12 are thereby confirmed fixed within the checked native scope. New UI/transport changes and the final overall regression must be checked separately.
 
-## Reviewcheckpoint: dezentrale Helper-Ergänzung (lokal, noch keine Abnahme)
+## Review checkpoint: decentralized helper addition (local, no acceptance yet)
 
-Nutzerkorrektur und weiterer Community-Relay-Anhang verlangen native freiwillige Helfer ohne eigenen festen Endpunkt. Architekturbegründung: `149-decentralized-relay-decision.md`. Claude-Sitzung bleibt `7fcd65b3-bd16-4c09-8731-18ec7a9f4487`, Sonnet5.5/high, Segment5 läuft. Root und Codex-Reviewer ändern keinen Implementierungscode.
+A user correction and a further community relay attachment require native voluntary helpers without their own fixed endpoint. Architecture rationale: `149-decentralized-relay-decision.md`. The Claude session remains `7fcd65b3-bd16-4c09-8731-18ec7a9f4487`, Sonnet 5.5/high, segment 5 running. Root and the Codex reviewers change no implementation code.
 
-Neue unabhängige reproduzierbare Befunde sind vor Gesamtintegration an Claude zurückgegeben:
-- R20: synchrones Host-Replacement löscht den Raum; gemeinsamer Hub leitet übergroßen Binärrecord weiter.
-- R21/R25: Hub-/Helper-Dispose hängt von bereits verworfenen Transport-Close-Callbacks ab und behält Verbindungen/Timer.
-- R22: verzögerte DHT-Ankündigung setzt Status nach Stop zurück; Refresh-Rejection unbehandelt.
-- R23: asynchrones Unannounce vor Detach verursacht alten Hostkey beim sofortigen Neustart.
-- R24: parallele Discovery-Anfragen ohne Gesamtbudget.
-- R26: synchrones Close-Replay erzeugt trotzdem Open und Keepalive-Intervall.
-- R27: Abbruch während Helper-Verbindungsaufbau kann registrierten Geisterhost hinterlassen.
+New independent reproducible findings returned to Claude before overall integration:
+- R20: synchronous host replacement deletes the room; the shared hub forwards an oversized binary record.
+- R21/R25: hub/helper dispose depends on transport close callbacks that were already discarded; connections/timers are retained.
+- R22: a delayed DHT announcement resets status after stop; refresh rejection unhandled.
+- R23: an asynchronous unannounce before detach leaves the old host key during an immediate restart.
+- R24: parallel discovery requests without an overall budget.
+- R26: a synchronous close replay still produces open and a keepalive interval.
+- R27: an abort during helper connection setup can leave a registered ghost host.
 
-Reproduktionen (lokale temporäre Prüfarbeitsdateien, keine fertige Produktabnahme): `/tmp/sketchdraw-149-hub-review.mjs` (0/3), `/tmp/sketchdraw-review149-helper.mjs`, `/tmp/sketchdraw-149-peer-relay-review.mjs` (0/2). Maßgeblich bleiben geprüfte Dateisnapshots im jeweiligen Bericht; laufende Claude-Änderungen können sie später korrigieren. Neue Drei-/Mehrpeer-Abnahme, UI und finaler Gesamtstand weiterhin offen.
+Reproductions (local temporary check working files, not a finished product acceptance): `/tmp/sketchdraw-149-hub-review.mjs` (0/3), `/tmp/sketchdraw-review149-helper.mjs`, `/tmp/sketchdraw-149-peer-relay-review.mjs` (0/2). The authoritative items remain the checked file snapshots in the respective report; ongoing Claude changes may correct them later. New three-/multi-peer acceptance, UI, and the final overall state remain open.
 
-### Bestätigte positive Ergänzungen zum Helper-Review
-- `/tmp/sketchdraw-review149-helper-real.mjs`: echtes isoliertes HyperDHT-Netz mit drei Bootstrapknoten; default-off 0 Nodes, Start genau1 Helpernode, richtige Service-Discovery, Sessionad erst nach signierter Hostregistrierung, Withdrawal nach Hostleave und Optout; exit0.
-- `/tmp/sketchdraw-149-session-race-review.mjs`: 4/4 bestanden. R16 buffered AUTH, BYE SESSION_ENDED, AUTH_OK + frühes Sync im echten DirectLink mit kontrolliertem Bridge-Replay. Echter lokaler WSS-Host/Gast verbindet trotz absichtlich nie abgeschlossener nativer Verbindung und Discovery.
-- `/tmp/sketchdraw-149-peer-relay-review.mjs`, nur Test `session helper discovery`: zwei echte Shared-Hubs mit echter E2E/PIN/Sessionlogik, kontrollierter native Adapter. Ausfall erster Helfer, weiterhin veralteter Key in Discovery, trotzdem Verbindung über anderen Helfer und Empfang. Kein Ersatz für echte DHT-/Yjs-Mehrpeer-Abnahme.
-- Main/Preload mit echten esbuild-Optionen im Speicher gebaut; beide bestanden. Native Helper/Hub nur im Main-Bundle. Neue IPC-Validierung: 5 gültige +7 ungültige Requests korrekt. Kein Installer-Nachweis.
-- Claude meldet 17 Dateien/138 Tests des bisherigen Bestands bestanden. Root unterbricht Segment5 danach am Reviewcheckpoint (CLI error_during_execution durch SIGINT, kein erfolgreicher Gesamtabschluss), startet Segment6 mit R17–R27 und vollständigem verbleibendem Auftrag. Modell unverändert Sonnet5.5/high.
+### Confirmed positive additions to the helper review
+- `/tmp/sketchdraw-review149-helper-real.mjs`: real isolated HyperDHT network with three bootstrap nodes; default-off 0 nodes, start exactly 1 helper node, correct service discovery, session ad only after signed host registration, withdrawal after host leave and opt-out; exit 0.
+- `/tmp/sketchdraw-149-session-race-review.mjs`: 4/4 passed. R16 buffered AUTH, BYE SESSION_ENDED, AUTH_OK + early sync in the real DirectLink with controlled bridge replay. A real local WSS host/guest connects despite a deliberately never-completed native connection and discovery.
+- `/tmp/sketchdraw-149-peer-relay-review.mjs`, only the test `session helper discovery`: two real shared hubs with real E2E/PIN/session logic, controlled native adapter. Failure of the first helper, stale key still in discovery, yet a connection and reception succeed via another helper. No replacement for a real DHT/Yjs multi-peer acceptance.
+- Main/preload built in memory with real esbuild options; both passed. Native helper/hub only in the main bundle. New IPC validation: 5 valid + 7 invalid requests handled correctly. No installer proof.
+- Claude reports 17 files / 138 tests of the existing set passed. The root interrupted segment 5 after that at the review checkpoint (CLI error_during_execution by SIGINT, no successful overall completion), and started segment 6 with R17–R27 and the complete remaining task. Model unchanged: Sonnet 5.5/high.
 
-## Claude-Limit und bestätigte Vertretung
-Segment6 endet mit API429/is_error=true: „session limit“, Reset00:40 Europe/Berlin. Kein erfolgreicher Abschluss trotz CLI subtype success. Gemäß bestehender AGENTS.md-Vertretungsfreigabe vom17.10.2026 übernimmt Codex die offenen Implementierungsfixes, UI und Tests. Tatsächliche Rollen getrennt: bisheriger Code Claude CLI Sonnet5.5/high; folgende Änderungen Codex. Getrennte Besitzbereiche vor Start: Native/Lifecycle +Tests; Hub/ChannelSocket/PeerRelayHosts +Tests; Gast-Store/CRDT/UI +Tests; Root Sessionintegration/Mehrpeer-Abnahme/Tracking. Kein weiterer Claude-Aufruf vor Reset und keine Umgehung des Limits.
+## Claude limit and confirmed substitution
 
-## Codex-Endreview und ergänzende Regressionen
+Segment 6 ended with API 429/is_error=true: "session limit", reset 00:40 Europe/Berlin. No successful completion despite CLI subtype success. Under the existing AGENTS.md substitution approval of 17.10.2026, Codex takes over the open implementation fixes, UI and tests. Actual roles kept separate: the previous code was by Claude CLI Sonnet 5.5/high; the following changes are by Codex. Separate areas of ownership before the start: native/lifecycle + tests; hub/ChannelSocket/PeerRelayHosts + tests; guest store/CRDT/UI + tests; root session integration/multi-peer acceptance/tracking. No further Claude call before the reset and no circumvention of the limit.
 
-Nach dem Claude-Limit führte Codex R17–R28 in getrennten Bereichen zu Ende. Native Teilabnahme:26/26; Hub/Adapter53/53; Gast-/CRDT34 gezielte Unitfälle. Frontend:11/11 kombinierte Browserfälle, danach zwei neue verzögerte Race-Repros ergänzt und alle6 HDHT-UI-Fälle erneut bestanden. Die beiden UI-Fixes verhindern Hoststart für ein inzwischen gewechseltes Dokument sowie ein nachträgliches Zurücksetzen nach doppeltem Stop. Browser-WSS ist real, native IPC in diesen UI-Tests simuliert; Root prüft die gebaute Electron-Anwendung separat.
+## Codex final review and supplementary regressions
 
-- **R29:** Eigener verschlüsselter Repro konnte 10.000 leere Fortsetzungsfragmente halten, ohne das Bytebudget zu erhöhen. Codex erzwingt kanonische60-KiB-Fortsetzungen und nichtleere Endfragmente, leert Teilpuffer bei Close. Repro danach beim ersten Record `RECORD_INVALID`, retainedFragments0.52/52 fokussierte Crypto/PIN/Invitation/Session/Koordinator-Tests bestanden. Der zuvor wirkungslose R6-Test hält nun tatsächliche AES-Entschlüsselung an und prüft unterdrückte Ausgabe nach Close.
-- **R30:** Nutzerreview zu `relayThrough` nachgeprüft: Nichtsetzen der Option genügt nicht gegen fremde Handshakes. Der dokumentierte HyperDHT-Firewall-Hook wird in DirectService zur gezielten Abweisung verwendet; vollständige Upstream-Absicherung bleibt außerhalb dieses Claims. Nachweis in nativer Regression ergänzen.
-- **CSP:** Echte Browserprüfung deckte lokale Relay-Ports auf, die Validator zuließ und CSP blockierte. Nur `ws://127.0.0.1:*` und `ws://localhost:*` ergänzt, Remote weiterhinWSS. Native Chromium152-Probe bestätigt, dass IPv6-Literale in CSP ignoriert werden und localhost einen reinen::1-Server erreicht. IPv6-Loopback-URLs deshalb auf localhost normalisiert.
-- **Initialer Gesamtunitlauf:** 680/683 bestanden, drei erste reale DHT-Fälle unter Gesamtlast mit Timeout fehlgeschlagen. Kompletter anschließender HDHT-Lauf16Dateien/113Tests bestanden. Lokale Testknoten werden ausdrücklich an127.0.0.1 gebunden wie die upstreamTestnet-Fabrik; finale Gesamtabnahme noch separat.
-- **Build-Lifecycle:** `node --test tests/unit/*.test.mjs`:61/61 bestanden,11.16s, Log `/tmp/sketchdraw-149-build-lifecycle-tests.log`.
+After the Claude limit, Codex carried R17–R28 to completion in separate areas. Native partial acceptance: 26/26; hub/adapter 53/53; guest/CRDT 34 targeted unit cases. Frontend: 11/11 combined browser cases; then two new delayed race reproductions were added and all 6 HDHT UI cases passed again. The two UI fixes prevent a host start for a document that has since changed, and a retroactive reset after a double stop. Browser WSS is real; native IPC is simulated in these UI tests; the root checks the built Electron application separately.
 
-Alle Zahlen beziehen sich auf den jeweiligen lokalen Snapshot; finale Tests und Plattformgrenzen folgen. Kein öffentlicher Relay-Pool, Internet-NAT-Nachweis oder Signierung/Release daraus abgeleitet.
+- **R29:** an own encrypted reproduction could hold 10,000 empty continuation fragments without raising the byte budget. Codex enforces canonical 60 KiB continuations and non-empty final fragments and clears partial buffers on close. After the repro, the first record gives `RECORD_INVALID`, retainedFragments 0. 52/52 focused crypto/PIN/invitation/session/coordinator tests passed. The previously ineffective R6 test now holds the actual AES decryption and checks suppressed output after close.
+- **R30:** user review of `relayThrough` checked: not setting the option is not enough against foreign handshakes. The documented HyperDHT firewall hook is used in DirectService for targeted rejection; full upstream protection remains outside this claim. Evidence to be added in the native regression.
+- **CSP:** real browser check revealed local relay ports that the validator allowed and CSP blocked. Only `ws://127.0.0.1:*` and `ws://localhost:*` added; remote remains WSS. A native Chromium 152 probe confirms that IPv6 literals in CSP are ignored and that localhost reaches a pure ::1 server. IPv6 loopback URLs are therefore normalized to localhost.
+- **Initial overall unit run:** 680/683 passed; three first real DHT cases under overall load failed with a timeout. Complete subsequent HDHT run 16 files / 113 tests passed. Local test nodes are explicitly bound to 127.0.0.1 like the upstream testnet factory; final overall acceptance still separate.
+- **Build lifecycle:** `node --test tests/unit/*.test.mjs`: 61/61 passed, 11.16 s, log `/tmp/sketchdraw-149-build-lifecycle-tests.log`.
 
-## Gebaute Desktop-App und macOS-Paket: bestätigte Abnahme
+All figures refer to the respective local snapshot; final tests and platform limits follow. No public relay pool, internet NAT evidence, or signing/release derived from this.
 
-Stand:11.11.2026, lokaler Arbeitsbranch vor Commit. Vollständige Unit-Suite nach Loopback-Korrektur: **91 Dateien/692 Tests bestanden** (Root7,10s, unabhängiger Native-Reviewer6,93s). Vollständiger Typecheck und Produktionsbuild bestanden. Die Schleifen/Kandidatenlimits wurden dafür nicht gelockert.
+## Built desktop app and macOS package: confirmed acceptance
 
-**Electron:** Sechs vorhandene Produkt-/MCP-/Sandbox-/IPC-Fälle bestanden. Der neue siebte Fall startet zwei echte Electron-Prozesse mit unveränderten Produktbundles, nur App-Speicher und DHT-Bootstrap sind lokale Fixtures. Er bestätigte native URL/PIN-Verbindung, Editor-Sync, Gast-MCPentzug und HelperOpt-in. Beim ersten Lauf schlug der Endzustand fehl: R31, natives `hostStop` lief parallel vor dem vorgesehenen Abschluss-Flush. Nach geordneter Bereinigung bestanden der zusätzliche verzögerte Browser-Repro (7/7HDHT-UI-Fälle) und der echte Electron-Fall (2,5s). Danach bleibt der Gast read-only/MCP-gesperrt; explizite lokale Kopie stellt lokale Autorität wieder her. Logs:`/tmp/sketchdraw-149-final-electron.log`, `/tmp/sketchdraw-149-electron-r31.log`, `/tmp/sketchdraw-149-ui-r31.log`.
+Status: 11.11.2026, local working branch before commit. Complete unit suite after the loopback correction: **91 files / 692 tests passed** (root 7.10 s, independent native reviewer 6.93 s). Complete typecheck and production build passed. The loops/candidate limits were not relaxed for this.
 
-**Native Verpackung:** `CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --config electron-builder.json --dir --publish never --config.directories.output=/tmp/sketchdraw-149-package` erfolgreich. Tatsächlich gestartetes macOSarm64-Paket: `app.isPackaged=true`, sandbox/contextIsolation aktiv, NodeIntegration aus; Bundlehashes entsprechen dem geprüften Build. MCP-SDKinitialisiert alle6Tools und verweigert Zugriff ohne aktive Autorität. Die tatsächlich aus `app.asar` geladenen HyperDHT6.36.0/Streamx2.28.1/nativen Addons übertragen8.388.608Bytes im isoliertenDHT bytegleich. Kompakter maschinenlesbarer Beleg:`149-local-validation.json`.
+**Electron:** Six existing product/MCP/sandbox/IPC cases passed. The new seventh case starts two real Electron processes with unchanged product bundles; only app storage and DHT bootstrap are local fixtures. It confirmed native URL/PIN connection, editor sync, guest MCP withdrawal and helper opt-in. On the first run the final state failed: R31, native `hostStop` ran in parallel before the intended final flush. After orderly cleanup, the additional delayed browser repro (7/7 HDHT UI cases) and the real Electron case (2.5 s) passed. Afterwards the guest remains read-only/MCP-locked; an explicit local copy restores local authority. Logs: `/tmp/sketchdraw-149-final-electron.log`, `/tmp/sketchdraw-149-electron-r31.log`, `/tmp/sketchdraw-149-ui-r31.log`.
 
-Die ersten temporären Paketprüfaufrufe scheiterten an Prüfskript-/Pfadannahmen (Streamx verbietet den package.json-Subpath; macOS `/tmp` ist ein Symlink auf `/private/tmp`). Aufrufe korrigiert, erfolgreiche Ergebnisse oben; keine Produktänderung daraus. Kein veröffentlichterInstaller, kein Signierungs-/Notarisierungsnachweis und kein Windows-/Linux-Paketstart. Diese Plattformen benötigen separate CI-Läufe.
+**Native packaging:** `CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --config electron-builder.json --dir --publish never --config.directories.output=/tmp/sketchdraw-149-package` succeeded. Actually started macOS arm64 package: `app.isPackaged=true`, sandbox/contextIsolation active, NodeIntegration off; bundle hashes match the checked build. The MCP SDK initializes all six tools and refuses access without active authority. HyperDHT 6.36.0 / Streamx 2.28.1 / native addons actually loaded from `app.asar` transferred 8,388,608 bytes byte-for-byte in the isolated DHT. Compact machine-readable evidence: `149-local-validation.json`.
 
+The first temporary package checks failed on check-script/path assumptions (Streamx forbids the package.json subpath; on macOS `/tmp` is a symlink to `/private/tmp`). Calls corrected; successful results above; no product change resulting from this. No published installer, no signing/notarization evidence, and no Windows/Linux package start. These platforms require separate CI runs.
 
-## Abschließende Abnahme nach Fable-Sparring und Großbild-Sync (#149/#150/#151)
+## Final acceptance after Fable sparring and overall sync (#149/#150/#151)
 
-Stand: 11.11.2026, lokaler Branch `codex/149-hyperdht-relay`, Basis `bd610f6`, noch nicht committed oder integriert. Dieser Abschnitt ersetzt ältere Zwischenzahlen für die aktuelle Abnahme; vorherige fehlgeschlagene Prüfungen und Korrekturen bleiben als Historie oben erhalten. Die konkreten Quell- und Paket-Hashes stehen in `149-local-validation.json`.
+Status: 11.11.2026, local branch `codex/149-hyperdht-relay`, base `bd610f6`, not yet committed or integrated. This section replaces older intermediate figures for the current acceptance; previously failed checks and corrections remain above as history. The concrete source and package hashes are in `149-local-validation.json`.
 
-**Tatsächlich verwendetes Sparring:** Claude Code 2.1.321, `claude-fable-5-2 --effort high`, Sitzung `5db4e51b-d87f-4bd2-a71a-44ca84903e8c`, abgeschlossen, 50 Turns, 508,246 s. Die ältere CLI konnte dieses Modell nicht ausführen; kein Modellwechsel wurde als Fable ausgegeben. Originalreview, getrennte Codex-Gegenprüfung und gemessene CLI-Kosten/Token sind in `claude-149-fable-sparring.md` und `149-fable-metrics.json` erhalten. Fable las Code; Implementierungsfixes und sämtliche Tests stammen von Codex.
+**Sparring actually used:** Claude Code 2.1.321, `claude-fable-5-2 --effort high`, session `5db4e51b-d87f-4bd2-a71a-44ca84903e8c`, completed, 50 turns, 508.246 s. The older CLI could not run this model; no model switch was reported as Fable. The original review, a separate Codex counter-review and measured CLI costs/tokens are preserved in `claude-149-fable-sparring.md` and `149-fable-metrics.json`. Fable read code; implementation fixes and all tests come from Codex.
 
-**Korrigiert:** alle fünf materiellen Fable-Befundgruppen (Großzustand/stilles Senden, Kontrollframe-Rückstau, Hub-Gesamtpuffer, vorzeitiger Direktabbruch/Link, PIN-Reconnect/Flattern) sowie das verbleibende native Abschlussfenster R31. Ein früher Relay-Link bleibt während noch laufendem Native-Start als ausdrückliche Aktion verfügbar; der funktionierende Gatewayweg wird nicht durch blockiertes UDP gesperrt. Grace bis Close oder einer Sekunde ist kein Remote-ACK.
+**Corrected:** all five material Fable finding groups (overall state/silent sending, control frame backlog, hub total buffer, premature direct abort/link, PIN reconnect/flapping) as well as the remaining native completion window R31. An early relay link remains available as an explicit action while the native start is still running; the working gateway path is not blocked by blocked UDP. Grace until close or one second is not a remote ACK.
 
-**Bilder und gesamter Dokumentzustand:** Neue Nutzeranforderung in #151 umgesetzt. Normale Deltas bleiben auf 4 MiB begrenzt. Größere exakte Yjs-Zustände/Deltas werden bis 64 MiB in 48-KiB-Nutzdatenpaketen mit 60-Byte-Header, SHA-256 und Offset-/Längenprüfung transportiert. Acht Empfangsreservierungen, insgesamt 64 MiB, 30 s Leerlauf und 120 s Gesamtfrist; Standard-Beitrittsfrist weiterhin 35 s. Keine JSON-Neuerzeugung mit fremden Yjs-IDs. Das Dokumentformat bleibt unverändert (32 MiB JSON, 8 MiB pro Bild, 20 MiB Bilddaten insgesamt, 100 Seiten). Alte vier-MiB-APIs und Rollenprüfungen bleiben erhalten.
+**Images and overall document state:** new user requirement in #151 implemented. Normal deltas remain limited to 4 MiB. Larger exact Yjs states/deltas are transported up to 64 MiB in 48 KiB payload packets with a 60-byte header, SHA-256 and offset/length checks. Eight receive reservations, 64 MiB in total, 30 s idle, 120 s overall deadline; standard join deadline still 35 s. No JSON regeneration with foreign Yjs IDs. The document format remains unchanged (32 MiB JSON, 8 MiB per image, 20 MiB image data in total, 100 pages). Old four-MiB APIs and role checks are retained.
 
-Das unabhängige Gegenreview reproduzierte drei Fehler im ersten Transferentwurf: Hash-Puffer zu früh freigegeben, inkrementeller Dokument-ID-Wechsel möglich, blockiertes Send bei Abbruch hängend. Alle ursprünglichen Repros bestehen nach Root-Korrektur; die Regressionen sind als Tests im lokalen Arbeitsstand gespeichert. Der Mehrpeer-Test fand außerdem eine unzulässige Sync-Antwortanforderung an Viewer nach Reconnect; Binding korrigiert. Warteschlangen unterscheiden Verbindungsgenerationen und wiederholen Teil-Broadcasts nicht an bereits erfolgreiche Empfänger.
+The independent counter-review reproduced three defects in the first transfer draft: hash buffer released too early, incremental document-ID change possible, blocked send hanging on abort. All original repros pass after the root correction; the regressions are stored as tests in the local working state. The multi-peer test also found an impermissible sync-response request to a viewer after reconnect; binding corrected. Queues distinguish connection generations and do not retransmit partial broadcasts to recipients who have already succeeded.
 
-**Realer Dokumentnachweis:** Zwei Integrationstests übertragen ein vollständiges PNG mit 1024 × 896 RGBA-Pixeln, gültigen CRCs/Zlib und einem Yjs-Zustand über 4 MiB. Verglichen werden der gesamte Dokumentinhalt sowie Hashes der tatsächlich dekodierten Bildbytes. Enthalten sind zwei Seiten, Shape, Freihandpfad, Text, Haftnotiz, Annotation, Kommentar und Aufgabe. Über den echten lokalen verschlüsselten WebSocket-Relay empfangen Editor und Viewer denselben Inhalt; nach neuer großer Grafik vom Editor, Host-Änderung und Viewer-Unterbrechung mit neuer Verbindung konvergiert alles. Über das echte isolierte HyperDHT-Netz sind Host/Gast-Inhalt, Notizänderung und zweites großes Gast-PNG ebenfalls identisch. Dies prüft den Host als Dokumentteilnehmer; Relay-Helfer erhalten keinen entschlüsselten Dokumentzustand.
+**Real document proof:** two integration tests transfer a complete PNG with 1024 × 896 RGBA pixels, valid CRCs/zlib and a Yjs state above 4 MiB. Compared are the entire document content and hashes of the actually decoded image bytes. Included are two pages, shape, freehand path, text, sticky note, annotation, comment and task. Via the real local encrypted WebSocket relay, editor and viewer receive the same content; after a new large graphic from the editor, host change and viewer interruption with a new connection, everything converges. Via the real isolated HyperDHT network, host/guest content, note change and a second large guest PNG are likewise identical. This checks the host as a document participant; relay helpers receive no decrypted document state.
 
-| Prüfung des finalen lokalen Stands | Ergebnis | Beleg |
+| Check of the final local state | Result | Evidence |
 | --- | --- | --- |
-| `npm run test:unit` | 96 Dateien, **751/751 bestanden** | `/tmp/sketchdraw-151-final-unit.log` |
-| `npm run typecheck` und `npm run build` | beide bestanden | `/tmp/sketchdraw-151-final-typecheck.log`, `/tmp/sketchdraw-151-final-build.log` |
-| `node --test tests/unit/*.test.mjs` | **61/61 bestanden** | `/tmp/sketchdraw-151-build-lifecycle.log` |
-| `python3 -m unittest discover -s tools/tests -v` | **22/22 bestanden** | `/tmp/sketchdraw-151-python-graphify.log` |
-| `npx playwright test tests/ui/hdht-session.spec.ts --config playwright.config.ts --project=ui` | **10/10 bestanden**, 21,5 s | `/tmp/sketchdraw-151-final-ui-confirmed.log` |
-| `npx playwright test --config playwright.config.ts --project=electron` | **7/7 bestanden**, 23,5 s; echte native Zwei-Prozess-Verbindung enthalten | `/tmp/sketchdraw-151-final-electron.log` |
-| Neues lokales macOS-arm64-Verzeichnispaket und `smokeInstalledApp` | gebaut, echtes `isPackaged`, Sandbox, MCP-Initialisierung/fehlende Autorität geprüft | `/tmp/sketchdraw-151-package.log`, `/tmp/sketchdraw-151-package-smoke.log` |
-| HyperDHT/Streamx aus dem neuen tatsächlichen `app.asar` | **8.388.608 Bytes bytegleich** im isolierten Netz | `/tmp/sketchdraw-151-native-package.log` |
+| `npm run test:unit` | 96 files, **751/751 passed** | `/tmp/sketchdraw-151-final-unit.log` |
+| `npm run typecheck` and `npm run build` | both passed | `/tmp/sketchdraw-151-final-typecheck.log`, `/tmp/sketchdraw-151-final-build.log` |
+| `node --test tests/unit/*.test.mjs` | **61/61 passed** | `/tmp/sketchdraw-151-build-lifecycle.log` |
+| `python3 -m unittest discover -s tools/tests -v` | **22/22 passed** | `/tmp/sketchdraw-151-python-graphify.log` |
+| `npx playwright test tests/ui/hdht-session.spec.ts --config playwright.config.ts --project=ui` | **10/10 passed**, 21.5 s | `/tmp/sketchdraw-151-final-ui-confirmed.log` |
+| `npx playwright test --config playwright.config.ts --project=electron` | **7/7 passed**, 23.5 s; real native two-process connection included | `/tmp/sketchdraw-151-final-electron.log` |
+| New local macOS arm64 directory package and `smokeInstalledApp` | built, real `isPackaged`, sandbox, MCP initialization/missing authority checked | `/tmp/sketchdraw-151-package.log`, `/tmp/sketchdraw-151-package-smoke.log` |
+| HyperDHT/Streamx from the new actual `app.asar` | **8,388,608 bytes byte-for-byte** in the isolated network | `/tmp/sketchdraw-151-native-package.log` |
 
-Die erste finale UI-Runde hatte 8/10 bestanden: Zwei Tests verlangten nach einem einmaligen Socketfehler fälschlich einen dauerhaften Abbruch. Der korrigierte Verbindungsgenerationspfad hatte sich bereits erholt. Ausschließlich diese Erwartungen wurden angepasst: tatsächliche Unterbrechung, Gast-Schreibsperre/MCP-Entzug, Nachlieferung der zunächst nicht gesendeten Ellipse und neue Gegenrichtungsänderung müssen nachgewiesen werden. Beide Einzelfälle und danach alle zehn Fälle bestanden. Nicht behebbarer aktiver Sendefehler bleibt durch Unit-Test abgedeckt. Ein weiterer Aufruf verwendete den nicht vorhandenen Playwright-Projektnamen `chromium` und startete keine Tests; mit dem vorhandenen Projekt `ui` durchgeführt, wie oben angegeben. Keine Produktlimits oder Testzeitbudgets aufgeweicht.
+The first final UI run had 8/10 passed: two tests wrongly demanded a permanent abort after a one-time socket error. The corrected connection-generation path had already recovered. Only these expectations were adjusted: actual interruption, guest write lock/MCP withdrawal, delivery of the initially unsent ellipse and a new reverse-direction change must be proven. Both individual cases and then all ten cases passed. A non-recoverable active send error remains covered by a unit test. Another call used the non-existent Playwright project name `chromium` and started no tests; it was carried out with the existing project `ui`, as stated above. No product limits or test time budgets relaxed.
 
-**Offene Grenzen und Fortsetzung:** Öffentliche NAT-/CGNAT-/Proxy-/Skalierungsprüfung bleibt #72. Keine öffentliche Helferflotte, universelle Erreichbarkeit, maximale Dokumentbelastung oder RSS-/UDX-/Kernelgrenze belegt. Fables verbleibende Suchlast-/Eignungs-/Weiterleitungsprüfung ist als eigener Folgeauftrag #152 erfasst, keine abgeschlossene Implementierung. Windows-/Linux-Paketstart, Signatur, Notarisierung, Installer und Release wurden für diesen Stand nicht ausgeführt. Alle drei Umsetzungstickets bleiben bis Zielbranchintegration offen.
+**Open limits and continuation:** public NAT/CGNAT/proxy/scaling checks remain with #72. No public helper fleet, universal reachability, maximum document load, or RSS/UDX/kernel limit proven. Fable's remaining search-load/suitability/forwarding check is recorded as a separate follow-up task #152, not a completed implementation. Windows/Linux package start, signature, notarization, installer and release were not performed for this state. All three implementation tickets remain open until integration into the target branch.
 
-**Graphify:** `graphify update .` extrahierte 444 Dateien, verweigerte aber wegen 5.801 neuen gegenüber 6.036 vorhandenen Knoten das Überschreiben. Nicht als Erfolg verbucht und nicht mit `--force` umgangen; #145 mit neuem Repro aktualisiert. Die getrennte Ledger-/Traceability-Projektion wird nach den letzten GitHub-Updates erneut erzeugt und geprüft; sie ist kein frischer vollständiger Codegraph.
+**Graphify:** `graphify update .` extracted 444 files but refused to overwrite because of 5,801 new nodes against 6,036 existing ones. It was not booked as a success and was not bypassed with `--force`; #145 was updated with a new repro. The separate ledger/traceability projection is regenerated and checked after the latest GitHub updates; it is not a fresh complete code graph.

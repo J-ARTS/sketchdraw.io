@@ -1,58 +1,58 @@
-# Electron-Backend: bestätigter Laufzeitnachweis
+# Electron backend: confirmed runtime evidence
 
-Issues: [#8](https://github.com/J-ARTS/de.sketchdraw.io/issues/8), [#15](https://github.com/J-ARTS/de.sketchdraw.io/issues/15). Stand: 17.10.2026. Ausführung: interner Codex-Subagent `dependency_review`, kein Claude-Code-/Antigravity-Beitrag.
+Issues: [#8](https://github.com/J-ARTS/de.sketchdraw.io/issues/8), [#15](https://github.com/J-ARTS/de.sketchdraw.io/issues/15). Status: 17.10.2026. Execution: internal Codex subagent `dependency_review`, no Claude Code/Antigravity contribution.
 
-## Ergebnis und geprüfter Stand
+## Result and checked state
 
-Der abschließende Lauf von `tests/electron/backend-shell.spec.ts` bestand mit **3 bestandenen Tests in 7,7 Sekunden**, Exit-Code 0:
+The final run of `tests/electron/backend-shell.spec.ts` passed with **3 passed tests in 7.7 seconds**, exit code 0:
 
 ```text
 npx playwright test --project=electron tests/electron/backend-shell.spec.ts
 ```
 
-Umgebung: macOS (`darwin`), ARM64, Host-Node.js 22.16.0, Electron 44.9.0, Playwright 1.64.1. Die Node-Version bezeichnet den aufrufenden Testprozess, nicht eine separat ermittelte Node-Version innerhalb Electron. Die Electron-Bundles waren zuvor durch Root gebaut worden; der Subagent führte keinen weiteren Produktbuild aus.
+Environment: macOS (`darwin`), ARM64, host Node.js 22.16.0, Electron 44.9.0, Playwright 1.64.1. The Node version designates the calling test process, not a separately determined Node version inside Electron. The Electron bundles had been built beforehand by Root; the subagent ran no further product build.
 
-| Geprüftes Artefakt | SHA256 |
+| Checked artifact | SHA256 |
 | --- | --- |
 | `tests/electron/backend-shell.spec.ts` | `867f36d56e246d898869d6f05dea4736f42d4aed846de94d8d3951fa6de549bf` |
 | `dist-electron/main.cjs` | `48cdde8a86727f831ea79d1ca008cca5b67b3db94572f3c5c9fd30af2823568f` |
 | `dist-electron/preload.cjs` | `6e968c20920b30d63909e0451619f3369b3e619c9c1b05af879948259700b3e6` |
 
-Diese Ergebnisse beziehen sich auf die genannten lokalen Artefakte. Sie bestätigen weder eine Integration in den Zielbranch noch den Abschluss der gesamten Issues.
+These results refer to the named local artifacts. They confirm neither an integration into the target branch nor the completion of the whole issues.
 
-## Aufbau des Nachweises
+## Structure of the evidence
 
-Jeder Test startet einen eigenen echten Electron-Prozess mit einem privaten temporären App-Verzeichnis. Ein kurzer Fixture-Main setzt ausschließlich private User-/Session-Datenpfade und lädt das echte gebaute Main-Bundle. Weil dessen Rendererpfad relativ zu `__dirname` aufgelöst wird, werden Main und Preload unverändert in `temp/dist-electron/` kopiert. Der Test vergleicht beide Kopien byteweise mit den ursprünglichen Build-Artefakten.
+Each test starts its own real Electron process with a private temporary app directory. A short fixture main sets exclusively private user/session data paths and loads the real built main bundle. Because its renderer path is resolved relative to `__dirname`, main and preload are copied unchanged into `temp/dist-electron/`. The test compares both copies byte by byte with the original build artifacts.
 
-`temp/dist/index.html` und `fixture.js` bilden ausdrücklich eine minimale Testseite. Sie registriert Listener für Menü- und Close-Ereignisse, enthält aber keine Produktoberfläche oder Whiteboard-Implementierung. Protokollhandler, Bridge, IPC-Validierung, Persistenzhandler, Navigationsschutz und Close-Koordinator stammen aus dem echten Produktbuild. `app.getAppPath()` zeigt nachweislich auf die Fixture.
+`temp/dist/index.html` and `fixture.js` form explicitly a minimal test page. It registers listeners for menu and close events, but contains no product surface or whiteboard implementation. Protocol handler, bridge, IPC validation, persistence handlers, navigation protection and the close coordinator come from the real product build. `app.getAppPath()` demonstrably points to the fixture.
 
-Es wurden keine Sandbox-/Web-Sicherheitsflags abgeschaltet. Störende Node-/Electron-Startvariablen werden für den Kindprozess bereinigt. Cleanup betrifft nur die gestartete Test-App und deren temporäres Verzeichnis; Prozessbeendigung und Dateientfernung sind begrenzt. Nach dem abschließenden Lauf waren **0 Fixture-Verzeichnisse** übrig.
+No sandbox/web security flags were switched off. Disturbing Node/Electron start variables are cleaned up for the child process. Cleanup concerns only the started test app and its temporary directory; process termination and file removal are limited. After the final run **0 fixture directories** remained.
 
-## Die drei bestandenen Fälle
+## The three passed cases
 
-1. **App-Protokoll, Isolation und Bridge:** Start über `app://sketchdraw/index.html`; Fixture- und private Datenpfade stimmen. Electron meldet für den Renderer auf macOS eine aktive OS-Sandbox. Eine Main-World-Markierung ist im isolierten Preload-Kontext nicht sichtbar. Die eingefrorene DesktopBridge ist vorhanden; `require`, `process`, `Buffer` und rohes `ipcRenderer` sind im Seitenkontext nicht verfügbar. Der reale App-Protokollabruf liefert HTTP-Status 200 und die erwarteten CSP-Regeln. Ein gültig geformtes unbekanntes Handle erreicht Main und wird mit `UNKNOWN_HANDLE` zurückgewiesen; ein roher Dateipfad wird mit `INVALID_HANDLE` abgewiesen. Ungültiges URL-Schema und externer Link ohne aktive Nutzeraktion werden abgewiesen.
-2. **Navigation, Popup und fremder Sender:** `window.open` erzeugt kein Fenster. Eine tatsächlich ausgelöste externe Navigation wird durch den Produktlistener verhindert. Ein zweites echtes, ebenfalls sandboxiertes BrowserWindow mit demselben `app://`-Ursprung und demselben Preload-Build erhält beim Speicherversuch `UNAUTHORIZED_SENDER`.
-3. **Menü und Close-Handshake:** Der echte Menüeintrag sendet `save` durch die Bridge. Ein unbeantworteter Close lässt das Fenster offen. Ein erneuter Close erzeugt eine neue Request-ID; die vorherige ID wird abgewiesen. Cancel hält das Fenster offen. Eine neue, gültige Bestätigung schließt das Fenster tatsächlich.
+1. **App protocol, isolation and bridge:** Start via `app://sketchdraw/index.html`; fixture and private data paths match. Electron reports an active OS sandbox for the renderer on macOS. A main-world marker is not visible in the isolated preload context. The frozen DesktopBridge is present; `require`, `process`, `Buffer` and raw `ipcRenderer` are not available in the page context. The real app protocol retrieval returns HTTP status 200 and the expected CSP rules. A validly formed unknown handle reaches main and is rejected with `UNKNOWN_HANDLE`; a raw file path is rejected with `INVALID_HANDLE`. Invalid URL scheme and external link without active user action are rejected.
+2. **Navigation, popup and foreign sender:** `window.open` creates no window. An actually triggered external navigation is prevented by the product listener. A second real, likewise sandboxed BrowserWindow with the same `app://` origin and the same preload build receives `UNAUTHORIZED_SENDER` on the save attempt.
+3. **Menu and close handshake:** The real menu entry sends `save` through the bridge. An unanswered close leaves the window open. A renewed close creates a new request ID; the previous ID is rejected. Cancel keeps the window open. A new, valid confirmation actually closes the window.
 
-## Testharness-Korrekturen und weitere Prüfungen
+## Test harness corrections and further checks
 
-Vorläufe scheiterten an korrigierten Testannahmen: macOS normalisiert temporäre Pfade; `getLastWebPreferences` ist keine geeignete öffentliche Diagnoseabfrage; das Sandbox-`process`-Objekt steht nicht als frei lesbares Global für nachträglich injizierten Code bereit. Der endgültige Test verwendet kanonische Pfade, die öffentliche OS-Prozessmetrik und einen Vergleich der JavaScript-Kontexte.
+Preliminary runs failed on corrected test assumptions: macOS normalizes temporary paths; `getLastWebPreferences` is not a suitable public diagnostic query; the sandbox `process` object is not available as a freely readable global for subsequently injected code. The final test uses canonical paths, the public OS process metric and a comparison of the JavaScript contexts.
 
-Außerdem kann Playwrights `page.evaluate` Chromium-Nutzeraktivierung setzen. Ein früher Vorlauf öffnete deshalb den Testlink `https://example.invalid/`, statt den erwarteten Negativfall auszulösen. Das war kein bestätigter Produktfehler. Der endgültige Test wartet beobachtbar auf inaktive Nutzeraktivierung, verwendet `webContents.executeJavaScript(..., false)` und prüft die Vorbedingung nochmals unmittelbar vor dem Aufruf; bei falscher Vorbedingung wird kein externer Link geöffnet.
+In addition, Playwright's `page.evaluate` can set Chromium user activation. An early preliminary run therefore opened the test link `https://example.invalid/` instead of triggering the expected negative case. That was not a confirmed product defect. The final test waits observably for inactive user activation, uses `webContents.executeJavaScript(..., false)` and checks the precondition again immediately before the call; with a wrong precondition no external link is opened.
 
-- **Bestanden:** isolierte strenge TypeScript-Prüfung der neuen Testdatei, Exit-Code 0:
+- **Passed:** isolated strict TypeScript check of the new test file, exit code 0:
 
   ```text
   npx tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution bundler --lib ES2023,DOM --types node --strict --skipLibCheck --noUnusedLocals --noUnusedParameters --noUncheckedIndexedAccess tests/electron/backend-shell.spec.ts
   ```
 
-- **Fehlgeschlagen:** `npx tsc -p tsconfig.node.json --noEmit`, Exit-Code 2. Der letzte Lauf meldete Fehler in `src/catalog/builtin.ts`, `src/catalog/icon.ts`, `src/catalog/index.ts` und `tests/unit/catalog/catalog.test.ts`; keine Fehler in der neuen Electron-Testdatei. Diese fremden Dateien wurden nicht geändert.
-- **Bestanden:** abschließende Inhalts-/Whitespace-Prüfung der Testdatei; keine verbliebenen Fixture-Verzeichnisse.
+- **Failed:** `npx tsc -p tsconfig.node.json --noEmit`, exit code 2. The last run reported errors in `src/catalog/builtin.ts`, `src/catalog/icon.ts`, `src/catalog/index.ts` and `tests/unit/catalog/catalog.test.ts`; no errors in the new Electron test file. These foreign files were not changed.
+- **Passed:** final content/whitespace check of the test file; no remaining fixture directories.
 
-## Grenzen und Fortsetzung
+## Limits and continuation
 
-Der Nachweis gilt für die gebaute Electron-Hülle mit einer **Fixture statt der Produktoberfläche**. Er bestätigt keine Whiteboard-Funktion, keine fertige UI, keinen vollständigen Datei-Öffnen-/Speichern-Dialogablauf und keine Zusammenarbeit mit MCP oder P2P. Er prüft die Zurückweisung eines fremden WebContents; damit sind nicht automatisch alle Subframe-/Origin-Angriffsfälle abgedeckt.
+The evidence applies to the built Electron shell with a **fixture instead of the product surface**. It confirms no whiteboard function, no finished UI, no complete file open/save dialog flow and no collaboration with MCP or P2P. It checks the rejection of a foreign WebContents; therefore not all subframe/origin attack cases are automatically covered.
 
-Es wurde eine ungepackte App mit realen Build-Artefakten gestartet, kein ausgeliefertes Installationspaket. **Kein Packaging-, Signierungs-, Windows-, Linux- oder Dreiplattformnachweis.** Die verwendete öffentliche OS-Sandbox-Metrik ist auf macOS und Windows verfügbar; unter Linux bleibt dieser spezifische OS-Nachweis durch den Test offen.
+An unpacked app with real build artifacts was started, not a shipped installation package. **No packaging, signing, Windows, Linux or three-platform evidence.** The OS sandbox metric used is available on macOS and Windows; under Linux this specific OS evidence remains open through the test.
 
-Nächster Schritt: Root integriert den Test, hält den Nachweis in #8/#15 aktuell und koordiniert anschließend Produkt-Renderer-, Packaging- und Zielplattformprüfungen. Der Subagent hat weder GitHub noch Graphify geändert und keine Issue-Schließung vorgenommen.
+Next step: Root integrates the test, keeps the evidence in #8/#15 current and subsequently coordinates the product renderer, packaging and target platform checks. The subagent has changed neither GitHub nor Graphify and has not closed any issue.

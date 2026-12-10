@@ -1,20 +1,20 @@
-# Graphify-Validierung
+# Graphify validation
 
-Geprüft am 2026-10-17T12:28:13.494757+00:00. Ticket #7; lokal, noch nicht integriert.
+Checked on 2026-10-17T12:28:13.494757+00:00. Ticket #7; local, not yet integrated.
 
-- `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/tests -v`: 22 Tests bestanden.
-- Unabhängige Nachprüfung der drei P2-Befunde: alle behoben; ursprüngliche Repros zusätzlich bestätigt.
-- `graphify update .`: AST-Graph erneuert (kein semantischer Dokument-Research-Lauf).
-- `python3 tools/graphify-links.py`: 73 Traceability-Knoten und 109 Links aus dem geprüften Ledger ergänzt.
-- `graphify cluster-only . --no-label`: vorhandenen Graph visualisiert.
-- Erneuter Merge und `--check`: Referenzen, Metriken und Projektion aktuell.
-- `graphify path 'Ticket #7:' 'Tool codex-subagent'`: direkte uses_tool-Verbindung bestätigt.
+- `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/tests -v`: 22 tests passed.
+- Independent re-check of the three P2 findings: all fixed; the original repros additionally confirmed.
+- `graphify update .`: AST graph refreshed (no semantic document research run).
+- `python3 tools/graphify-links.py`: 73 traceability nodes and 109 links added from the checked ledger.
+- `graphify cluster-only . --no-label`: existing graph visualized.
+- Renewed merge and `--check`: references, metrics and projection up to date.
+- `graphify path 'Ticket #7:' 'Tool codex-subagent'`: direct uses_tool connection confirmed.
 
-## Umfang und Grenzen
+## Scope and limits
 
-Pfadkollisionen, einfache/parallele Kanten, Hyperedges, Fremddatenerhalt, doppelte Runs und unbekannte Messwerte geprüft. Kein Produkt-UI-/Electron-Test; der Adapter ist ein Entwicklungswerkzeug. Keine automatische GitHub- oder Kostenabrechnungssynchronisation. Mehrere Graph-Schreiber sind weiterhin zu serialisieren. Messungen und Graphzustand gelten nur für den jeweiligen Ledgerstand; nach Änderungen neu projizieren.
+Path collisions, simple/parallel edges, hyperedges, preservation of foreign data, duplicate runs and unknown measured values checked. No product UI/Electron test; the adapter is a development tool. No automatic GitHub or cost billing sync. Multiple graph writers still need to be serialized. Measurements and graph state only apply to the respective ledger state; re-project after changes.
 
-## Geprüfte Dateihashes
+## Verified file hashes
 
 - `tools/graphify-links.py`: `d87452c751f641b271eb6de4cdf302a7e9aaf59e4c7e0d79a504fcc7c4404ded`
 - `tools/tests/test_graphify_links.py`: `df416fe218931808863be120ee6025343e67b583da56edb2f821b82e7848f4dc`

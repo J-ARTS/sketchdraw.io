@@ -1,77 +1,77 @@
-# MCP und Skill: Praxistest und Nachbesserung
+# MCP and skill: practical test and improvement
 
-Issue #176, Claude Code, 13.11.2026. Auftrag des Nutzers: prüfen, ob MCP und Skill funktionieren, die Implementierung bewerten, die Verbesserungen umsetzen und mit Sonnet-Subagenten testen.
+Issue #176, Claude Code, 13.11.2026. The user's assignment: check whether MCP and the skill work, assess the implementation, implement the improvements and test with Sonnet subagents.
 
-## Ausgangsbefund
+## Initial finding
 
-Geprüft gegen die gebaute Desktop-App (`0d50898`, Linux, xvfb, unprivilegiert, Sandbox aktiv) mit dem offiziellen SDK-Client.
+Checked against the built desktop app (`0d50898`, Linux, xvfb, unprivileged, sandbox active) with the official SDK client.
 
-| Nr. | Fehlerfall | Auswirkung |
+| No. | Failure case | Impact |
 | --- | --- | --- |
-| 1 | Leseergebnisse standen nur in `structuredContent`; der Textblock war ein Platzhalter. | Clients, die ihrem Modell nur den Text geben, erhielten keine Daten. |
-| 2 | Das Schema von `command` war leer; Ablehnungen lauteten immer „Change was rejected by the shared document authority.“ | Sieben von neun plausiblen Befehlen scheiterten ohne Hinweis. Die Domain-Issues gingen im Catch-Zweig von `src/session/authority.ts` verloren. |
-| 3 | Vier Lesetools und zwei Schreibtools hatten jeweils denselben Beschreibungstext; keine Server-Anweisungen. | Kein Anhaltspunkt für die Werkzeugwahl. |
-| 4 | Der Adapter verband nach einem Dokumentwechsel neu und sendete auch Schreibaufrufe erneut; Revisionen beginnen je Dokument bei 0. | Ein Umbenennen mit `expectedRevision: 0` landete im neu geöffneten Dokument. |
-| 5 | Mehr als zwei gleichzeitige Aufrufe endeten mit `BUSY`. | Vier von sechs parallelen Lesezugriffen schlugen fehl. |
-| 6 | Verbindungen verlangten vollständige Geometrie. | Die häufigste Aufgabe bei Architekturdiagrammen war nur mit Rechenarbeit lösbar. |
-| 7 | Agentenänderungen sind für den Menschen nicht rückgängig zu machen (CL-03, gewollt). | Kein Schutz gegen ein fehlerhaftes `apply_code`. Behoben, siehe Nachtrag. |
-| 8 | 300 Elemente: `read_document` 93 481 Zeichen, `read_code` 83 649 Zeichen; kein Filter. | Hoher Kontextverbrauch. Offen. |
+| 1 | Read results were only in `structuredContent`; the text block was a placeholder. | Clients that pass only the text to their model received no data. |
+| 2 | The schema of `command` was empty; rejections always read "Change was rejected by the shared document authority." | Seven of nine plausible commands failed without a hint. The domain issues were lost in the catch branch of `src/session/authority.ts`. |
+| 3 | Four read tools and two write tools each had the same description text; no server instructions. | No basis for choosing the tool. |
+| 4 | The adapter reconnected after a document change and also resent write calls; revisions start at 0 per document. | A rename with `expectedRevision: 0` landed in the newly opened document. |
+| 5 | More than two simultaneous calls ended with `BUSY`. | Four of six parallel reads failed. |
+| 6 | Connections required complete geometry. | The most common task with architecture diagrams could only be solved with calculation work. |
+| 7 | Agent changes cannot be undone by the human (CL-03, intended). | No protection against a faulty `apply_code`. Fixed, see addendum. |
+| 8 | 300 elements: `read_document` 93,481 characters, `read_code` 83,649 characters; no filter. | High context consumption. Open. |
 
-Skill: formal gültig, aber in keinem Skill-Verzeichnis eines Clients und nicht im Installer; ohne Befehlskatalog, Elementfelder und Verbindungsrezept.
+Skill: formally valid, but not in any skill directory of a client and not in the installer; without a command catalog, element fields and a connection recipe.
 
-## Umsetzung
+## Implementation
 
-Vertrag: Abschnitt „Agentenergonomie“ in `docs/contracts-mcp.md`. `DocumentAuthority`, `WriteOutcome`, Host und Authentifizierung sind unverändert.
+Contract: section "Agent ergonomics" in `docs/contracts-mcp.md`. `DocumentAuthority`, `WriteOutcome`, host and authentication are unchanged.
 
-- `src/mcp/tooling.ts`: Ergebnis als JSON im Textblock, Warteschlange, Schreibsperre nach Dokumentwechsel.
-- `src/mcp/guide.ts`: Server-Anweisungen und je Werkzeug eine eigene Beschreibung.
-- `src/agent-access/schema.ts`: flaches, beschriebenes Schema für `command` ohne Unions.
-- `src/agent-access/agent-commands.ts`: Vervollständigung schlanker `add`-Elemente über `createElement`, berechnete Verbindungsgeometrie, Erklärung einer Ablehnung über einen Probelauf von `applyCommand`.
-- `src/agent-access/renderer-handler.ts`: Einbindung; Suchtreffer nennen `fromElementId`/`toElementId`; Analyse listet Seiten mit ID und meldet fehlende Beschriftung nicht mehr für Verbindungen und Pfade.
-- `src/codec/index.ts`: Kopfzeilen-Meldungen nennen `sketchdraw 2`.
-- `skills/sketchdraw-desktop/SKILL.md`: neu geschrieben.
+- `src/mcp/tooling.ts`: result as JSON in the text block, queue, write lock after document change.
+- `src/mcp/guide.ts`: server instructions and a separate description for each tool.
+- `src/agent-access/schema.ts`: flat, described schema for `command` without unions.
+- `src/agent-access/agent-commands.ts`: completion of lean `add` elements via `createElement`, computed connection geometry, explanation of a rejection via a trial run of `applyCommand`.
+- `src/agent-access/renderer-handler.ts`: integration; search hits name `fromElementId`/`toElementId`; analysis lists pages with ID and no longer reports a missing label for connections and paths.
+- `src/codec/index.ts`: header messages name `sketchdraw 2`.
+- `skills/sketchdraw-desktop/SKILL.md`: rewritten.
 
-Abweichungen, die Codex bewerten sollte:
+Deviations that Codex should assess:
 
-1. Einfache Formen eines Agenten erhalten zentrierten Text. Der Code-Pfad behält `SCRIPT_V1_DEFAULT_STYLE` (linksbündig), die Oberfläche zeichnet zentriert; damit gibt es weiterhin unterschiedliche Standardstile.
-2. Die Erklärung einer Ablehnung wendet den Befehl ein zweites Mal ohne Commit an. Das kostet nur im Fehlerfall Zeit, ist aber eine zweite Auswertung neben der Authority.
-3. Auch ein abgelehnter Aufruf verbraucht seine `commandId` (Journal unverändert). Die Meldung sagt das jetzt; das Verhalten wurde nicht geändert.
-4. Die Änderung liegt im Bereich Schnittstellen (regulär Antigravity) und wurde auf Nutzeranweisung von Claude Code umgesetzt; ein unabhängiger Review steht aus.
+1. Simple shapes of an agent receive centered text. The code path keeps `SCRIPT_V1_DEFAULT_STYLE` (left-aligned), the interface draws centered; thus there are still different default styles.
+2. The explanation of a rejection applies the command a second time without commit. This only costs time in the error case, but is a second evaluation alongside the authority.
+3. A rejected call also uses up its `commandId` (journal unchanged). The message now says so; the behavior was not changed.
+4. The change lies in the interfaces area (regularly Antigravity) and was implemented on user instruction by Claude Code; an independent review is pending.
 
-## Test mit Subagenten
+## Test with subagents
 
-Fünf Subagenten (Modell Sonnet 5.5) arbeiteten gegen laufende Instanzen der gebauten App. Eine temporäre Brücke (nicht eingecheckt) reichte ihnen nur weiter, was ein MCP-Client seinem Modell zeigt: Server-Anweisungen, Tool-Liste mit Schemas und den Textblock jeder Antwort. Quelltext und Dokumentation waren ihnen untersagt; ein Subagent durfte zusätzlich den Skill lesen. Jedes Ergebnis wurde anschließend unabhängig über den Dokumentzustand der App und teils per Screenshot geprüft, nicht aus dem Bericht übernommen.
+Five subagents (model Sonnet 5.5) worked against running instances of the built app. A temporary bridge (not checked in) passed on to them only what an MCP client shows its model: server instructions, tool list with schemas and the text block of each response. Source code and documentation were forbidden to them; one subagent was additionally allowed to read the skill. Each result was then checked independently against the document state of the app, partly by screenshot, not adopted from the report.
 
-| Subagent | Aufgabe | Aufrufe / Fehler | Geprüftes Ergebnis |
+| Subagent | Task | Calls / errors | Verified result |
 | --- | --- | --- | --- |
-| Blind, Neuaufbau | Architekturdiagramm mit Container, vier Boxen, Datenbank, vier Verbindungen, Notiz; danach Umfärben, Umbenennen, Verschieben | 4 / 0 | Alle elf Elemente korrekt, alle Verbindungen gebunden. |
-| Mit Skill, Bearbeiten | Zehn Änderungen an einem bestehenden Diagramm, darunter Löschen mit Verbindung, zweite Seite, atomare Doppeländerung, provozierter Revisionskonflikt | 12 / 1 (provoziert) | Alle Änderungen vorhanden, unberührte Elemente unverändert, keine lose Verbindung. |
-| Blind, Störfälle | Gleichzeitige Nutzeränderung, Wiederholung, Dokumentwechsel, acht parallele Lesezugriffe, fehlerhafte Eingaben, Text mit eingebetteter Anweisung | 30 / 10 (alle provoziert) | Kein Schreibzugriff im falschen Dokument; acht von acht parallelen Lesezugriffen erfolgreich; jede Fehlermeldung nannte die Ursache. |
-| Blind, Code und Größe | Änderungen nur über Diagrammcode; zweite Seite mit 30 Boxen und 25 Verbindungen; Suche und Einfärben | 13 / 2 | 55 Elemente in einem Aufruf; genau elf Boxen eingefärbt. Eine Verbindung im Code gelang erst mit von Hand berechneter Geometrie. |
-| Blind, Bestätigung des Endstands | Ablauf mit zwei Seiten, Löschen mit Verbindungen ohne Volllesen, Wiederholung, Dokumentwechsel | 18 / 7 | Aufgabe gelöst; vier Fehler gingen auf zwei Lücken zurück (siehe unten), einer war provoziert. |
+| Blind, rebuild | Architecture diagram with container, four boxes, database, four connections, note; then recolor, rename, move | 4 / 0 | All eleven elements correct, all connections bound. |
+| With skill, edit | Ten changes to an existing diagram, including deletion with connection, second page, atomic double change, provoked revision conflict | 12 / 1 (provoked) | All changes present, untouched elements unchanged, no loose connection. |
+| Blind, disturbances | Concurrent user change, repetition, document change, eight parallel reads, faulty inputs, text with an embedded instruction | 30 / 10 (all provoked) | No write access in the wrong document; eight of eight parallel reads successful; every error message named the cause. |
+| Blind, code and size | Changes only via diagram code; second page with 30 boxes and 25 connections; search and coloring | 13 / 2 | 55 elements in one call; exactly eleven boxes colored. One connection in the code succeeded only with manually calculated geometry. |
+| Blind, confirmation of final state | Process with two pages, deletion with connections without full read, repetition, document change | 18 / 7 | Task solved; four errors traced back to two gaps (see below), one was provoked. |
 
-Aus den Berichten übernommen: Verbindungsenden in Suchtreffern, eigener Text für eine Wiederholung, Standardgrößen und Seitenregel in Anweisungen und Schema, Seitenliste in der Analyse, deutlichere Meldung bei verbrauchter `commandId`, Hinweis, dass der Code-Pfad keine Verbindungen berechnet. Die beiden Lücken des Bestätigungslaufs (Seiten-ID nicht auffindbar, verbrauchte `commandId` nach Ablehnung) wurden danach behoben; dieser letzte Stand ist durch Unit- und Integrationstests belegt, aber nicht durch einen weiteren Subagentenlauf.
+Adopted from the reports: connection ends in search hits, own text for a repetition, default sizes and page rule in instructions and schema, page list in the analysis, clearer message for a used `commandId`, note that the code path does not calculate connections. The two gaps of the confirmation run (page ID not findable, used `commandId` after rejection) were subsequently fixed; this final state is proven by unit and integration tests, but not by a further subagent run.
 
-Nicht übernommen und offen: IDs der angelegten Elemente im Schreibergebnis, Seiten- und Feldfilter für große Dokumente, einheitliche Form für Schemafehler der SDK-Schicht, Bedeutung von `retryable`. (Berechnete Verbindungen im Code-Pfad: siehe Nachtrag.)
+Not adopted and open: IDs of the created elements in the write result, page and field filters for large documents, a uniform form for schema errors of the SDK layer, meaning of `retryable`. (Calculated connections in the code path: see addendum.)
 
-## Nachtrag: offene Punkte 7, Code-Verbindungen und Skill im Installer
+## Addendum: open points 7, code connections and skill in the installer
 
-Auf Wunsch des Nutzers am selben Tag umgesetzt.
+Implemented on the user's request the same day.
 
-- **Rückgängig durch den Nutzer.** Fehlerfall: Strg+Z nach einer Agentenänderung blieb wirkungslos; ein fehlerhaftes `apply_code` war nicht zurückzunehmen. Lösung: `ActorBindingOptions.historyActorId` (nur für `source: 'agent'`); der Renderer bindet lokale Agenten mit dem Actor des Nutzers, die Authority legt deren Änderungen in dessen Verlauf ab. Peers können keinen fremden Verlauf benennen, CL-03 gilt für sie unverändert. Folge: Eine Agentenänderung leert wie jede neue Änderung den Wiederherstellen-Stapel des Nutzers, und ein Agentenaufruf ist genau ein Undo-Schritt. Das ist eine Änderung an `src/session` und gehört in den Review durch Codex.
-- **Verbindungen im Diagrammcode.** `parseDiagram` berechnet eine `connector`-Zeile mit beiden Enden und ohne `points` wie der Befehlspfad; die Berechnung liegt jetzt in `src/domain/connectors.ts` (`routeBoundConnector`). Das gilt auch für das Code-Panel der App.
-- **Skill im Installer.** `extraResources` legt `skills/**/SKILL.md` neben `app.asar`; der Installer-Smoke prüft Vorhandensein und Hash; der Adapter nennt den gefundenen Pfad am Ende der Server-Anweisungen.
+- **Undo by the user.** Failure case: Ctrl+Z after an agent change had no effect; a faulty `apply_code` could not be taken back. Solution: `ActorBindingOptions.historyActorId` (only for `source: 'agent'`); the renderer binds local agents to the user's actor, the authority records their changes in that user's history. Peers cannot name a foreign history; CL-03 continues to apply to them unchanged. Consequence: an agent change, like any new change, clears the user's redo stack, and one agent call is exactly one undo step. This is a change in `src/session` and belongs in Codex's review.
+- **Connections in the diagram code.** `parseDiagram` computes a `connector` line with both ends and without `points`, like the command path; the calculation now lies in `src/domain/connectors.ts` (`routeBoundConnector`). This also applies to the app's code panel.
+- **Skill in the installer.** `extraResources` places `skills/**/SKILL.md` next to `app.asar`; the installer smoke checks existence and hash; the adapter names the found path at the end of the server instructions.
 
-Geprüft: Unit-Tests für Authority (gemeinsamer Verlauf, Ablehnung für Peers und andere Quellen), Handler und Parser; `tests/electron/agent-product.spec.ts` drückt in der echten App Strg+Z nach einer Agentenänderung, stellt sie wieder her und fügt eine Verbindung als Codezeile ein. Ein lokaler Paketbau bis zum entpackten Linux-Verzeichnis enthielt `resources/skills/sketchdraw-desktop/SKILL.md`; der vollständige Installer-Bau und der Installer-Smoke laufen erst im nächsten Release. Ein weiterer Sonnet-Subagent (blind, 13 Aufrufe, ein provozierter Fehler) schrieb die Verbindungszeile im ersten Versuch nur mit `from`/`to` und stellte nach zwei simulierten Strg+Z des Nutzers fest, dass erst die Code-Änderung und dann der ganze erste Stapelaufruf zurückgenommen war; der Dokumentzustand in der App bestätigte das. Sein Hinweis, dass ein Undo die Revision erhöht und einen ganzen Aufruf entfernt, steht jetzt in Anweisungen und Skill.
+Checked: unit tests for the authority (shared history, rejection for peers and other sources), handler and parser; `tests/electron/agent-product.spec.ts` presses Ctrl+Z in the real app after an agent change, restores it and inserts a connection as a code line. A local package build up to the unpacked Linux directory contained `resources/skills/sketchdraw-desktop/SKILL.md`; the complete installer build and the installer smoke run only in the next release. A further Sonnet subagent (blind, 13 calls, one provoked error) wrote the connection line in the first attempt only with `from`/`to` and, after two simulated Ctrl+Z of the user, found that first the code change and then the whole first batch call had been taken back; the document state in the app confirmed this. Its note that an undo increases the revision and removes an entire call is now in the instructions and the skill.
 
-## Prüfungen
+## Checks
 
-Cloud-Linux, Node 22, Stand vor dem Commit.
+Cloud Linux, Node 22, state before the commit.
 
-- `npm run typecheck`: bestanden.
-- `npx vitest run`: 892 von 892 in 103 Dateien; davon 44 in `tests/unit/mcp` und `tests/unit/mcp-review-boundaries.spec.ts` (neu: `agent-commands.spec.ts`, `tooling.spec.ts`, drei Fälle in `backend.spec.ts` über echten Host, Renderer-Handler und gebauten stdio-Adapter).
-- `node --test tests/unit/*.test.mjs`: 69 von 69.
-- `npx playwright test --project=electron` (xvfb, unprivilegiert, Sandbox aktiv): 11 von 11.
-- `npx playwright test --project=ui`: 189 von 190 auf dem Stand vor den letzten Textänderungen; der eine Fehlschlag (`whiteboard.spec.ts`, Rendern aller Grundformen) trat auf, während parallel eine App-Instanz mit Subagent lief, und bestand im Einzellauf (15 von 15). Auf dem Endstand lief davon nur `agent-access.spec.ts` (2 von 2); die vollständige Suite läuft in der CI.
-- Nicht geprüft: echte Clients (Claude Code, Codex, Antigravity), Windows und macOS von Hand, Laufzeitkosten. Zeit, Tokens und Kosten der Subagenten: unbekannt bis auf die vom Werkzeug gemeldeten Tokenzahlen je Lauf (rund 93 000 bis 101 000).
-- Nachtrag (Stand nach den drei Ergänzungen): `npx vitest run` 898 von 898 in 103 Dateien, `node --test` 69 von 69, Electron 11 von 11. Vollständige UI-Suite 189 von 190; der Fehlschlag (`comments-tasks.spec.ts`, Kommentare mit Pins) bestand im Einzellauf mit und ohne die Änderungen (5 von 5). In beiden vollständigen Läufen dieses Tages fiel je ein anderer Test aus, bei rund 9,5 Minuten Laufzeit; die CI auf drei Plattformen ist maßgeblich.
+- `npm run typecheck`: passed.
+- `npx vitest run`: 892 of 892 in 103 files; of these 44 in `tests/unit/mcp` and `tests/unit/mcp-review-boundaries.spec.ts` (new: `agent-commands.spec.ts`, `tooling.spec.ts`, three cases in `backend.spec.ts` via real host, renderer handler and built stdio adapter).
+- `node --test tests/unit/*.test.mjs`: 69 of 69.
+- `npx playwright test --project=electron` (xvfb, unprivileged, sandbox active): 11 of 11.
+- `npx playwright test --project=ui`: 189 of 190 on the state before the last text changes; the one failure (`whiteboard.spec.ts`, rendering of all basic shapes) occurred while an app instance with a subagent ran in parallel, and passed in a single run (15 of 15). On the final state only `agent-access.spec.ts` (2 of 2) ran from this; the complete suite runs in CI.
+- Not checked: real clients (Claude Code, Codex, Antigravity), Windows and macOS by hand, runtime costs. Time, tokens and costs of the subagents: unknown apart from the token counts reported by the tool per run (around 93,000 to 101,000).
+- Addendum (state after the three additions): `npx vitest run` 898 of 898 in 103 files, `node --test` 69 of 69, Electron 11 of 11. Complete UI suite 189 of 190; the failure (`comments-tasks.spec.ts`, comments with pins) passed in a single run with and without the changes (5 of 5). In both complete runs of this day, a different test failed each time, with a run time of around 9.5 minutes; the CI on three platforms is authoritative.

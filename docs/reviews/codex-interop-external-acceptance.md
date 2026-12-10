@@ -1,38 +1,38 @@
-# Echte Interop-Fremdprogrammprüfung — #12/#15
+# Real Interop Acceptance with External Programs — #12/#15
 
-17.10.2026, Codex (`setup_integration`). Ausgangsrevision `f8c55fb2d8250b236aa133609462894a402db40a` plus gezielte lokale Containerkorrektur und Prüfartefakte. Kein neuer Commit, Push oder Release durch diesen Agenten. Umgebung: macOS/Darwin arm64, Node v22.16.0, installierter Google Chrome **155.0.8059.82**, diagrams.net-Weboberfläche laut sichtbarem Hilfe-Menü **v32.5.4**.
+17.10.2026, Codex (`setup_integration`). Baseline revision `f8c55fb2d8250b236aa133609462894a402db40a` plus a targeted local container correction and test artifacts. No new commit, push or release by this agent. Environment: macOS/Darwin arm64, Node v22.16.0, installed Google Chrome **155.0.8059.82**, diagrams.net web app per the visible Help menu **v32.5.4**.
 
-## Vorgehen und bestätigte Ergebnisse
+## Procedure and confirmed results
 
-`node tests/fixtures/interop/generate-external.mjs` erzeugte ausschließlich eigene synthetische Prüfdaten: Container, Rechteck, Ellipse, Raute, gebundene Verbindung und Text. Export erfolgte mit den echten Funktionen aus `src/interop/`, inklusive eigener Metadaten. Keine Nutzerdatei wurde an einen fremden Dienst übertragen. Der erste Generatorlauf mit Node-Bundling scheiterte an einem dynamischen Bibliotheksimport; browserkompatibles Bundling der bereits browserreinen Adapter beseitigte das Generatorproblem. Keine Produktänderung war dafür nötig.
+`node tests/fixtures/interop/generate-external.mjs` produced only our own synthetic test data: container, rectangle, ellipse, diamond, bound connector and text. Export used the real functions from `src/interop/`, including our own metadata. No user file was transmitted to any external service. The first generator run with Node bundling failed on a dynamic library import; browser-compatible bundling of the already browser-pure adapters resolved the generator problem. No product change was needed for that.
 
-1. **SVG in echtem Chromium:** Unveränderte `sketchdraw-export.svg` über einen kurzlebigen, nur auf `127.0.0.1` gebundenen lokalen Server geöffnet. Screenshot und DOM bestätigen sechs sichtbare Texte, zwei Rechtecke einschließlich Containerrahmen, eine Ellipse, ein Polygon und eine Verbindung. `viewBox="23 23 714 434"`. Native Beschriftungen sind lesbar, einschließlich `label` ohne `text` und `text:''` mit Label-Fallback.
-2. **Export in diagrams.net:** Neuer eigener Prüftab unter `https://app.diagrams.net/`. Den echten `mxGraphModel`-Teil der exportierten Datei über **Extras → Diagramm bearbeiten → Anwenden** geladen. Rechteck, Ellipse, Raute, Verbindung und alle Beschriftungen erscheinen im Fremdprogramm als native bearbeitbare Objekte. Der Root-User-Object-Wrapper mit `sketchdrawInterop` wurde akzeptiert und beim echten Reexport erhalten.
-3. **Bearbeitung und echte Datei:** Rechteckbeschriftung in der Oberfläche doppelt angeklickt und zu `Edited in diagrams.net` geändert. Danach **Datei → Exportieren als → XML → Komprimiert → Exportieren → Herunterladen** verwendet. Die echte 2.620-Byte-Datei `diagrams-net-edited.drawio` unverändert aus Downloads übernommen.
-4. **Rückimport:** Der Test `external.spec.ts` importiert diese tatsächliche Fremdprogrammdatei. Sechs Elemente, geänderte Beschriftung und beide gebundenen Connectoranker bleiben erhalten. Der alte Text wird nicht wiederhergestellt; eingebettete Zusatzdaten werden wegen geänderter nativer Projektion mit `EMBEDDED_MODEL_STALE` verworfen.
+1. **SVG in real Chromium:** The unchanged `sketchdraw-export.svg` was opened via a short-lived local server bound only to `127.0.0.1`. Screenshot and DOM confirm six visible texts, two rectangles including the container frame, one ellipse, one polygon and one connector. `viewBox="23 23 714 434"`. Native labels are legible, including `label` without `text` and `text:''` with label fallback.
+2. **Export into diagrams.net:** New dedicated test tab at `https://app.diagrams.net/`. Loaded the real `mxGraphModel` part of the exported file via **Extras → Edit Diagram → Apply**. Rectangle, ellipse, diamond, connector and all labels appear in the external program as native editable objects. The root user-object wrapper with `sketchdrawInterop` was accepted and preserved on the real re-export.
+3. **Editing and the real file:** Double-clicked the rectangle label in the interface and changed it to `Edited in diagrams.net`. Then used **File → Export as → XML → Compressed → Export → Download**. The real 2,620-byte file `diagrams-net-edited.drawio` was taken unchanged from Downloads.
+4. **Re-import:** The test `external.spec.ts` imports this actual external-program file. Six elements, the changed label and both bound connector anchors are preserved. The old text is not restored; embedded additional data is discarded with `EMBEDDED_MODEL_STALE` because the native projection changed.
 
-## Gefundener und korrigierter Darstellungsfehler
+## Rendering defect found and corrected
 
-Die erste echte diagrams.net-Darstellung zeigte **keinen Rahmen und keine Füllung des Containers**: Der Export setzte `group`, und mxGraph zeichnet diesen Gruppentyp unsichtbar. Der Vorherbefund ist in `diagrams-net-loaded.jpg` sowie `sketchdraw-export-before-container-fix.drawio` erhalten. Root hat die gezielte Korrektur ausdrücklich freigegeben.
+The first real diagrams.net rendering showed **no frame and no fill for the container**: the export used `group`, and mxGraph draws this group type invisibly. The pre-fix state is preserved in `diagrams-net-loaded.jpg` and `sketchdraw-export-before-container-fix.drawio`. Root explicitly approved the targeted correction.
 
-`src/interop/export.ts` verwendet nun die normale native Rechteckform mit `container=1`; Stroke, Fill, Bounds und Elternbeziehungen bleiben bestehen. `verticalAlign=top` hält die Containerbeschriftung oberhalb der Kindobjekte. Die erste Kontrollansicht ohne diese zusätzliche Ausrichtung setzte den Titel mittig und überlagerte ein Kind; auch das wurde vor dem endgültigen Nachweis korrigiert.
+`src/interop/export.ts` now uses the normal native rectangle shape with `container=1`; stroke, fill, bounds and parent relationships remain. `verticalAlign=top` keeps the container label above the child objects. The first control view without this additional alignment centered the title and overlapped a child; that was also corrected before the final proof.
 
-Der tatsächliche korrigierte Export wurde erneut über den sichtbaren XML-Dialog geladen. **Rahmen, Füllung, Titel oben und unveränderte Kindpositionen visuell bestätigt**. Danach erneut mit diagrams.net als komprimierte Datei heruntergeladen (`diagrams-net-container-fixed.drawio`, 2.640 Bytes). Der Rückimport prüft Containerbounds `(40,40,680,320)`, Fill `#f7f9fc`, Stroke `#16243a` und Rechteckposition `(80,115)` mit Containerparent. Eine zusätzliche Regression erzeugt die portable Projektion **ohne** eigene Metadaten und prüft native Styles sowie lokale Kindkoordinaten `(40,75)`.
+The actually corrected export was loaded again via the visible XML dialog. **Frame, fill, title at top and unchanged child positions visually confirmed**. Then downloaded again from diagrams.net as a compressed file (`diagrams-net-container-fixed.drawio`, 2,640 bytes). The re-import checks container bounds `(40,40,680,320)`, fill `#f7f9fc`, stroke `#16243a` and rectangle position `(80,115)` with container parent. An additional regression produces the portable projection **without** our own metadata and checks native styles and local child coordinates `(40,75)`.
 
-## Prüfungen und Belege
+## Checks and evidence
 
-- `./node_modules/.bin/vitest run tests/unit/interop`: **35/35 bestanden**, drei Dateien, letzter Lauf 16:48:10, 353 ms; keine übersprungenen Tests. Enthält die drei neuen externen Prüfungen und die vorhandenen internen/Root-Regressionen.
-- `./node_modules/.bin/tsc --ignoreConfig --noEmit --strict --noUnusedLocals --noUnusedParameters --noUncheckedIndexedAccess --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023,DOM --types node src/interop/*.ts tests/unit/interop/*.spec.ts`: **bestanden**, Exit 0.
-- Dateien und Screenshots: `tests/fixtures/interop/external/`; Herkunftstabelle dort in `README.md`.
-- SHA-256 des echten ersten Downloads: `5c7f785c668c7f2d1e418cd3894931d67976a8f00b274225f80fff808069ded1`.
-- SHA-256 des echten finalen Downloads: `e677a05db4ddd75c1a090b5fe2fb06dfba4c2b93e07423dde21efb86fd198f94`.
+- `./node_modules/.bin/vitest run tests/unit/interop`: **35/35 passed**, three files, last run 16:48:10, 353 ms; no skipped tests. Includes the three new external checks and the existing internal/root regressions.
+- `./node_modules/.bin/tsc --ignoreConfig --noEmit --strict --noUnusedLocals --noUnusedParameters --noUncheckedIndexedAccess --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023,DOM --types node src/interop/*.ts tests/unit/interop/*.spec.ts`: **passed**, exit 0.
+- Files and screenshots: `tests/fixtures/interop/external/`; provenance table there in `README.md`.
+- SHA-256 of the real first download: `5c7f785c668c7f2d1e418cd3894931d67976a8f00b274225f80fff808069ded1`.
+- SHA-256 of the real final download: `e677a05db4ddd75c1a090b5fe2fb06dfba4c2b93e07423dde21efb86fd198f94`.
 
-![Korrigierter Container im tatsächlichen diagrams.net](../../tests/fixtures/interop/external/diagrams-net-container-fixed.jpg)
+![Corrected container in the actual diagrams.net](../../tests/fixtures/interop/external/diagrams-net-container-fixed.jpg)
 
-![Unveränderter SVG-Export im tatsächlichen Chromium](../../tests/fixtures/interop/external/chromium-svg.jpg)
+![Unchanged SVG export in the actual Chromium](../../tests/fixtures/interop/external/chromium-svg.jpg)
 
-## Genaue Grenzen
+## Exact limits
 
-Der verfügbare In-App-Browser war nicht nutzbar; geprüft wurde der vorhandene echte Chrome über Browsersteuerung. **Datei → Öffnen von → Gerät** erzeugte kein nutzbares Filechooser-Ereignis und keinen sichtbaren nativen Dateidialog. Der XML-Editor war der überprüfte Importweg. Daher wird kein bestandener Dateidialog-/Uploadtest behauptet. Die Beobachtung des Downloadereignisses lief ebenfalls in ein Timeout, obwohl Chrome die gewählten Dateien tatsächlich in Downloads gespeichert hatte; diese Existenz, Inhalte und Hashes wurden danach unabhängig geprüft.
+The available in-app browser was not usable; the existing real Chrome was checked via browser control. **File → Open from → Device** produced no usable file chooser event and no visible native file dialog. The XML editor was the verified import path. Therefore no passed file-dialog/upload test is claimed. Observation of the download event also ran into a timeout, although Chrome had actually saved the selected files to Downloads; this existence, content and hashes were checked independently afterwards.
 
-Dies ist eine begrenzte echte Abnahme der genannten sechs Elementarten und eines bearbeiteten Fremdprogrammexports. Sie ersetzt nicht die Gesamtproduktabnahme aller Bilder, Providericons, komplexen Textlayouts, mehrseitigen Dateien, aller Browser-/OS-Kombinationen oder der Electron-Dateidialoge. Schrift-/Labelplatzierung darf gemäß Exportbericht abweichen; getestet wurden sichtbare Daten, Grundgeometrie und Bearbeitbarkeit, keine Pixelgleichheit. Keine pauschale verlustfreie Konvertierung fremder Formate wird behauptet.
+This is a limited real acceptance of the six named element types and one edited external-program export. It does not replace the overall product acceptance of all images, provider icons, complex text layouts, multi-page files, all browser/OS combinations, or the Electron file dialogs. Font/label placement may deviate according to the export report; what was tested was visible data, basic geometry and editability, not pixel equality. No blanket lossless conversion of foreign formats is claimed.

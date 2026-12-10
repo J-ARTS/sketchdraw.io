@@ -1,16 +1,10 @@
-# Mermaid-Beispiele
+# Mermaid examples
 
-Die Flowchart- und Sequenzdiagramm-Beispiele von https://mermaid.js.org/syntax/all-examples.html (Mermaid, MIT-Lizenz),
-abgerufen am 22.11.2026; die Nummer im Dateinamen ist die Position auf der Seite. `tests/unit/renderer/mermaid-import.spec.ts`
-prüft, dass jedes davon als bearbeitbares Diagramm importiert wird.
+The flowchart and sequence diagram examples from https://mermaid.js.org/syntax/all-examples.html (Mermaid, MIT license), retrieved on 22.11.2026; the number in the file name is the position on the page. `tests/unit/renderer/mermaid-import.spec.ts` checks that each of them is imported as an editable diagram.
 
-## `all/`: alle 81 Beispiele der Seite
+## `all/`: all 81 examples of the page
 
-Die Seite wird aus dem Paket `@mermaid-js/examples` erzeugt (MIT). `all/` enthält die 81 Beispiele aus Version 2.1.0
-dieses Pakets, 34 Diagrammarten, als Text aus der Paketdatei gelesen (nicht ausgeführt); Dateiname: Diagrammart,
-laufende Nummer, Titel. Die sieben Flowchart- und Sequenz-Beispiele darin sind dieselben wie oben.
+The page is generated from the package `@mermaid-js/examples` (MIT). `all/` contains the 81 examples from version 2.1.0 of this package, 34 diagram types, read as text from the package file (not executed). File name: diagram type, running number, title. The seven flowchart and sequence examples in it are the same as the ones above.
 
-- `tests/unit/renderer/mermaid-image.spec.ts` prüft, dass Flowcharts und Sequenzdiagramme zu Formen werden und jede
-  andere Art an Mermaid geht (#279).
-- `tests/ui/mermaid-image.spec.ts` lässt Mermaid alle 74 übrigen Beispiele in der App zeichnen.
-
+- `tests/unit/renderer/mermaid-image.spec.ts` checks that flowcharts and sequence diagrams become shapes and that every other type goes to Mermaid (#279).
+- `tests/ui/mermaid-image.spec.ts` lets Mermaid draw all 74 remaining examples in the app.

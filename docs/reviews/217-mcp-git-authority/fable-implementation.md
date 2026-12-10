@@ -1,139 +1,95 @@
-# #217 – Autorität nach Git-/Datei-Ersetzung: Umsetzungsbericht
+# #217 – Authority after Git/file replacement: implementation report
 
-- Ticket: #217 (blockiert die Abnahme von #210). Run: Session `64f445c3-ea0d-4cab-9925-03e9d2364df9`.
-- Werkzeug: Claude Code, Modell `claude-fable-5-2` (angefordert: high). Zeit, Tokens, Kosten: unbekannt.
-- Arbeitsverzeichnis: nur `/Users/jeremyteichmann/.codex/worktrees/210-confluence-integration/de.sketchdraw.io`.
-- Nicht getan: Commit/Push, GitHub, Ledger/Graphify, native Tests, echte App, echter Tenant, Subagenten.
+- Ticket: #217 (blocks the acceptance of #210). Run: session `64f445c3-ea0d-4cab-9925-03e9d2364df9`.
+- Tool: Claude Code, model `claude-fable-5-2` (requested: high). Time, tokens, cost: unknown.
+- Working directory: only `/Users/jeremyteichmann/.codex/worktrees/210-confluence-integration/de.sketchdraw.io`.
+- Not done: commit/push, GitHub, ledger/Graphify, native tests, real app, real tenant, subagents.
 
-## Ergebnis in Kürze
+## Summary
 
-Die Ursache ist reproduziert und in `src/crdt/persistence.ts` behoben. Der Cache folgt jetzt nur noch dem
-Controller und schreibt nie mehr in ihn hinein. Unit-Regressionen, Typecheck und Build sind grün. Der native Test ist
-vorbereitet, aber **nicht ausgeführt**; die Abnahme in der echten App steht aus.
+The cause has been reproduced and fixed in `src/crdt/persistence.ts`. The cache now follows only the controller and never writes into it any more. Unit regressions, typecheck and build are green. The native test is prepared, but **not run**; acceptance in the real app is still outstanding.
 
-## Reproduktion (vor dem Fix)
+## Reproduction (before the fix)
 
-`npx vitest run --config vitest.config.ts tests/unit/renderer/document-cache.spec.ts` gegen den unveränderten Code:
+`npx vitest run --config vitest.config.ts tests/unit/renderer/document-cache.spec.ts` against the unchanged code:
 
-- Nach der Git-Ersetzung mit gleicher Dokument-ID stand im Controller der **alte** Stand aus dem Cache
-  (Titel `Local`, beide alten Elemente), Revision 1 statt 0. Der Git-Stand war vollständig überschrieben.
-- `SessionAccessError: AUTHORITY_DIVERGED` (`src/session/authority.ts:115`), auch aus `store.dispose()`.
-- MCP: `AgentAccessError: Application rejected access change.` (`electron/agent-access/host.ts:80`) bei der
-  Registrierung der neuen Sitzung.
-- Schreiben danach wirkungslos (`setTitle` änderte nichts).
+- After the Git replacement with the same document ID, the controller held the **old** state from the cache (title `Local`, both old elements), revision 1 instead of 0. The Git state had been completely overwritten.
+- `SessionAccessError: AUTHORITY_DIVERGED` (`src/session/authority.ts:115`), also from `store.dispose()`.
+- MCP: `AgentAccessError: Application rejected access change.` (`electron/agent-access/host.ts:80`) when registering the new session.
+- Writing afterwards was ineffective (`setTitle` changed nothing).
 
-Kontrolllauf der fertigen Tests gegen `git show HEAD:src/crdt/persistence.ts` (Datei kurz zurückgesetzt, danach
-wiederhergestellt): **5 fehlgeschlagen, 19 bestanden** (`/tmp/sketchdraw-217-fable-before.json`). Fehlgeschlagen:
-Git-Ersetzung, Schreiben nach Ersetzung, „ältere Cache-Fassung wird ersetzt", „Datei öffnen trotz Cache eines
-früheren Laufs" und der Abbau-Test (Timeout 5 s: `destroy()` kehrte nie zurück).
+Control run of the finished tests against `git show HEAD:src/crdt/persistence.ts` (file briefly reset, then restored): **5 failed, 19 passed** (`/tmp/sketchdraw-217-fable-before.json`). Failed: Git replacement, writing after replacement, "older cache version is replaced", "open file despite cache of an earlier run" and the teardown test (timeout 5 s: `destroy()` never returned).
 
-Wichtig für die Einordnung: Welcher von zwei unabhängigen CRDT-Ständen eine Zusammenführung gewinnt, hängt von den
-zufälligen Yjs-Client-IDs ab. Der Fehler trat deshalb pro Ersetzung nur in etwa der Hälfte der Fälle auf. Die Tests
-wiederholen die Ersetzung darum mehrfach (6 Runden); einzelne Tests können gegen den alten Code zufällig bestehen.
+Important for classification: which of two independent CRDT states wins a merge depends on the random Yjs client IDs. The error therefore occurred per replacement only in about half of the cases. The tests therefore repeat the replacement (6 rounds); individual tests may by chance pass against the old code.
 
-## Ursache
+## Cause
 
-1. `managedController` hängt `attachIndexedDbPersistence` unter `document:<id>` an und erzeugt sofort die Autorität.
-2. Die alte Persistenz las den Cache und wandte ihn per `controller.applyRemoteUpdate` direkt an, an der Autorität
-   vorbei. Zusätzlich war `y-indexeddb` live an `controller.ydoc` gebunden; es schreibt beim Binden und bei jeder
-   Verdichtung (ab 500 Updates) alles aus der Datenbank in das gebundene Dokument.
-3. Jede Installation (`install`) erzeugt mit `createCrdtController(document)` eine neue, unabhängige CRDT-Linie.
-   Der Cache derselben ID enthält die vorige Linie. Die Zusammenführung zweier Linien ist keine Wiederherstellung,
-   sondern ersetzt Schlüssel je nach Client-ID durch alte oder neue Werte.
-4. Folge: unangekündigte Controller-Änderung → `AUTHORITY_DIVERGED` → Autorität gestoppt → MCP-Registrierung
-   abgelehnt, Schließen antwortet `cancel`.
+1. `managedController` attaches `attachIndexedDbPersistence` under `document:<id>` and creates the authority immediately.
+2. The old persistence read the cache and applied it via `controller.applyRemoteUpdate` directly, bypassing the authority. In addition, `y-indexeddb` was bound live to `controller.ydoc`; on binding and at every compaction (from 500 updates) it writes everything from the database into the bound document.
+3. Every installation (`install`) creates with `createCrdtController(document)` a new, independent CRDT line. The cache of the same ID contains the previous line. Merging two lines is not a restoration, but replaces keys depending on the client ID with old or new values.
+4. Consequence: unannounced controller change → `AUTHORITY_DIVERGED` → authority stopped → MCP registration rejected, closing answers `cancel`.
 
-Das betraf nicht nur Git: Auch das erneute Öffnen derselben Datei nach einem Neustart lief in denselben Pfad.
+This affected not only Git: reopening the same file after a restart also ran into the same path.
 
-## Gewählte Semantik
+## Chosen semantics
 
-**Der Controller ist die Wahrheit, der Cache folgt ihm. Aus dem Cache gelangt nichts in einen Controller.**
+**The controller is the truth, the cache follows it. Nothing from the cache flows into a controller.**
 
-- `attachIndexedDbPersistence(controller, key)`: verwirft einen älteren Stand unter dem Schlüssel und schreibt den
-  Stand des Controllers hinein. Kein Import. Damit bleibt eine geöffnete, neu geöffnete oder von Git ersetzte Datei
-  exakt so, wie sie geladen wurde, und die Autorität sieht keine fremde Änderung.
-- `createPersistedCrdtController(key, fallback)` bleibt der ausdrückliche Wiederherstellungsweg: Er baut den
-  Controller **aus** dem Cache (gleiche Linie) und lässt den Cache dann stehen. Verhalten und bestehender Test
-  unverändert.
-- Technisch bindet `y-indexeddb` jetzt an eine Kopie des CRDT-Stands, die dem Controller über `updateV2` folgt, nie
-  an `controller.ydoc`. So ist der Rückweg strukturell ausgeschlossen, auch wenn eine zweite Verbindung (zweites
-  Fenster, gleiche ID) in dieselbe Datenbank schreibt. Nur „Datenbank leeren und direkt binden" hätte den Rückweg
-  beim Binden und bei der Verdichtung offen gelassen.
-- Abbau: `destroy()` beendet den Fluss sofort (synchron), meldet danach nichts mehr an den Controller und kehrt
-  auch dann zurück, wenn der Controller schon zerstört ist oder die Datenbank noch blockiert ist. Wird nur der
-  Controller zerstört, schließt der Cache sich selbst.
+- `attachIndexedDbPersistence(controller, key)`: discards an older state under the key and writes the controller's state into it. No import. Thus a file that is open, reopened or replaced by Git remains exactly as loaded, and the authority sees no foreign change.
+- `createPersistedCrdtController(key, fallback)` remains the explicit restoration path: it builds the controller **from** the cache (same line) and then leaves the cache in place. Behaviour and existing test unchanged.
+- Technically, `y-indexeddb` now binds to a copy of the CRDT state that follows the controller via `updateV2`, never to `controller.ydoc`. The return path is thereby structurally excluded, even if a second connection (second window, same ID) writes into the same database. Only "empty the database and bind directly" would have left the return path open during binding and compaction.
+- Teardown: `destroy()` ends the flow immediately (synchronously), subsequently reports nothing more to the controller, and returns even if the controller has already been destroyed or the database is still blocked. If only the controller is destroyed, the cache closes itself.
 
-Warum kein Warten auf `persistence.ready` vor der Autorität und keine Wiederholungen: Da nichts mehr aus dem Cache
-zurückfließt, gibt es keine Reihenfolgeabhängigkeit mehr. MCP und Schließen funktionieren ohne Änderung an
-`renderer-session.ts`, `WorkspacePage.vue`, `authority.ts` oder den Quit-Gates.
+Why no waiting for `persistence.ready` before the authority and no retries: since nothing flows back from the cache any more, there is no order dependency. MCP and closing work without changes to `renderer-session.ts`, `WorkspacePage.vue`, `authority.ts` or the quit gates.
 
-Ungespeicherte Änderungen: Der Schutz davor liegt unverändert vor `install` (Dialog „ungespeichert", kein
-automatisches Neuladen bei Entwürfen). Im Produkt las bisher nichts den Cache außer dem fehlerhaften Import;
-`createPersistedCrdtController` hat keinen Aufrufer im Produktcode.
+Unsaved changes: the protection against them is unchanged before `install` (dialog „ungespeichert“ (unsaved), no automatic reloading of drafts). In the product, nothing read the cache apart from the faulty import so far; `createPersistedCrdtController` has no caller in the product code.
 
-## Geänderte Dateien
+## Changed files
 
-| Datei | Änderung |
+| File | Change |
 | --- | --- |
-| `src/crdt/persistence.ts` | Einweg-Cache (`mirrorToCache`), kein Import, robuster Abbau; Wiederherstellung behält den Cache |
-| `src/crdt/types.ts` | nur Kommentare am `CrdtPersistenceHandle` |
-| `src/renderer/state/whiteboard.ts` | eine Kommentarzeile in `managedController`, keine Logikänderung |
-| `tests/unit/crdt.spec.ts` | 5 neue Tests „cache of a controller in use" |
-| `tests/unit/renderer/document-cache.spec.ts` | neu, 5 Tests über Store, Autorität, MCP und Schließen |
-| `tests/electron/confluence-live.spec.ts` | neuer nativer Test #217 angehängt, **nicht ausgeführt** |
+| `src/crdt/persistence.ts` | One-way cache (`mirrorToCache`), no import, robust teardown; restoration keeps the cache |
+| `src/crdt/types.ts` | Comments only on `CrdtPersistenceHandle` |
+| `src/renderer/state/whiteboard.ts` | One comment line in `managedController`, no logic change |
+| `tests/unit/crdt.spec.ts` | 5 new tests "cache of a controller in use" |
+| `tests/unit/renderer/document-cache.spec.ts` | New, 5 tests across store, authority, MCP and closing |
+| `tests/electron/confluence-live.spec.ts` | New native test for #217 appended, **not run** |
 
-Unverändert (Hash gleich `source-before.json`): `src/agent-access/renderer-session.ts`, `WorkspacePage.vue`,
-`src/session/authority.ts`, `electron/main.ts`, `tests/electron/confluence-fixture.ts`.
+Unchanged (hash equal to `source-before.json`): `src/agent-access/renderer-session.ts`, `WorkspacePage.vue`, `src/session/authority.ts`, `electron/main.ts`, `tests/electron/confluence-fixture.ts`.
 
 ## Tests
 
-Neu in `document-cache.spec.ts` (echter Store mit eigenem Controller, `fake-indexeddb`, echter `createAgentHost` und
-`connectAgent` wie in `renderer-session.spec.ts`; kein Discovery-Runtime-File):
+New in `document-cache.spec.ts` (real store with own controller, `fake-indexeddb`, real `createAgentHost` and `connectAgent` as in `renderer-session.spec.ts`; no discovery runtime file):
 
-- Git-Ersetzung mit gleicher ID, 6 Runden: Dokument exakt gleich der Datei, Revision 0, Autorität lesbar, kein
-  Fehlerhinweis, Schließanfrage wird mit `close` beantwortet.
-- Schreiben nach der Ersetzung; der Stand ist danach über `createPersistedCrdtController` wiederherstellbar.
-- MCP, 6 Runden: alter Grant `ACCESS_DENIED`, neuer Grant liest exakt den Git-Stand (Revision 0) und schreibt.
-- Datei öffnen, obwohl der Cache ungespeicherte Änderungen eines früheren Laufs hält, 6 Runden.
-- Schnelle Ersetzungen ohne Warten und Dokumentwechsel: kein Übersprechen; Cache hält die letzte Fassung.
+- Git replacement with the same ID, 6 rounds: document exactly equal to the file, revision 0, authority readable, no error notice, close request answered with `close`.
+- Writing after the replacement; the state is then restorable via `createPersistedCrdtController`.
+- MCP, 6 rounds: old grant `ACCESS_DENIED`, new grant reads exactly the Git state (revision 0) and writes.
+- Opening a file even though the cache holds unsaved changes from an earlier run, 6 rounds.
+- Quick replacements without waiting and document change: no cross-talk; cache holds the last version.
 
-Neu in `crdt.spec.ts`: ältere Cache-Fassung wird ersetzt statt gemischt (mit Autorität, 6 Runden); Änderungen vor
-und nach „bereit" inklusive Undo/Redo landen im Cache; Abbau zu sechs Zeitpunkten ohne späte Meldungen; ein
-abgelöster, weiterlebender Controller schreibt nicht mehr in den Cache; fremder Stand in derselben Datenbank
-erreicht den Controller nie (4 Runden).
+New in `crdt.spec.ts`: an older cache version is replaced rather than mixed (with authority, 6 rounds); changes before and after "ready", including undo/redo, land in the cache; teardown at six points in time without late notices; a detached, still living controller no longer writes into the cache; foreign state in the same database never reaches the controller (4 rounds).
 
-## Ausgeführte Befehle (nach dem Fix)
+## Commands run (after the fix)
 
-| Befehl | Ergebnis |
+| Command | Result |
 | --- | --- |
-| `npm run typecheck` | bestanden |
-| `npx vitest run --config vitest.config.ts tests/unit/crdt.spec.ts tests/unit/renderer/document-cache.spec.ts` | 24/24, viermal in Folge |
-| dieselben plus `tests/unit/crdt`, `renderer/{whiteboard,plugin-store,room-adopt,room-connection,room-permissions,guest-store,confluence-live-store}.spec.ts`, `mcp/renderer-session.spec.ts`, `mcp-review-boundaries.spec.ts`, `tests/unit/session`, `tests/unit/collaboration` | 43 Dateien, 427/427 |
-| `tests/unit/desktop-review.spec.ts`, `desktop-security.spec.ts`, `tests/unit/mcp`, `domain-review.spec.ts` | 9 Dateien, 69/69 |
-| `npm run build` | bestanden (`dist`, `dist-electron`, `dist-mcp`) |
+| `npm run typecheck` | passed |
+| `npx vitest run --config vitest.config.ts tests/unit/crdt.spec.ts tests/unit/renderer/document-cache.spec.ts` | 24/24, four times in a row |
+| the same plus `tests/unit/crdt`, `renderer/{whiteboard,plugin-store,room-adopt,room-connection,room-permissions,guest-store,confluence-live-store}.spec.ts`, `mcp/renderer-session.spec.ts`, `mcp-review-boundaries.spec.ts`, `tests/unit/session`, `tests/unit/collaboration` | 43 files, 427/427 |
+| `tests/unit/desktop-review.spec.ts`, `desktop-security.spec.ts`, `tests/unit/mcp`, `domain-review.spec.ts` | 9 files, 69/69 |
+| `npm run build` | passed (`dist`, `dist-electron`, `dist-mcp`) |
 
-Nicht ausgeführt: vollständige Unit-Suite, `test:ui`, `test:electron`, Storybook-Build.
+Not run: complete unit suite, `test:ui`, `test:electron`, Storybook build.
 
-Zwischenfehler während der Arbeit, alle in meinen Tests und behoben: ungültige Element-IDs mit Leerzeichen, ein
-Warten auf ein bereits gemeldetes „bereit", ein Vergleich mit `assets` (der Agent liest ohne Assets), ein direkter
-`dispatch` an der Autorität vorbei, falsches Feld `tone` statt `kind` (die Prüfung wäre sonst leer gewesen).
+Intermediate errors during the work, all in my tests and fixed: invalid element IDs with spaces, a wait for an already reported "ready", a comparison with `assets` (the agent reads without assets), a direct `dispatch` bypassing the authority, wrong field `tone` instead of `kind` (the check would otherwise have been empty).
 
-## Nativer Test für Root (vorbereitet)
+## Native test for root (prepared)
 
-`tests/electron/confluence-live.spec.ts`: „the local agent and a normal quit survive file and Git replacements of
-the open diagram, also after restart (#217)". Er nutzt das vorhandene Fixture mit eigenem Profil, eigener Session
-und eigenem Runtime-File (`<root>/agent-runtime/active-v1.json`; der Fixture-Einstieg verweigert jeden anderen Pfad)
-und den offiziellen SDK-Client über die `clientConfiguration` dieses Runtime-Files.
+`tests/electron/confluence-live.spec.ts`: "the local agent and a normal quit survive file and Git replacements of the open diagram, also after restart (#217)". It uses the existing fixture with its own profile, its own session and its own runtime file (`<root>/agent-runtime/active-v1.json`; the fixture entry point refuses any other path) and the official SDK client via the `clientConfiguration` of this runtime file.
 
-Ablauf: zeichnen, speichern, Git-Plugin über die UI aktivieren (Automatik aus), zwei Ersetzungen der Datei an Ort
-und Stelle, eine echte Git-Ersetzung (`git pull --ff-only` nach Commit aus zweitem Klon), jeweils: Canvas zeigt die
-Datei, neuer Grant, Agent liest Revision 0 mit exakter Breite. Danach Agent schreibt, speichern, **normales
-Beenden ohne Signal** (`app.quit()`, Prozess muss von selbst enden), Neustart, Datei öffnen, Agent liest, weitere
-Ersetzung, erneut normales Beenden.
+Sequence: draw, save, activate the Git plugin via the UI (automation off), two replacements of the file in place, one real Git replacement (`git pull --ff-only` after a commit from a second clone), each time: canvas shows the file, new grant, agent reads revision 0 with exact width. Then agent writes, save, **normal quit without signal** (`app.quit()`, the process must end by itself), restart, open file, agent reads, another replacement, again normal quit.
 
-Typgeprüft, aber nie gelaufen. Mögliche Stolperstellen: UI-Texte und Selektoren sind aus dem ersten Test
-übernommen; ob der Datei-Watcher nach Gits „löschen und neu anlegen" weitere Änderungen derselben Datei meldet, ist
-ungeprüft, deshalb liegt die Git-Ersetzung am Ende des ersten Laufs.
+Type-checked, but never run. Possible stumbling points: UI texts and selectors are taken from the first test; whether the file watcher reports further changes to the same file after Git's "delete and recreate" is unverified, which is why the Git replacement is at the end of the first run.
 
 ## Hashes (SHA-256)
 
@@ -144,34 +100,22 @@ fa3747dc91839da9cb3e308580c5df5ced12c0bf48472a99e04d50d60421dce6  src/renderer/s
 5933ec0308fbd6c57ecb4c939a4a84c234acb60a3417fedc3a174148ee2a0e7c  tests/unit/crdt.spec.ts
 cf8aba8df3e59a24854defdec298431955cd86a54007543854dbe42b9bafe5f8  tests/unit/renderer/document-cache.spec.ts
 3fe01caec1ee4b8ab603dcbed265c3568c740d34fc6d1cc89f3bdd52980c04a3  tests/electron/confluence-live.spec.ts
-1b9f18add79f28467d7cfa5e3bec57334219f45175c9f4093547b0f76fcd76db  src/agent-access/renderer-session.ts (unverändert)
-cfdfb294fbdec5e8b3b70a22121e39d22d3f30be7e414d71c47609caa3825d60  src/renderer/design-system/pages/WorkspacePage.vue (unverändert)
-fc98a538196537a4cf72b95a303752cb3afb540dc2958f0e2cc3f3d32665ed1d  src/session/authority.ts (unverändert)
-dcce42fad5ec3764edc15ce1f95f22460d02cde32385d8b692ae2a464fc1ba0b  electron/main.ts (unverändert)
-3477e116ade73304a6d1a6e631a02d77d47077671e668814886b1238bb25cb37  tests/electron/confluence-fixture.ts (unverändert)
-38c9998741ae28af2877f2de99155c4e66730b4e6b80813cc65fd8b9d50a2ee5  dist-electron/main.cjs (Build dieses Laufs)
-a4f86f229a0683fa7716766328873807032f704ac637167c1ad4b1d178332169  dist-mcp/server.cjs (Build dieses Laufs)
+1b9f18add79f28467d7cfa5e3bec57334219f45175c9f4093547b0f76fcd76db  src/agent-access/renderer-session.ts (unchanged)
+cfdfb294fbdec5e8b3b70a22121e39d22d3f30be7e414d71c47609caa3825d60  src/renderer/design-system/pages/WorkspacePage.vue (unchanged)
+fc98a538196537a4cf72b95a303752cb3afb540dc2958f0e2cc3f3d32665ed1d  src/session/authority.ts (unchanged)
+dcce42fad5ec3764edc15ce1f95f22460d02cde32385d8b692ae2a464fc1ba0b  electron/main.ts (unchanged)
+3477e116ade73304a6d1a6e631a02d77d47077671e668814886b1238bb25cb37  tests/electron/confluence-fixture.ts (unchanged)
+38c9998741ae28af2877f2de99155c4e66730b4e6b80813cc65fd8b9d50a2ee5  dist-electron/main.cjs (build of this run)
+a4f86f229a0683fa7716766328873807032f704ac637167c1ad4b1d178332169  dist-mcp/server.cjs (build of this run)
 ```
 
-## Grenzen und offene Punkte
+## Limits and open points
 
-- **Keine native und keine echte Abnahme.** Belegt ist das Verhalten nur in Unit-Tests mit `fake-indexeddb`.
-  Verhalten von Chromiums IndexedDB (Löschen bei offener Verbindung) ist nicht nativ geprüft.
-- **Speicher:** Der CRDT-Stand liegt je verwaltetem Dokument doppelt im Speicher (Controller und Cache-Kopie),
-  eingebettete Bilder eingeschlossen. Das ist der Preis für den strukturell ausgeschlossenen Rückweg.
-- **Zweites Fenster mit gleicher Dokument-ID:** Das Löschen der Datenbank wartet, bis die andere Verbindung
-  schließt. Solange bleibt der Cache des zweiten Fensters im Zustand „loading"; Dokument, Autorität und Abbau
-  sind davon nicht betroffen (getestet).
-- **Verhaltensänderung bei Räumen:** Ein übernommenes Raumdokument ersetzt jetzt den lokalen Cache derselben ID.
-  Vorher wurde ein lokaler Cache in das Raumdokument gemischt. Gast-Einschränkungen und der Pfad ohne lokalen
-  Controller (`GuestSession`) sind unverändert.
-- **Ungespeicherter Stand nach Absturz:** Er bleibt im Cache, bis ein Dokument derselben ID installiert wird;
-  dann gilt die Datei. Ein Wiederherstellungsdialog existiert im Produkt nicht; er müsste den Cache vor `install`
-  über `createPersistedCrdtController` lesen.
-- **Bestehender Cache im echten Profil:** keine Migration nötig; beim nächsten Öffnen wird die Datenbank des
-  Dokuments ersetzt.
-- Beobachtet, nicht geändert: `store.dispose()` wirft bei einer bereits gestoppten Autorität `AUTHORITY_DIVERGED`;
-  `WorkspacePage` verschluckt eine abgelehnte MCP-Registrierung weiterhin. Beides tritt nach dem Fix in diesem
-  Ablauf nicht mehr auf. Verwaiste Cache-Datenbanken unbenannter Dokumente sammeln sich wie bisher an.
-- `docs/architecture.md` (Zeile 76) beschreibt den Cache weiter nur als „Recovery-Cache"; die Einweg-Regel steht
-  bisher nur im Code. Graphify, Ledger und Ticket sind nicht nachgeführt (Root).
+- **No native and no real acceptance.** Only the behaviour in unit tests with `fake-indexeddb` is proven. The behaviour of Chromium's IndexedDB (deletion while the connection is open) is not natively checked.
+- **Memory:** The CRDT state lies twice in memory per managed document (controller and cache copy), embedded images included. That is the price for the structurally excluded return path.
+- **Second window with the same document ID:** Deleting the database waits until the other connection closes. While it does, the cache of the second window remains in the "loading" state; document, authority and teardown are not affected by this (tested).
+- **Behavioural change for rooms:** An adopted room document now replaces the local cache of the same ID. Previously a local cache was mixed into the room document. Guest restrictions and the path without a local controller (`GuestSession`) are unchanged.
+- **Unsaved state after crash:** It remains in the cache until a document with the same ID is installed; then the file applies. A recovery dialog does not exist in the product; it would have to read the cache before `install` via `createPersistedCrdtController`.
+- **Existing cache in the real profile:** no migration needed; on the next opening the database of the document is replaced.
+- Observed, not changed: `store.dispose()` throws `AUTHORITY_DIVERGED` if an authority has already been stopped; `WorkspacePage` still swallows a rejected MCP registration. Both no longer occur in this sequence after the fix. Orphaned cache databases of unnamed documents continue to accumulate as before.
+- `docs/architecture.md` (line 76) still describes the cache only as "recovery cache"; the one-way rule so far stands only in the code. Graphify, ledger and ticket are not updated (root).

@@ -57,19 +57,182 @@ const EN: Readonly<Record<string, string>> = {
   'Die Installation wurde abgebrochen.': 'The installation was cancelled.',
 };
 
+const ES: Readonly<Record<string, string>> = {
+  'Datei': "Archivo",
+  'Öffnen…': "Abrir…",
+  'Speichern': "Guardar",
+  'Speichern unter…': "Guardar como…",
+  'Bearbeiten': "Editar",
+  'Rückgängig': "Deshacer",
+  'Wiederholen': "Rehacer",
+  'Sketchdraw-Dokument öffnen': "Abrir documento de Sketchdraw",
+  'Sketchdraw-Dokument speichern unter': "Guardar documento de Sketchdraw como",
+  'Ansicht': "Ver",
+  'Fenster schließen': "Cerrar ventana",
+  'Ausschneiden': "Cortar",
+  'Kopieren': "Copiar",
+  'Einfügen': "Pegar",
+  'Alles auswählen': "Seleccionar todo",
+  'Originalgröße': "Tamaño real",
+  'Vergrößern': "Acercar",
+  'Verkleinern': "Alejar",
+  'Vollbild': "Pantalla completa",
+  'Hilfe': "Ayuda",
+  'Über Sketchdraw': "Acerca de Sketchdraw",
+  'Nach Updates suchen…': "Buscar actualizaciones…",
+  'Sketchdraw ausblenden': "Ocultar Sketchdraw",
+  'Andere ausblenden': "Ocultar otras",
+  'Alle einblenden': "Mostrar todo",
+  'Sketchdraw beenden': "Salir de Sketchdraw",
+  'Sketchdraw {version} ist verfügbar': "Sketchdraw {version} está disponible",
+  'Installiert ist Version {current}. Sketchdraw lädt die neue Version, prüft sie gegen die Prüfsumme des Releases und startet danach neu.': "La versión instalada es la {current}. Sketchdraw descarga la nueva versión, la comprueba con la suma de verificación de la publicación y después se reinicia.",
+  'Installiert ist Version {current}. Diese Installation kann sich nicht selbst ersetzen; die neue Version liegt auf der Release-Seite.': "La versión instalada es la {current}. Esta instalación no puede reemplazarse a sí misma; la nueva versión está en la página de la publicación.",
+  'Jetzt aktualisieren': "Actualizar ahora",
+  'Später': "Más tarde",
+  'Versionshinweise': "Notas de la versión",
+  'Release-Seite öffnen': "Abrir la página de la publicación",
+  'Skill für KI-Agenten einrichten?': "¿Configurar el skill para agentes de IA?",
+  'Sketchdraw kann seine Anleitung für KI-Agenten in deren Skill-Ordner legen und bei jedem Update erneuern. Es schreibt nur in den eigenen Ordner „sketchdraw-desktop“:': "Sketchdraw puede colocar su guía para agentes de IA en sus carpetas de skills y renovarla con cada actualización. Solo escribe en su propia carpeta «sketchdraw-desktop»:",
+  'In den Einstellungen lässt sich das jederzeit ändern.': "Puedes cambiarlo en los ajustes en cualquier momento.",
+  'Einrichten': "Configurar",
+  'Nicht einrichten': "No configurar",
+  'Schließen': "Cerrar",
+  'Sketchdraw ist aktuell': "Sketchdraw está actualizado",
+  'Version {current} ist die neueste veröffentlichte Version.': "La versión {current} es la última versión publicada.",
+  'Diese Kopie wurde aus den Quellen gestartet (Version {current}). Es gibt keine neuere veröffentlichte Version.': "Esta copia se inició desde el código fuente (versión {current}). No hay ninguna versión publicada más reciente.",
+  'Diese Kopie kann nicht nach Updates suchen': "Esta copia no puede buscar actualizaciones",
+  'Updates gibt es für die installierte App. Die neueste Version liegt auf der Release-Seite.': "Las actualizaciones existen para la app instalada. La última versión está en la página de la publicación.",
+  'Das Update ist fehlgeschlagen': "La actualización ha fallado",
+  'GitHub war nicht erreichbar. Versuche es später noch einmal.': "No se pudo acceder a GitHub. Inténtalo de nuevo más tarde.",
+  'Das neueste Release ließ sich nicht lesen.': "No se pudo leer la última publicación.",
+  'Die geladene Datei passt nicht zur Prüfsumme des Releases und wurde verworfen.': "El archivo descargado no coincide con la suma de verificación de la publicación y se descartó.",
+  'Die neue Version ließ sich nicht installieren. Auf der Release-Seite kannst du sie von Hand laden.': "No se pudo instalar la nueva versión. Puedes descargarla manualmente desde la página de la publicación.",
+  'Die Installation wurde abgebrochen.': "Se canceló la instalación.",
+};
+
+const FR: Readonly<Record<string, string>> = {
+  'Datei': "Fichier",
+  'Öffnen…': "Ouvrir…",
+  'Speichern': "Enregistrer",
+  'Speichern unter…': "Enregistrer sous…",
+  'Bearbeiten': "Édition",
+  'Rückgängig': "Annuler",
+  'Wiederholen': "Rétablir",
+  'Sketchdraw-Dokument öffnen': "Ouvrir un document Sketchdraw",
+  'Sketchdraw-Dokument speichern unter': "Enregistrer le document Sketchdraw sous",
+  'Ansicht': "Affichage",
+  'Fenster schließen': "Fermer la fenêtre",
+  'Ausschneiden': "Couper",
+  'Kopieren': "Copier",
+  'Einfügen': "Coller",
+  'Alles auswählen': "Tout sélectionner",
+  'Originalgröße': "Taille réelle",
+  'Vergrößern': "Zoom avant",
+  'Verkleinern': "Zoom arrière",
+  'Vollbild': "Plein écran",
+  'Hilfe': "Aide",
+  'Über Sketchdraw': "À propos de Sketchdraw",
+  'Nach Updates suchen…': "Rechercher des mises à jour…",
+  'Sketchdraw ausblenden': "Masquer Sketchdraw",
+  'Andere ausblenden': "Masquer les autres",
+  'Alle einblenden': "Tout afficher",
+  'Sketchdraw beenden': "Quitter Sketchdraw",
+  'Sketchdraw {version} ist verfügbar': "Sketchdraw {version} est disponible",
+  'Installiert ist Version {current}. Sketchdraw lädt die neue Version, prüft sie gegen die Prüfsumme des Releases und startet danach neu.': "La version {current} est installée. Sketchdraw télécharge la nouvelle version, la vérifie avec la somme de contrôle de la publication, puis redémarre.",
+  'Installiert ist Version {current}. Diese Installation kann sich nicht selbst ersetzen; die neue Version liegt auf der Release-Seite.': "La version {current} est installée. Cette installation ne peut pas se remplacer elle-même ; la nouvelle version se trouve sur la page de la publication.",
+  'Jetzt aktualisieren': "Mettre à jour maintenant",
+  'Später': "Plus tard",
+  'Versionshinweise': "Notes de version",
+  'Release-Seite öffnen': "Ouvrir la page de la publication",
+  'Skill für KI-Agenten einrichten?': "Configurer le skill pour les agents IA ?",
+  'Sketchdraw kann seine Anleitung für KI-Agenten in deren Skill-Ordner legen und bei jedem Update erneuern. Es schreibt nur in den eigenen Ordner „sketchdraw-desktop“:': "Sketchdraw peut placer son guide pour les agents IA dans leurs dossiers de skills et le renouveler à chaque mise à jour. Il écrit uniquement dans son propre dossier « sketchdraw-desktop » :",
+  'In den Einstellungen lässt sich das jederzeit ändern.': "Vous pouvez modifier cela à tout moment dans les paramètres.",
+  'Einrichten': "Configurer",
+  'Nicht einrichten': "Ne pas configurer",
+  'Schließen': "Fermer",
+  'Sketchdraw ist aktuell': "Sketchdraw est à jour",
+  'Version {current} ist die neueste veröffentlichte Version.': "La version {current} est la dernière version publiée.",
+  'Diese Kopie wurde aus den Quellen gestartet (Version {current}). Es gibt keine neuere veröffentlichte Version.': "Cette copie a été lancée depuis les sources (version {current}). Il n’existe aucune version publiée plus récente.",
+  'Diese Kopie kann nicht nach Updates suchen': "Cette copie ne peut pas rechercher de mises à jour",
+  'Updates gibt es für die installierte App. Die neueste Version liegt auf der Release-Seite.': "Les mises à jour existent pour l’application installée. La dernière version se trouve sur la page de la publication.",
+  'Das Update ist fehlgeschlagen': "La mise à jour a échoué",
+  'GitHub war nicht erreichbar. Versuche es später noch einmal.': "GitHub est inaccessible. Réessayez plus tard.",
+  'Das neueste Release ließ sich nicht lesen.': "Impossible de lire la dernière publication.",
+  'Die geladene Datei passt nicht zur Prüfsumme des Releases und wurde verworfen.': "Le fichier téléchargé ne correspond pas à la somme de contrôle de la publication et a été rejeté.",
+  'Die neue Version ließ sich nicht installieren. Auf der Release-Seite kannst du sie von Hand laden.': "Impossible d’installer la nouvelle version. Vous pouvez la télécharger manuellement depuis la page de la publication.",
+  'Die Installation wurde abgebrochen.': "L’installation a été annulée.",
+};
+
+const PT: Readonly<Record<string, string>> = {
+  'Datei': "Arquivo",
+  'Öffnen…': "Abrir…",
+  'Speichern': "Salvar",
+  'Speichern unter…': "Salvar como…",
+  'Bearbeiten': "Editar",
+  'Rückgängig': "Desfazer",
+  'Wiederholen': "Refazer",
+  'Sketchdraw-Dokument öffnen': "Abrir documento do Sketchdraw",
+  'Sketchdraw-Dokument speichern unter': "Salvar documento do Sketchdraw como",
+  'Ansicht': "Exibir",
+  'Fenster schließen': "Fechar janela",
+  'Ausschneiden': "Recortar",
+  'Kopieren': "Copiar",
+  'Einfügen': "Colar",
+  'Alles auswählen': "Selecionar tudo",
+  'Originalgröße': "Tamanho real",
+  'Vergrößern': "Aumentar zoom",
+  'Verkleinern': "Diminuir zoom",
+  'Vollbild': "Tela cheia",
+  'Hilfe': "Ajuda",
+  'Über Sketchdraw': "Sobre o Sketchdraw",
+  'Nach Updates suchen…': "Verificar atualizações…",
+  'Sketchdraw ausblenden': "Ocultar o Sketchdraw",
+  'Andere ausblenden': "Ocultar outros",
+  'Alle einblenden': "Mostrar tudo",
+  'Sketchdraw beenden': "Sair do Sketchdraw",
+  'Sketchdraw {version} ist verfügbar': "O Sketchdraw {version} está disponível",
+  'Installiert ist Version {current}. Sketchdraw lädt die neue Version, prüft sie gegen die Prüfsumme des Releases und startet danach neu.': "A versão instalada é a {current}. O Sketchdraw baixa a nova versão, confere-a com a soma de verificação da publicação e depois reinicia.",
+  'Installiert ist Version {current}. Diese Installation kann sich nicht selbst ersetzen; die neue Version liegt auf der Release-Seite.': "A versão instalada é a {current}. Esta instalação não pode substituir a si mesma; a nova versão está na página da publicação.",
+  'Jetzt aktualisieren': "Atualizar agora",
+  'Später': "Mais tarde",
+  'Versionshinweise': "Notas da versão",
+  'Release-Seite öffnen': "Abrir a página da publicação",
+  'Skill für KI-Agenten einrichten?': "Configurar o skill para agentes de IA?",
+  'Sketchdraw kann seine Anleitung für KI-Agenten in deren Skill-Ordner legen und bei jedem Update erneuern. Es schreibt nur in den eigenen Ordner „sketchdraw-desktop“:': "O Sketchdraw pode colocar seu guia para agentes de IA nas pastas de skills deles e renová-lo a cada atualização. Ele grava apenas na própria pasta “sketchdraw-desktop”:",
+  'In den Einstellungen lässt sich das jederzeit ändern.': "Você pode alterar isso nas configurações a qualquer momento.",
+  'Einrichten': "Configurar",
+  'Nicht einrichten': "Não configurar",
+  'Schließen': "Fechar",
+  'Sketchdraw ist aktuell': "O Sketchdraw está atualizado",
+  'Version {current} ist die neueste veröffentlichte Version.': "A versão {current} é a última versão publicada.",
+  'Diese Kopie wurde aus den Quellen gestartet (Version {current}). Es gibt keine neuere veröffentlichte Version.': "Esta cópia foi iniciada a partir do código-fonte (versão {current}). Não há nenhuma versão publicada mais recente.",
+  'Diese Kopie kann nicht nach Updates suchen': "Esta cópia não pode verificar atualizações",
+  'Updates gibt es für die installierte App. Die neueste Version liegt auf der Release-Seite.': "Existem atualizações para o app instalado. A última versão está na página da publicação.",
+  'Das Update ist fehlgeschlagen': "A atualização falhou",
+  'GitHub war nicht erreichbar. Versuche es später noch einmal.': "Não foi possível acessar o GitHub. Tente novamente mais tarde.",
+  'Das neueste Release ließ sich nicht lesen.': "Não foi possível ler a última publicação.",
+  'Die geladene Datei passt nicht zur Prüfsumme des Releases und wurde verworfen.': "O arquivo baixado não corresponde à soma de verificação da publicação e foi descartado.",
+  'Die neue Version ließ sich nicht installieren. Auf der Release-Seite kannst du sie von Hand laden.': "Não foi possível instalar a nova versão. Você pode baixá-la manualmente na página da publicação.",
+  'Die Installation wurde abgebrochen.': "A instalação foi cancelada.",
+};
+
 /** The app language reported by the renderer; until then the operating system language decides. */
-let chosen: 'de' | 'en' | null = null;
-export function setNativeLanguage(language: 'de' | 'en'): void { chosen = language; }
-export function nativeLanguage(): 'de' | 'en' {
+export type NativeLanguage = 'de' | 'en' | 'es' | 'fr' | 'pt';
+const TRANSLATIONS: Readonly<Record<Exclude<NativeLanguage, 'de'>, Readonly<Record<string, string>>>> = { en: EN, es: ES, fr: FR, pt: PT };
+let chosen: NativeLanguage | null = null;
+export function setNativeLanguage(language: NativeLanguage): void { chosen = language; }
+export function nativeLanguage(): NativeLanguage {
   if (chosen) return chosen;
   let locale = 'de';
   try { locale = app?.getLocale() ?? 'de'; } catch { /* app not ready: keep the German source text */ }
-  return locale.toLowerCase().startsWith('en') ? 'en' : 'de';
+  const code = locale.toLowerCase().slice(0, 2);
+  return code === 'en' || code === 'es' || code === 'fr' || code === 'pt' ? code : 'de';
 }
 
 /** `{name}` placeholders are filled from `params`; the German text is the key. */
 export function nativeText(german: string, params?: Readonly<Record<string, string>>): string {
-  const text = nativeLanguage() === 'en' ? EN[german] ?? german : german;
+  const language = nativeLanguage();
+  const text = language === 'de' ? german : TRANSLATIONS[language][german] ?? EN[german] ?? german;
   return params ? text.replace(/\{(\w+)\}/g, (match, name: string) => params[name] ?? match) : text;
 }
 

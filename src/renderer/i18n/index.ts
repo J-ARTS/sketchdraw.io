@@ -1,25 +1,39 @@
 import { ref } from 'vue';
 import { MESSAGES, shortcutGroupKey, type MessageParams } from './de';
 import { EN } from './en';
+import { ES } from './es';
+import { FR } from './fr';
+import { PT } from './pt';
 
-export type Locale = 'de' | 'en';
+export type Locale = 'de' | 'en' | 'es' | 'fr' | 'pt';
 export type { MessageParams };
 
 /** The active UI language. Templates call `t()` while rendering, so changing it re-renders every translated text. */
 export const locale = ref<Locale>('de');
 export function setLocale(next: Locale): void { locale.value = next; }
 
-/** `de-DE` / `en-US`: the Intl locale for dates, relative times and sorting. */
-export function intlLocale(): string { return locale.value === 'en' ? 'en-US' : 'de-DE'; }
+const INTL: Readonly<Record<Locale, string>> = { de: 'de-DE', en: 'en-US', es: 'es-ES', fr: 'fr-FR', pt: 'pt-BR' };
+/** The translations of every language but German (the source language); a text without one falls back to English. */
+const CATALOGS: Readonly<Record<Exclude<Locale, 'de'>, Readonly<Record<string, string>>>> = { en: EN, es: ES, fr: FR, pt: PT };
+
+/** `de-DE` / `en-US` / `es-ES` / `fr-FR` / `pt-BR`: the Intl locale for dates, relative times and sorting. */
+export function intlLocale(): string { return INTL[locale.value]; }
+
+/** The text of a key or German source text in the active language; `undefined` in German or when nothing is known. */
+function translated(key: string, german: string): string | undefined {
+  if (locale.value === 'de') return undefined;
+  const catalog = CATALOGS[locale.value];
+  return catalog[key] ?? catalog[german] ?? EN[key] ?? EN[german];
+}
 
 /**
  * Translates a message. The key is either a catalog id (`file.save`) or the German source text itself
- * (`Schließen`), so unknown text stays readable. German is the source language; `en.ts` maps both id and
- * German text to English. Placeholders use `{name}`.
+ * (`Schließen`), so unknown text stays readable. German is the source language; `en.ts`, `es.ts`, `fr.ts` and `pt.ts` map both id and
+ * German text to their language, and a text missing there is shown in English. Placeholders use `{name}`.
  */
 export function t(key: string, params?: MessageParams): string {
   const german = (MESSAGES as Readonly<Record<string, string>>)[key] ?? key;
-  const text = locale.value === 'en' ? (EN[key] ?? EN[german] ?? german) : german;
+  const text = translated(key, german) ?? german;
   if (!params) return text;
   return text.replace(/\{(\w+)\}/g, (match: string, name: string) => {
     const value = params[name];
@@ -45,8 +59,8 @@ function messagePatterns(): Array<{ regex: RegExp; names: string[]; german: stri
  * against the `{name}` templates in en.ts. Unknown text is returned unchanged.
  */
 export function tm(message: string): string {
-  if (locale.value !== 'en' || message === '') return message;
-  const exact = EN[message];
+  if (locale.value === 'de' || message === '') return message;
+  const exact = translated(message, message);
   if (exact !== undefined) return exact;
   for (const { regex, names, german } of messagePatterns()) {
     const match = regex.exec(message);

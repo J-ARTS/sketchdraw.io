@@ -1,37 +1,37 @@
-# Begrenzter Fable-Nachreview: Plugins — 13.11.2026
+# Limited Fable follow-up review: plugins — 13.11.2026
 
-Unveränderter Originalbericht, tatsächliches Modell `claude-fable-5-2`, `high`, read-only. Die zwei Befunde wurden anschließend korrigiert; Auflösung im Auditbericht.
+Unchanged original report, actual model `claude-fable-5-2`, `high`, read-only. The two findings were subsequently corrected; resolution in the audit report.
 
 ---
 
-Nachreview nur gelesen, nichts ausgeführt. Graphify konnte ich mit dem Read-Werkzeug nicht aufrufen. Es bleiben ein P1 und ein P2, beide in den Korrekturen selbst.
+Follow-up review only read, nothing executed. I could not invoke graphify with the Read tool. One P1 and one P2 remain, both in the corrections themselves.
 
-## Verbliebene Befunde
+## Remaining findings
 
-**P1 – Der Loader ist strenger als der Schreiber: ein von der App selbst geschriebener Store sperrt nach Neustart alle Profile** (`electron/plugin-service.ts:141` gegen `:548`)
+**P1 – The loader is stricter than the writer: a store written by the app itself locks all profiles after restart** (`electron/plugin-service.ts:141` against `:548`)
 
-- **Ursache:** `configureGit` übernimmt `credentialRemoteUrl` ungeprüft aus `git remote get-url` (Zeile 548). Beim Laden läuft derselbe Wert durch `normalizeGitRemoteUrl` (Zeile 141).
-- **Fehlerfall:** Token-Modus, kein Remote-URL-Feld, bestehendes Repo mit `https://user@bitbucket.org/team/repo.git` (Bitbuckets Standard-Clone-URL) oder `http://gitlab.intern/...`. Speichern gelingt, die Variante mit Benutzername funktioniert sogar zur Laufzeit.
-- **Auswirkung:** Beim nächsten Start wirft der Loader, der gesamte Store gilt als `invalid-data`, und alle Profile erscheinen als Standard und sind gesperrt, bis jemand das JSON von Hand repariert. Das trifft auch bereits vorhandene Stores mit solchen Werten.
-- **Korrektur:** Die erkannte URL in Zeile 548 mit derselben Funktion prüfen und bei Verstoß nicht binden oder vor dem Speichern ablehnen. In Zeile 141 `credentialRemoteUrl` nur als begrenzten String prüfen, da es ein reiner Vergleichsschlüssel ist.
-- **Regressionstest:** `runGit` liefert `https://user@host/repo.git`, konfigurieren, neue Service-Instanz lädt ohne `configurationIssue`.
+- **Cause:** `configureGit` takes over `credentialRemoteUrl` unchecked from `git remote get-url` (line 548). On loading, the same value passes through `normalizeGitRemoteUrl` (line 141).
+- **Failure case:** Token mode, no remote URL field, existing repository with `https://user@bitbucket.org/team/repo.git` (Bitbucket's standard clone URL) or `http://gitlab.intern/...`. Saving succeeds; the variant with user name even works at runtime.
+- **Impact:** At the next start the loader throws, the entire store counts as `invalid-data`, and all profiles appear as default and are locked until someone repairs the JSON by hand. This also affects stores that already exist with such values.
+- **Correction:** Check the detected URL in line 548 with the same function and, on violation, do not bind it or reject it before saving. In line 141, check `credentialRemoteUrl` only as a bounded string, since it is a pure comparison key.
+- **Regression test:** `runGit` returns `https://user@host/repo.git`, configure, new service instance loads without `configurationIssue`.
 
-**P2 – Die Vorprüfung in `configureGit` läuft außerhalb der `storeQueue` und kann eine falsche, klebrige `external-change`-Sperre auslösen** (`:527`, `:295-304`)
+**P2 – The pre-check in `configureGit` runs outside the `storeQueue` and can trigger a wrong, sticky `external-change` lock** (`:527`, `:295-304`)
 
-- **Fehlerfall:** Die Vorprüfung liest die Datei, während eine eigene `mutateStore` läuft (Legacy-Übernahme beim Dokumentöffnen, Profilwechsel, Doppelauslösung). Sie liest den alten Inhalt vor dem Rename und vergleicht erst nach Zeile 353 mit der neuen `storeRevision`.
-- **Auswirkung:** Die Instanz meldet „außerhalb dieser App-Instanz geändert“ und bleibt bis zum Neustart gesperrt, obwohl nur sie selbst geschrieben hat. Das Fenster ist klein (Millisekunden), es gibt keinen Datenverlust.
-- **Korrektur:** Die Vorprüfung als eigenen Schritt in die Queue einreihen und dabei `this.storeQueue` neu zuweisen. Ein bloßes `.then` auf dem aktuellen Ende reicht nicht, weil ein nachfolgender Mutator sonst parallel startet.
+- **Failure case:** The pre-check reads the file while its own `mutateStore` is running (legacy takeover when opening a document, profile switch, double trigger). It reads the old content before the rename and compares only after line 353 with the new `storeRevision`.
+- **Impact:** The instance reports "changed outside this app instance" and stays locked until restart, although only it wrote. The window is small (milliseconds), there is no data loss.
+- **Correction:** Queue the pre-check as its own step in the queue and reassign `this.storeQueue` in the process. A mere `.then` on the current end is not enough, because a subsequent mutator would otherwise start in parallel.
 
-**Zwei Hinweise unterhalb P2:**
-- Jeder vorübergehende Lesefehler in `assertStoreCurrent` (`:300`, z. B. EBUSY/EPERM unter Windows) wird dauerhaft als `read-error` mit dem Rat „repariere die Datei“ gemeldet.
-- Falls eine veröffentlichte Version am selben Pfad einen Store mit anderer Versionsnummer schrieb, führt das jetzt zur Sperre statt wie bisher zum stillen Ersetzen. Das sollte Root gegen v0.1.1 abgleichen; ich habe es nicht recherchiert.
+**Two notes below P2:**
+- Every temporary read error in `assertStoreCurrent` (`:300`, e.g. EBUSY/EPERM under Windows) is permanently reported as `read-error` with the advice "repair the file".
+- If a published version wrote a store with a different version number at the same path, this now leads to a lock instead of the previous silent replacement. Root should compare this with v0.1.1; I have not researched it.
 
-## Abnahme je behobenem Befund
+## Acceptance per corrected finding
 
-- **Grenzen beim Laden (v2/v3):** abgenommen, mit Ausnahme des P1. Options-Remote, URL als Remote-Name und unsichere Atlassian-URLs werden verworfen. Alle übrigen Felder sind deckungsgleich mit `configureGit`/`configureAtlassian`, auch nach Deinstallation, daher sehe ich dort keine weitere Selbstsperre.
-- **Kein Überschreiben defekter oder künftiger Stores (#161):** abgenommen. Die `.unreadable`-Kopie entfällt, ENOENT und Lesefehler sind getrennt, `activeProfileId` wird strikt geprüft, die Sperre greift vor Git-Seiteneffekten. `selectProfile`/`deleteProfile` werfen vor `adoptActiveProfile`, es entsteht also keine Divergenz im Speicher.
-- **Legacy-Meldung (#168):** abgenommen. `legacyIssue` wird erst nach der Generationsprüfung gesetzt, bei Projekt- und Profilwechsel gelöscht und blockiert nicht. Die automatische Übernahme gültiger Dateien bleibt gemäß Entscheidung unverändert und ist nicht erneut bewertet.
-- **Optimistischer Abgleich (#181) in `mutateStore`:** abgenommen. Geprüft wird vor der Mutation und vor dem Rename, die Revision wird erst nach erfolgreichem Rename fortgeschrieben, die Temp-Datei wird in allen Pfaden entfernt. Das Rest-Rennen zwischen Check und Rename ist als dokumentierte Grenze akzeptiert.
-- **Tests zu #181 und Rename-Fehler:** logisch schlüssig. Der Rename-Fehler tritt jetzt wirklich nach erfolgreichem Laden auf, Temp-Cleanup und fehlende Zieldatei werden geprüft. Der P2-Fall ist nicht abgedeckt.
-- **Englische Meldung:** abgenommen. Alle fünf Gründe und vier Wiederherstellungstexte stimmen zeichengenau mit den Schlüsseln in `en.ts` überein. Ende-zu-Ende getestet ist nur die Kombination `unsupported-version`.
-- **Renderer-Test:** in sich plausibel (letzter Aufruf `getSettings(null)`, leerer `projectFolder`). Der Fix selbst liegt nicht im Diff und ist daher nicht abgenommen.
+- **Limits on loading (v2/v3):** accepted, except for P1. Options remote, URL as remote name and unsafe Atlassian URLs are rejected. All other fields are identical to `configureGit`/`configureAtlassian`, also after uninstallation, so I see no further self-lock there.
+- **No overwriting of defective or future stores (#161):** accepted. The `.unreadable` copy is dropped, ENOENT and read errors are separated, `activeProfileId` is checked strictly, the lock applies before Git side effects. `selectProfile`/`deleteProfile` throw before `adoptActiveProfile`, so no divergence arises in memory.
+- **Legacy message (#168):** accepted. `legacyIssue` is set only after the generation check, cleared on project and profile changes, and does not block. The automatic takeover of valid files remains unchanged according to the decision and was not re-evaluated.
+- **Optimistic comparison (#181) in `mutateStore`:** accepted. The check happens before the mutation and before the rename; the revision is advanced only after a successful rename; the temporary file is removed in all paths. The residual race between check and rename is accepted as a documented limit.
+- **Tests for #181 and rename errors:** logically consistent. The rename error now really occurs after successful loading; temporary cleanup and missing target file are checked. The P2 case is not covered.
+- **English message:** accepted. All five reasons and four recovery texts match the keys in `en.ts` character for character. Only the combination `unsupported-version` is tested end to end.
+- **Renderer test:** internally plausible (last call `getSettings(null)`, empty `projectFolder`). The fix itself is not in the diff and is therefore not accepted.

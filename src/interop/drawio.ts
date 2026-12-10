@@ -221,7 +221,8 @@ function styleOf(cell: Cell, ctx: ImportContext, shown: ReadonlySet<string> = NO
   if (v['fontStyle'] !== undefined) {
     const fontStyle = Math.max(0, Math.trunc(number(v['fontStyle'], 0)));
     s.fontWeight = (fontStyle & 1) === 1 ? 'bold' : 'normal';
-    s.textDecoration = (fontStyle & 8) === 8 ? 'line-through' : 'none';
+    s.textDecoration = (fontStyle & 8) === 8 ? 'line-through' : (fontStyle & 4) === 4 ? 'underline' : 'none';
+    s.fontStyle = (fontStyle & 2) === 2 ? 'italic' : 'normal';
   }
   if (v['sketchdrawListStyle'] !== undefined)
     s.listStyle = v['sketchdrawListStyle'] === 'bullet' ? 'bullet' : 'none';

@@ -1,135 +1,111 @@
-# #217 – Korrektur: mehrere Cachehalter unter einem Schlüssel
+# #217 – Correction: multiple cache holders under one key
 
-- Ticket #217, Fortsetzung desselben Laufs (Claude Code, `claude-fable-5-2`, angefordert: high). Zeit, Tokens, Kosten: unbekannt.
-- Bezug: `docs/reviews/217-mcp-git-authority/concurrency-review.md` (P2, reproduziert gegen Persistence-SHA `727cd549…`).
-- Der erste Bericht `/tmp/sketchdraw-217-fable-implementation.md` ist unverändert. Abweichungen davon stehen unten.
-- Nicht getan: native Tests, App, UI, Tenant, Profile, Runtime, GitHub, Ledger/Graphify, Commit/Push, Subagenten.
+- Ticket #217, continuation of the same run (Claude Code, `claude-fable-5-2`, requested: high). Time, tokens, costs: unknown.
+- Reference: `docs/reviews/217-mcp-git-authority/concurrency-review.md` (P2, reproduced against persistence SHA `727cd549…`).
+- The first report `/tmp/sketchdraw-217-fable-implementation.md` is unchanged. Deviations from it are stated below.
+- Not done: native tests, app, UI, tenant, profiles, runtime, GitHub, ledger/Graphify, commit/push, subagents.
 
-## Ergebnis in Kürze
+## Summary
 
-Der Befund stimmt und ist behoben. Zwei gleichzeitig aktive Handles unter demselben Schlüssel stören einander nicht
-mehr: keiner verliert seine Verbindung, keiner meldet einen Fehler, und die Wiederherstellung liefert den
-vollständigen Stand des Handles, der zuletzt geschrieben hat. Aus dem Cache gelangt weiterhin nichts in einen
-Controller. Unit-Tests, Typecheck und Build sind grün; nativ ist nichts gelaufen.
+The finding is correct and has been fixed. Two simultaneously active handles under the same key no longer disturb each other: neither loses its connection, neither reports an error, and recovery delivers the complete state of the handle that wrote last. Nothing from the cache still reaches a controller. Unit tests, typecheck and build are green; nothing has run natively.
 
-## Befund bestätigt, Regression archiviert
+## Finding confirmed, regression archived
 
-Meine Aussage im ersten Bericht („das zweite Fenster bleibt im Zustand loading, bis die andere Verbindung schließt")
-war falsch: `lib0` schließt bestehende Verbindungen bei `versionchange`. `clearDocument` des zweiten Attach hat die
-Verbindung des ersten Handles also still geschlossen.
+My statement in the first report ("the second window remains in the state loading until the other connection closes") was wrong: `lib0` closes existing connections on `versionchange`. `clearDocument` of the second attach therefore silently closed the connection of the first handle.
 
-Neue Tests zuerst gegen den Stand `727cd549…` ausgeführt
-(`npx vitest run --config vitest.config.ts tests/unit/crdt.spec.ts`, Ergebnis in
-`/tmp/sketchdraw-217-fable-concurrency-before.json`): **4 fehlgeschlagen, 20 bestanden**. Alle vier mit
-`['loading', 'ready', 'error']` im betroffenen Handle:
+New tests were first run against the state `727cd549…`
+(`npx vitest run --config vitest.config.ts tests/unit/crdt.spec.ts`, result in
+`/tmp/sketchdraw-217-fable-concurrency-before.json`): **4 failed, 20 passed**. All four with
+`['loading', 'ready', 'error']` in the affected handle:
 
-- last writer holds the cache (zwei Handles, wechselnde Änderungen)
-- der exakte Review-Fall (erster ändert nach Attach des zweiten, reguläres Abbauen, Recovery)
-- letzte Änderung eines Handles, der direkt danach endet
-- Cache wird unter einem aktiven Handle geleert
+- last writer holds the cache (two handles, alternating changes)
+- the exact review case (first changes after attach of the second, regular teardown, recovery)
+- last change of a handle that ends directly afterwards
+- cache is cleared under an active handle
 
-## Gewählte Semantik
+## Chosen semantics
 
-**Der Cache hält genau einen vollständigen Stand: den des Handles, der zuletzt geschrieben hat. Anhängen zählt als
-Schreiben.**
+**The cache holds exactly one complete state: that of the handle that wrote last. Attaching counts as writing.**
 
-- Jede Änderung ist eine Transaktion über `updates` und `custom`. Im Cache steht ein Vermerk, wessen Stand er hält
-  (`writer`, laufende Nummer, Zahl angehängter Änderungen).
-- Setzt der Cache den Stand dieses Handles lückenlos fort, wird nur die Änderung angehängt. Sonst ersetzt dieselbe
-  Transaktion den Cache durch den vollständigen Stand des Handles. „Sonst" heißt: ein anderer Handle hat
-  dazwischen geschrieben, ein früherer Schreibvorgang ist fehlgeschlagen, der Cache wurde geleert, oder 500
-  Änderungen sind angehängt (Verdichtung).
-- Prüfen und Schreiben sind atomar. Es gibt kein Löschen der Datenbank mehr beim Anhängen, also auch keine
-  geschlossene fremde Verbindung und kein leeres Zwischenfenster.
-- Wird der Cache ausdrücklich geleert (`clearIndexedDbPersistence`), gibt ein aktiver Handle seine Verbindung frei,
-  statt zu blockieren, und schreibt seinen Stand mit der nächsten Änderung neu.
-- Ein fehlgeschlagener Schreibvorgang wird als `error` gemeldet und von der nächsten Änderung repariert (voller
-  Stand), danach wieder `ready`. Keine Timer, keine Wiederholungsschleifen: höchstens ein Versuch je Änderung.
+- Every change is a transaction via `updates` and `custom`. The cache carries a note of whose state it holds
+  (`writer`, running number, number of appended changes).
+- If the cache continues this handle's state without gaps, only the change is appended. Otherwise the same
+  transaction replaces the cache with the complete state of the handle. "Otherwise" means: another handle has
+  written in between, an earlier write has failed, the cache was cleared, or 500 changes have been appended
+  (compaction).
+- Checking and writing are atomic. There is no longer any deletion of the database when appending, so also no
+  closed foreign connection and no empty intermediate window.
+- If the cache is explicitly cleared (`clearIndexedDbPersistence`), an active handle releases its connection
+  instead of blocking, and rewrites its state with the next change.
+- A failed write is reported as `error` and repaired by the next change (full state), then `ready` again. No
+  timers, no retry loops: at most one attempt per change.
 
-Für den Review-Fall heißt das: Nach dem Attach des zweiten hält der Cache dessen Stand. Ändert der erste danach,
-übernimmt er den Cache mit seinem vollständigen Stand; die Recovery liefert seine Änderung. Zwei unabhängige
-CRDT-Linien lassen sich nicht sinnvoll mischen, deshalb gewinnt immer genau eine, und zwar die jüngste.
+For the review case this means: after the attach of the second, the cache holds its state. If the first changes
+afterwards, it takes over the cache with its complete state; recovery delivers its change. Two independent CRDT
+lines cannot sensibly be mixed, therefore always exactly one wins, namely the most recent.
 
-## Umsetzung
+## Implementation
 
-Nur `src/crdt/persistence.ts` (Logik) und `src/crdt/types.ts` (Kommentar). Keine weitere Produktdatei nötig.
+Only `src/crdt/persistence.ts` (logic) and `src/crdt/types.ts` (comment). No further product file needed.
 
-- `y-indexeddb` schreibt nicht mehr. Der Handle schreibt selbst über IndexedDB in das Layout, das die Recovery über
-  `y-indexeddb` liest (`updates` mit Yjs-Updates in Einfügereihenfolge, Vermerk in `custom`).
-- Der Schreiber kodiert nur (`Y.encodeStateAsUpdate`) und hört auf `update`. Er wendet nie etwas auf ein Dokument
-  an. Die Einbahnregel gilt damit ohne die Kopie des CRDT-Stands aus der ersten Fassung; die Kopie entfällt.
-- `createPersistedCrdtController` liest unverändert über `y-indexeddb` und hängt danach normal an. Die Übernahme
-  ist eine Transaktion, der Sonderfall `keepCache` entfällt.
-- `destroy()` beendet den Fluss sofort, wartet auf bereits begonnene Schreibvorgänge und schließt dann. Änderungen
-  vor dem Abbau landen im Cache, auch wenn der Controller direkt danach zerstört wird.
+- `y-indexeddb` no longer writes. The handle writes itself via IndexedDB into the layout that the recovery reads via `y-indexeddb` (`updates` with Yjs updates in insertion order, note in `custom`).
+- The writer only encodes (`Y.encodeStateAsUpdate`) and listens to `update`. It never applies anything to a document. The one-way rule therefore holds without the copy of the CRDT state from the first version; the copy is omitted.
+- `createPersistedCrdtController` continues to read via `y-indexeddb` unchanged and then appends normally. The takeover is one transaction; the special case `keepCache` is omitted.
+- `destroy()` ends the flow immediately, waits for writes already begun and then closes. Changes before teardown land in the cache, even if the controller is destroyed directly afterwards.
 
-Abweichungen vom ersten Bericht: Die Grenze „doppelter Speicher" entfällt. Die Grenze „zweites Fenster wartet" ist
-durch die Semantik oben ersetzt.
+Deviations from the first report: the limit "double memory" is omitted. The limit "second window waits" is replaced by the semantics above.
 
 ## Tests
 
-Neu in `tests/unit/crdt.spec.ts` (echte Controller, echte Authorities mit Binding wie in der Probe):
+New in `tests/unit/crdt.spec.ts` (real controllers, real authorities with binding as in the probe):
 
-- zwei Handles, wechselnde Änderungen: keine Fehlermeldung, kein Fatal, kein Controller durch den Cache des anderen
-  verändert; Recovery = vollständiger Stand des letzten Schreibers, nichts vom anderen
-- exakter Review-Fall: Recovery enthält die Änderung des ersten
-- Handle endet direkt nach seiner letzten Änderung: Änderung ist wiederherstellbar
-- Cache unter aktivem Handle geleert: kein Fehler, nächste Änderung stellt den Cache wieder her
-- 1100 Änderungen (über die Verdichtungsgrenze): Recovery = Endstand
+- two handles, alternating changes: no error message, no fatal, no controller altered by the other's cache; recovery = complete state of the last writer, nothing from the other
+- exact review case: recovery contains the change of the first
+- handle ends directly after its last change: change is recoverable
+- cache cleared under an active handle: no error, next change restores the cache
+- 1100 changes (over the compaction limit): recovery = final state
 
-Neu in `tests/unit/renderer/document-cache.spec.ts`: zwei Stores auf derselben Datei, wechselnde Änderungen, beide
-Authorities gesund, keine Fehlerhinweise, Recovery = Stand des zuletzt ändernden Stores.
+New in `tests/unit/renderer/document-cache.spec.ts`: two stores on the same file, alternating changes, both authorities healthy, no error notices, recovery = state of the store that changed last.
 
-Unverändert bestanden: Git-Ersetzung (6 Runden), MCP-Grant (6 Runden), Öffnen trotz älterem Cache, schnelle
-Ersetzungen, Abbau zu sechs Zeitpunkten ohne späte Meldungen, abgelöster Controller, fremder Stand in der Datenbank,
-bestehender Recovery-Test.
+Passed unchanged: Git replacement (6 rounds), MCP grant (6 rounds), opening despite an older cache, fast replacements, teardown at six points in time without late messages, detached controller, foreign state in the database, existing recovery test.
 
-## Ausgeführte Befehle (nach der Korrektur)
+## Executed commands (after the correction)
 
-| Befehl | Ergebnis |
+| Command | Result |
 | --- | --- |
-| `npx vitest run --config vitest.config.ts tests/unit/crdt.spec.ts tests/unit/renderer/document-cache.spec.ts` | 30/30, viermal in Folge |
-| dieselben plus `tests/unit/crdt`, `renderer/{whiteboard,plugin-store,room-adopt,room-connection,room-permissions,guest-store,confluence-live-store}.spec.ts`, `mcp/renderer-session.spec.ts`, `mcp-review-boundaries.spec.ts`, `tests/unit/session`, `tests/unit/collaboration` | 43 Dateien, 433/433 |
-| `npm run typecheck` | bestanden |
-| `npm run build` | bestanden |
+| `npx vitest run --config vitest.config.ts tests/unit/crdt.spec.ts tests/unit/renderer/document-cache.spec.ts` | 30/30, four times in a row |
+| the same plus `tests/unit/crdt`, `renderer/{whiteboard,plugin-store,room-adopt,room-connection,room-permissions,guest-store,confluence-live-store}.spec.ts`, `mcp/renderer-session.spec.ts`, `mcp-review-boundaries.spec.ts`, `tests/unit/session`, `tests/unit/collaboration` | 43 files, 433/433 |
+| `npm run typecheck` | passed |
+| `npm run build` | passed |
 
-Nicht ausgeführt: vollständige Unit-Suite, `test:ui`, `test:electron`, die gebündelte Probe des Reviewers
-(`probe.cjs` enthält den alten Stand; der Ordner unter `/tmp` ist für mich nicht auflistbar). Der Review-Fall läuft
-stattdessen als Test im Repository.
+Not run: complete unit suite, `test:ui`, `test:electron`, the reviewer's bundled probe (`probe.cjs` contains the old state; the folder under `/tmp` is not listable for me). The review case instead runs as a test in the repository.
 
 ## Hashes (SHA-256)
 
 ```
-581dd836497f1cd31b8454932cdbf901bffeb990742fad32585f4b4c708c23dd  src/crdt/persistence.ts            (geändert)
-b32e7575e7d46deae93defd7af4282b372809cd6b854abfae4edc374a4a9a8bb  src/crdt/types.ts                  (Kommentar)
-15d5c73211c878d372c351b23c469ff58493d67983f7d65a7ab18d4b76229567  tests/unit/crdt.spec.ts            (geändert)
-43b739ff0b25957e4f25285a823e83e9bd2ecb99ae4c73dadb4921983ea76547  tests/unit/renderer/document-cache.spec.ts (geändert)
-fa3747dc91839da9cb3e308580c5df5ced12c0bf48472a99e04d50d60421dce6  src/renderer/state/whiteboard.ts   (wie erster Bericht)
-1b9f18add79f28467d7cfa5e3bec57334219f45175c9f4093547b0f76fcd76db  src/agent-access/renderer-session.ts (unverändert)
-cfdfb294fbdec5e8b3b70a22121e39d22d3f30be7e414d71c47609caa3825d60  src/renderer/design-system/pages/WorkspacePage.vue (unverändert)
-fc98a538196537a4cf72b95a303752cb3afb540dc2958f0e2cc3f3d32665ed1d  src/session/authority.ts           (unverändert)
-dcce42fad5ec3764edc15ce1f95f22460d02cde32385d8b692ae2a464fc1ba0b  electron/main.ts                   (unverändert)
-3477e116ade73304a6d1a6e631a02d77d47077671e668814886b1238bb25cb37  tests/electron/confluence-fixture.ts (unverändert)
+581dd836497f1cd31b8454932cdbf901bffeb990742fad32585f4b4c708c23dd  src/crdt/persistence.ts            (changed)
+b32e7575e7d46deae93defd7af4282b372809cd6b854abfae4edc374a4a9a8bb  src/crdt/types.ts                  (comment)
+15d5c73211c878d372c351b23c469ff58493d67983f7d65a7ab18d4b76229567  tests/unit/crdt.spec.ts            (changed)
+43b739ff0b25957e4f25285a823e83e9bd2ecb99ae4c73dadb4921983ea76547  tests/unit/renderer/document-cache.spec.ts (changed)
+fa3747dc91839da9cb3e308580c5df5ced12c0bf48472a99e04d50d60421dce6  src/renderer/state/whiteboard.ts   (as in first report)
+1b9f18add79f28467d7cfa5e3bec57334219f45175c9f4093547b0f76fcd76db  src/agent-access/renderer-session.ts (unchanged)
+cfdfb294fbdec5e8b3b70a22121e39d22d3f30be7e414d71c47609caa3825d60  src/renderer/design-system/pages/WorkspacePage.vue (unchanged)
+fc98a538196537a4cf72b95a303752cb3afb540dc2958f0e2cc3f3d32665ed1d  src/session/authority.ts           (unchanged)
+dcce42fad5ec3764edc15ce1f95f22460d02cde32385d8b692ae2a464fc1ba0b  electron/main.ts                   (unchanged)
+3477e116ade73304a6d1a6e631a02d77d47077671e668814886b1238bb25cb37  tests/electron/confluence-fixture.ts (unchanged)
 66325edc64db474a5d0e2ca6b9421a1093a3a48fd445f2b47e5721217f12a00f  tests/electron/confluence-live.spec.ts
 38c9998741ae28af2877f2de99155c4e66730b4e6b80813cc65fd8b9d50a2ee5  dist-electron/main.cjs
 a4f86f229a0683fa7716766328873807032f704ac637167c1ad4b1d178332169  dist-mcp/server.cjs
 ```
 
-`tests/electron/confluence-live.spec.ts` hatte im ersten Bericht `3fe01cae…`. Ich habe die Datei in diesem
-Durchgang nicht angefasst; die Änderung stammt nicht von mir.
+`tests/electron/confluence-live.spec.ts` had `3fe01cae…` in the first report. I did not touch the file in this pass; the change does not originate from me.
 
-## Grenzen
+## Limits
 
-- **Nur `fake-indexeddb`.** Transaktionsreihenfolge über Verbindungen hinweg und `versionchange` in Chromium sind
-  nicht nativ geprüft.
-- **Ein Stand, nicht zwei.** Bei zwei aktiven Handles enthält der Cache nur den Stand des letzten Schreibers. Der
-  ungespeicherte Stand des anderen ist erst nach dessen nächster Änderung wieder wiederherstellbar.
-- **Kosten bei Wechsel.** Ändern zwei Handles abwechselnd, schreibt jeder Wechsel den vollständigen Stand
-  (Aufwand in Dokumentgröße). Ein einzelner Handle hängt wie bisher nur Änderungen an.
-- **Layout-Kopplung.** Der Schreiber nutzt die Store-Namen und das Update-Format von `y-indexeddb` 9.0.12, weil
-  die Recovery darüber liest. Die Recovery-Tests sichern das ab; ein Versionswechsel der Bibliothek braucht sie.
-  Ein fremder, direkt gebundener `y-indexeddb`-Schreiber (im Produkt nicht vorhanden) kennt den Vermerk nicht.
-- **Fehler bleiben Ereignisse.** `error` wird am Controller gemeldet; die Oberfläche wertet das weiterhin nicht
-  aus. Ein fehlgeschlagener Schreibvorgang wird erst mit der nächsten Änderung repariert.
-- Kontrolllauf gegen den Vorstand liegt für die vier CRDT-Tests vor, nicht für den neuen Store-Test.
-- Keine native und keine echte Abnahme; der vorbereitete native Test bleibt bei Root.
+- **Only `fake-indexeddb`.** Transaction ordering across connections and `versionchange` in Chromium have not been checked natively.
+- **One state, not two.** With two active handles the cache holds only the state of the last writer. The unsaved state of the other is recoverable again only after its next change.
+- **Cost on switching.** If two handles change alternately, every switch writes the complete state (effort in proportion to document size). A single handle continues to append only changes, as before.
+- **Layout coupling.** The writer uses the store names and the update format of `y-indexeddb` 9.0.12, because the recovery reads through it. The recovery tests secure this; a library version change requires them. A foreign, directly bound `y-indexeddb` writer (not present in the product) does not know the note.
+- **Errors remain events.** `error` is reported on the controller; the interface still does not evaluate it. A failed write is repaired only with the next change.
+- Control run against the baseline is available for the four CRDT tests, not for the new store test.
+- No native and no real acceptance; the prepared native test remains with Root.

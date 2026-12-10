@@ -1,57 +1,57 @@
-# UI/UX- und Accessibility-Audit
+# UI/UX and accessibility audit
 
-Stand: 18.10.2026. Bezug: [#75](https://github.com/J-ARTS/de.sketchdraw.io/issues/75). Tatsächlicher Reviewer und ausführendes Tool: OpenAI Codex. Die reguläre UI-Zuständigkeit liegt bei Claude Code; Codex hat den Audit im Rahmen der vom Nutzer erlaubten vorübergehenden Übernahme und seiner Testing-Verantwortung ausgeführt.
+Status: 18.10.2026. Reference: [#75](https://github.com/J-ARTS/de.sketchdraw.io/issues/75). Actual reviewer and executing tool: OpenAI Codex. Regular UI responsibility lies with Claude Code; Codex performed the audit within the temporary takeover permitted by the user and its testing responsibility.
 
-## Ergebnis
+## Result
 
-Der Audit bestätigt **sieben reproduzierbare UI/UX- und Accessibility-Bugs**. Vier Befunde haben hohe Priorität, weil Bedienelemente nicht erreichbar sind oder ein als modal ausgezeichnetes Fenster den Fokus nicht beherrscht. Drei weitere Befunde betreffen Überlagerung, Auffindbarkeit und das erwartete Tastaturmuster. Jeder Befund ist als eigenes GitHub-Issue mit Reproduktion und überprüfbaren Akzeptanzkriterien erfasst.
+The audit confirms **seven reproducible UI/UX and accessibility bugs**. Four findings have high priority, because operating elements are not reachable or a window marked as modal does not control focus. Three further findings concern overlay, discoverability and the expected keyboard pattern. Each finding is recorded as its own GitHub issue with reproduction and verifiable acceptance criteria.
 
-| Priorität | Befund | Nachweis | Ticket |
+| Priority | Finding | Evidence | Ticket |
 | --- | --- | --- | --- |
-| Hoch | Bei 320 CSS-Pixeln überdeckt „Ansicht und Hilfe“ den Dokumenttitel, das Dateimenü und den Seitenumschalter. Die sichtbaren Steuerelemente bleiben im Accessibility Tree, ihre Mittelpunkt-Treffer landen jedoch auf der darüberliegenden Leiste. | Live-Reproduktion 320 × 568; DOM-Trefferprüfung | [#76](https://github.com/J-ARTS/de.sketchdraw.io/issues/76) |
-| Mittel | Bei ausgewähltem Element verdeckt die Eigenschaftenleiste in schmalen Ansichten Überschrift und Schließen-Button der Formen-Seitenleiste. | Live-Reproduktion 320 px; Auswahlleiste z-index 20, Formenleiste z-index 12 | [#77](https://github.com/J-ARTS/de.sketchdraw.io/issues/77) |
-| Mittel | Haupt- und Eigenschaftenleiste verstecken einen großen Teil der Aktionen in unsichtbarem horizontalem Überlauf. Bei 320 px misst die Hauptleiste 294 px sichtbar gegenüber 1.145 px Inhalt; die Eigenschaftenleiste blendet ihre Scrollbar aus. | Live-Reproduktion und DOM-Messung; Fokus-Rückgabe verschiebt die Hauptleiste dauerhaft | [#78](https://github.com/J-ARTS/de.sketchdraw.io/issues/78) |
-| Hoch | Der modale Plugin-Dialog lässt den Fokus in den abgedunkelten Hintergrund entkommen und stellt ihn beim Schließen nicht wieder her. | Umschalt+Tab vom Schließen-Button fokussiert „Elementaktionen“; Escape endet auf body | [#79](https://github.com/J-ARTS/de.sketchdraw.io/issues/79) |
-| Hoch | „Aufgabe bearbeiten“ übernimmt und begrenzt den Fokus nicht; Escape schließt den Dialog nicht. | Live-Reproduktion; Fokus bleibt auf der Aufgabenkarte hinter dem Dialog | [#80](https://github.com/J-ARTS/de.sketchdraw.io/issues/80) |
-| Hoch | Der Aufgaben-Dialog schneidet bei 480 × 320 seine Aktionszeile ab und liegt teilweise unter der globalen Kopfzeile. Der nicht scrollende Backdrop ist 320 px hoch, sein Inhalt 452 px; Speichern/Löschen liegen außerhalb des Viewports. | Live-Reproduktion und DOM-Messung | [#81](https://github.com/J-ARTS/de.sketchdraw.io/issues/81) |
-| Mittel | Das Menü „Weitere Kommentaraktionen“ besitzt ARIA-Menürollen, aber weder Anfangsfokus noch Pfeiltastennavigation oder Escape-Schließen. | Live-Reproduktion mit Pfeil ab und Escape | [#82](https://github.com/J-ARTS/de.sketchdraw.io/issues/82) |
+| High | At 320 CSS pixels, "Ansicht und Hilfe" (View and Help) covers the document title, the file menu and the page switcher. The visible controls remain in the accessibility tree, but their center hits land on the bar lying above. | Live reproduction 320 × 568; DOM hit check | [#76](https://github.com/J-ARTS/de.sketchdraw.io/issues/76) |
+| Medium | With a selected element, the properties bar covers the heading and close button of the shape sidebar in narrow views. | Live reproduction 320 px; selection bar z-index 20, shape bar z-index 12 | [#77](https://github.com/J-ARTS/de.sketchdraw.io/issues/77) |
+| Medium | Main and properties bar hide a large part of the actions in invisible horizontal overflow. At 320 px the main bar measures 294 px visible against 1,145 px content; the properties bar hides its scroll bar. | Live reproduction and DOM measurement; focus return moves the main bar permanently | [#78](https://github.com/J-ARTS/de.sketchdraw.io/issues/78) |
+| High | The modal plugin dialog lets focus escape into the darkened background and does not restore it on closing. | Shift+Tab from the close button focuses "Elementaktionen"; Escape ends on body | [#79](https://github.com/J-ARTS/de.sketchdraw.io/issues/79) |
+| High | "Aufgabe bearbeiten" (edit task) does not take over nor confine focus; Escape does not close the dialog. | Live reproduction; focus remains on the task card behind the dialog | [#80](https://github.com/J-ARTS/de.sketchdraw.io/issues/80) |
+| High | The task dialog cuts off its action row at 480 × 320 and lies partly under the global header. The non-scrolling backdrop is 320 px high, its content 452 px; save/delete lie outside the viewport. | Live reproduction and DOM measurement | [#81](https://github.com/J-ARTS/de.sketchdraw.io/issues/81) |
+| Medium | The menu "Weitere Kommentaraktionen" (more comment actions) has ARIA menu roles, but neither initial focus nor arrow-key navigation nor Escape to close. | Live reproduction with arrow down and Escape | [#82](https://github.com/J-ARTS/de.sketchdraw.io/issues/82) |
 
-## Prüfrahmen
+## Test frame
 
-Geprüft wurde der lokale Browser-Build auf macOS mit folgenden effektiven Viewports:
+The local browser build on macOS was checked with the following effective viewports:
 
-- 1.440 × 900: Desktop-Hauptabläufe und schwebende Leisten
-- 720 × 450: 200-Prozent-äquivalenter Reflow eines großen Fensters
-- 480 × 720: kompakte Darstellung und Seitenleisten
-- 320 × 568: WCAG-Reflowbreite, Kopfbereich und Werkzeugüberlauf
-- 480 × 320: geringe effektive Höhe, insbesondere modale Dialoge
+- 1,440 × 900: desktop main flows and floating bars
+- 720 × 450: 200 percent equivalent reflow of a large window
+- 480 × 720: compact display and side bars
+- 320 × 568: WCAG reflow width, header area and tool overflow
+- 480 × 320: low effective height, especially modal dialogs
 
-Die manuell nachvollzogenen Aufgaben umfassten Form anlegen und auswählen, Eigenschaften öffnen, Formenbibliothek öffnen und schließen, Arbeitsbereichsmenü und Plugin-Dialog, Kommentar anlegen, Kommentaraktionen, aus Kommentar eine Aufgabe erzeugen, Aufgabenboard öffnen und Aufgabe bearbeiten. Zusätzlich wurden Fokusziel, Mittelpunkt-Trefferflächen, sichtbarer Ausschnitt, Scrollmaße und Ebenen der betroffenen Oberflächen aus dem gerenderten DOM gelesen. Die Browserkonsole zeigte während dieser Abläufe keine Fehler oder Warnungen.
+The manually reproduced tasks comprised: create and select a shape, open properties, open and close the shape library, workspace menu and plugin dialog, create a comment, comment actions, create a task from a comment, open the task board and edit a task. In addition, focus target, center hit areas, visible section, scroll dimensions and layers of the affected surfaces were read from the rendered DOM. The browser console showed no errors or warnings during these flows.
 
-Automatisierte Regression auf demselben Arbeitsstand:
+Automated regression on the same working state:
 
-- npm run typecheck: bestanden
-- npm run test:unit: 47 Dateien, 375 Tests bestanden
-- npm run test:ui: 61/61 bestanden, einschließlich vorhandener Axe-Prüfungen
-- npm run test:electron: 6/6 bestanden
-- node --test tests/unit/*.test.mjs: 59/59 bestanden
-- npm run build: bestanden
-- npm audit --omit=dev: 0 bekannte Produktionsschwachstellen
+- npm run typecheck: passed
+- npm run test:unit: 47 files, 375 tests passed
+- npm run test:ui: 61/61 passed, including existing axe checks
+- npm run test:electron: 6/6 passed
+- node --test tests/unit/*.test.mjs: 59/59 passed
+- npm run build: passed
+- npm audit --omit=dev: 0 known production vulnerabilities
 
-Die bestehenden Tests bestätigen viele Hauptabläufe, decken die sieben gefundenen Kombinationen aus Modalzustand, Fokus und Reflow aber nicht ab. Ein grüner Axe-Lauf erkennt beispielsweise weder fehlende Escape-Logik noch einen Fokus, der aus einem selbst implementierten aria-modal-Dialog entkommt.
+The existing tests confirm many main flows but do not cover the seven combinations found of modal state, focus and reflow. A green axe run, for example, detects neither missing Escape logic nor focus escaping from a self-implemented aria-modal dialog.
 
-## Positiv bestätigte Muster
+## Positively confirmed patterns
 
-- Seiten lassen sich per Doppelklick, Enter und F2 umbenennen; Escape verwirft den Entwurf.
-- Die Formen-Seitenleiste fokussiert die Suche, unterstützt Escape und stellt den Fokus zum Auslöser zurück.
-- Drag-and-drop-Funktionen für Seiten und Lieblingsformen besitzen Tastaturalternativen.
-- Das Zeichenwerkzeug, der Radierer und der Laserpointer haben beschriftete Bedienelemente; Reduced Motion wird beim Laserpointer berücksichtigt.
-- Native Dialoge für Hilfe, ungespeicherte Änderungen und Web-Embeds nutzen das Browser-Dialogmodell.
-- Die getesteten Standardoberflächen haben in den vorhandenen Axe-Prüfungen keine schwerwiegenden automatisierten WCAG-A/AA-Befunde erzeugt.
-- Die wesentlichen kompakten Bedienelemente unterschreiten in der geprüften Grundansicht nicht das 24-Pixel-Minimum; viele Werkzeugziele sind 40 bis 44 px groß.
+- Pages can be renamed by double click, Enter and F2; Escape discards the draft.
+- The shape sidebar focuses the search, supports Escape and returns focus to the trigger.
+- Drag-and-drop functions for pages and favorite shapes have keyboard alternatives.
+- The drawing tool, the eraser and the laser pointer have labeled operating elements; reduced motion is respected for the laser pointer.
+- Native dialogs for help, unsaved changes and web embeds use the browser dialog model.
+- The tested standard surfaces produced no serious automated WCAG A/AA findings in the existing axe checks.
+- The essential compact operating elements do not fall below the 24-pixel minimum in the checked basic view; many tool targets are 40 to 44 px.
 
-## Evidenzgrenzen
+## Evidence limits
 
-Die Befunde sind ein technischer Expert Review mit realen Browserinteraktionen und automatisierten Prüfungen. Sie sind keine Nutzerstudie. VoiceOver, NVDA und JAWS wurden nicht in einer echten Assistive-Technology-Sitzung geprüft. Ebenso fehlen in diesem Audit manuelle visuelle Vergleiche auf Windows und Linux sowie Tests mit motorisch, visuell oder kognitiv diversen Teilnehmenden. Diese offenen Prüfungen dürfen nicht als bestanden ausgegeben werden.
+The findings are a technical expert review with real browser interactions and automated checks. They are not a user study. VoiceOver, NVDA and JAWS were not checked in a real assistive-technology session. Likewise, manual visual comparisons on Windows and Linux as well as tests with participants with motor, visual or cognitive diversity are missing from this audit. These open checks must not be stated as passed.
 
-Die Reflow-Viewports prüfen die UI-Chrome; der unendliche Diagramm-Canvas selbst darf als räumliche Arbeitsfläche zweidimensional navigierbar bleiben. Die Tickets beziehen sich deshalb auf Dokumentsteuerung, Werkzeugleisten und Dialoge, nicht auf die freie Canvas-Fläche.
+The reflow viewports check the UI chrome; the endless diagram canvas itself may remain two-dimensionally navigable as a spatial work surface. The tickets therefore relate to document control, toolbars and dialogs, not to the free canvas area.

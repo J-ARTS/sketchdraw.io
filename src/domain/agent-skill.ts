@@ -1,5 +1,5 @@
-/** The agents whose skill folder the desktop app can fill with its own skill (#265). */
-export type AgentSkillClientId = 'claude' | 'codex' | 'antigravity';
+/** The agents whose skill folder the desktop app can fill with its own skill (#265, #325). */
+export type AgentSkillClientId = 'claude' | 'codex' | 'antigravity' | 'opencode' | 'hermes';
 
 /**
  * Where the skill stands for one agent:

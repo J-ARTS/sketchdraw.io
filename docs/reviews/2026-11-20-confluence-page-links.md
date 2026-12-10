@@ -1,23 +1,23 @@
-# Confluence-Zielseite je Diagrammseite (#240): Prüfung und Entscheidungen
+# Confluence target page per diagram page (#240): review and decisions
 
-Ticket: #240, aufbauend auf #210. Werkzeug: Claude Code (Cloud-Sitzung), Modell Claude Fable 5.2. Messwerte für Zeit, Tokens und Kosten liegen nicht vor.
+Ticket: #240, building on #210. Tool: Claude Code (cloud session), model Claude Fable 5.2. Measured values for time, tokens and cost are not available.
 
-## Entscheidungen
+## Decisions
 
-| Frage | Entscheidung | Grund |
+| Question | Decision | Reason |
 | --- | --- | --- |
-| Wo liegt die Verknüpfung? | Weiter im Profil, in einem neuen Feld `confluencePageLinks` (Schlüssel: Datei + Diagrammseite). | Diagramme tragen nie eine Verknüpfung (#210). Ein eigenes Feld hält die Profildatei für v0.1.6 lesbar; dort gilt je Datei genau ein Eintrag in `confluenceLinks`. |
-| Was gehört einer Seiten-Verknüpfung auf der Confluence-Seite? | Genau der Anhang dieser Diagrammseite (`sketchdraw-<Diagramm>-<Seite>.png`). | Mit dem Diagramm-Präfix würde die Veröffentlichung einer Seite die Bilder anderer Seiten desselben Diagramms als „überzählig“ entfernen, sobald zwei Seiten dieselbe Confluence-Seite nutzen. |
-| Eine Übertragung für alle Seiten oder eine je Seite? | Eine je verknüpfter Seite, mit genau einem Bild. | Jede Seite hat ihr eigenes Ziel, ihren eigenen Stand (`published`, `pending`) und ihren eigenen Status. Die bestehende Zustandsmaschine wird je Seite einmal instanziiert statt erweitert. |
-| Bestehende Diagramm-Verknüpfung | Wird beim Öffnen automatisch in je eine Verknüpfung pro Seite auf dieselbe Confluence-Seite umgestellt; der bekannte Stand jedes Anhangs wandert mit. | Verhalten bleibt gleich, es wird nichts erneut hochgeladen und die Confluence-Seite nicht geändert. Zwei Modelle nebeneinander hätten sich auf derselben Confluence-Seite gegenseitig Bilder entfernt. |
-| Oberfläche | Eintrag im Seitenmenü, eigener Dialog; die Plugin-Einstellungen zeigen nur noch die Übersicht. | Vorgabe des Eigentümers: festlegen je Seite, nicht global in den Plugin-Einstellungen. |
+| Where does the link live? | Still in the profile, in a new field `confluencePageLinks` (key: file + diagram page). | Diagrams never carry a link (#210). A separate field keeps the profile file readable for v0.1.6; there exactly one entry per file applies in `confluenceLinks`. |
+| What belongs to a page link on the Confluence page? | Exactly the attachment of this diagram page (`sketchdraw-<Diagramm>-<Seite>.png`). | With the diagram prefix, publishing one page would remove the images of other pages of the same diagram as "surplus" as soon as two pages use the same Confluence page. |
+| One transfer for all pages or one per page? | One per linked page, with exactly one image. | Each page has its own target, its own state (`published`, `pending`) and its own status. The existing state machine is instantiated once per page instead of being extended. |
+| Existing diagram link | Is automatically converted on opening into one link per page to the same Confluence page; the known state of each attachment moves along. | Behavior stays the same, nothing is uploaded again and the Confluence page is not changed. Two models side by side would have removed each other's images on the same Confluence page. |
+| Interface | Entry in the page menu, own dialog; the plugin settings show only the overview. | Owner's requirement: determine per page, not globally in the plugin settings. |
 
-## Bedenken
+## Concerns
 
-1. **Jede Änderung einer Verknüpfung bricht alle laufenden Übertragungen ab.** `revokeAuthority()` gilt weiter für das ganze Profil. Fehlerfall: Seite 1 überträgt gerade, der Nutzer verknüpft Seite 2. Auswirkung: Die Übertragung von Seite 1 endet mit „abgebrochen“ und wird vom Store nach wenigen Sekunden wiederholt; es geht nichts verloren, aber es gibt einen zusätzlichen Lesezugriff. Alternative: Autorität je Verknüpfung – größerer Eingriff in das Sicherheitsmodell aus #210, hier bewusst nicht angefasst.
-2. **Gelöste Verknüpfungen und gelöschte Seiten räumen Confluence nicht auf.** Das Bild bleibt auf der Confluence-Seite stehen und veraltet. Früher entfernte die Diagramm-Verknüpfung Bilder gelöschter Seiten automatisch. Alternative: beim Lösen anbieten, das Bild zu entfernen; für gelöschte Seiten wegen „Rückgängig“ heikel. Offen.
-3. **Neue Seiten sind nicht verknüpft.** Vorher erschien jede neue Seite automatisch auf der Confluence-Seite; jetzt ist das eine Entscheidung je Seite. Gewollt, aber eine Verhaltensänderung für umgestellte Diagramme.
-4. **Die Überschrift im Bild hängt von der Seitenzahl ab.** Kommt zu einem einseitigen Diagramm eine zweite Seite hinzu, ändert sich das Bild der ersten (Titel · Seitenname) und wird neu übertragen. Kein Fehler, aber eine Übertragung ohne Änderung an der Seite selbst.
-5. **Rückwärtskompatibilität hat eine Lücke.** v0.1.6 liest die Datei und lässt das neue Feld bei den meisten Schreibvorgängen stehen; „Jira speichern“ baut den Atlassian-Abschnitt dort jedoch neu auf und verliert die Seiten-Verknüpfungen.
-6. **Geteilter Vertrag.** `PluginBridge.setConfluenceLiveLink` nimmt zusätzliche Felder, `convertConfluenceLiveLink` und `PluginSettingsSnapshot.confluencePageLinks` sind neu; `publishConfluenceLive` kennt `diagramPageId`. Alles additiv. #209 und #217 laufen parallel im selben Dienst – beim Zusammenführen auf `updateLiveLinks` und `assertLiveJob` achten.
-7. **Electron-Test nur im CI.** `tests/electron/confluence-live.spec.ts` läuft in der Cloud-Umgebung nicht (Chromium-Sandbox als root); er ist auf zwei Seiten-Verknüpfungen umgeschrieben und wird erst im CI ausgeführt.
+1. **Every change to a link aborts all running transfers.** `revokeAuthority()` still applies to the whole profile. Failure case: page 1 is transferring, the user links page 2. Impact: the transfer of page 1 ends with "abgebrochen" (cancelled) and is repeated by the store after a few seconds; nothing is lost, but there is an additional read access. Alternative: authority per link — a larger intervention in the security model of #210, deliberately not touched here.
+2. **Detached links and deleted pages do not clean up Confluence.** The image remains on the Confluence page and becomes outdated. Previously the diagram link automatically removed images of deleted pages. Alternative: when detaching, offer to remove the image; for deleted pages this is delicate because of "Rückgängig" (undo). Open.
+3. **New pages are not linked.** Previously every new page automatically appeared on the Confluence page; now it is a decision per page. Intended, but a behavior change for converted diagrams.
+4. **The heading in the image depends on the page count.** If a second page is added to a one-page diagram, the image of the first changes (title · page name) and is transferred again. Not an error, but a transfer without change to the page itself.
+5. **Backward compatibility has a gap.** v0.1.6 reads the file and leaves the new field in place for most write operations; however "Jira speichern" (save Jira) rebuilds the Atlassian section there and loses the page links.
+6. **Shared contract.** `PluginBridge.setConfluenceLiveLink` takes additional fields, `convertConfluenceLiveLink` and `PluginSettingsSnapshot.confluencePageLinks` are new; `publishConfluenceLive` knows `diagramPageId`. All additive. #209 and #217 run in parallel in the same service — when merging, pay attention to `updateLiveLinks` and `assertLiveJob`.
+7. **Electron test only in CI.** `tests/electron/confluence-live.spec.ts` does not run in the cloud environment (Chromium sandbox as root); it has been rewritten for two page links and will only be executed in CI.

@@ -94,7 +94,8 @@ export interface ElementStyle {
   strokeDash: 'solid' | 'dashed' | 'dotted' | 'animated';
   fontFamily?: 'sans' | 'mono' | 'roboto' | 'scribbled';
   fontWeight?: 'normal' | 'bold';
-  textDecoration?: 'none' | 'line-through';
+  textDecoration?: 'none' | 'line-through' | 'underline';
+  fontStyle?: 'normal' | 'italic';
   listStyle?: 'none' | 'bullet';
   /** Corner radius in document units for rounded rectangles; missing keeps the default (one sixth of the shorter side). */
   cornerRadius?: number;
@@ -429,7 +430,7 @@ export interface DesktopBridge {
   exportFile(contents: string, suggestedName: string, format: 'svg' | 'drawio' | 'mermaid' | 'sketchdraw' | 'components' | 'pptx'): Promise<ExportFileResult>;
   openExternal(url: string): Promise<void>;
   /** Optional desktop capability: reports the UI language so native menus and dialogs follow it. */
-  setLanguage?(language: 'de' | 'en'): Promise<void>;
+  setLanguage?(language: 'de' | 'en' | 'es' | 'fr' | 'pt'): Promise<void>;
   /** Optional desktop capability: the name of the computer account, as a first suggestion for the name in a session; empty when unknown. */
   userName?(): Promise<string>;
   onCloseRequested(listener: (requestId: string) => void): () => void;

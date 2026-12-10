@@ -14,7 +14,7 @@ export { cleanSmokeEnvironment };
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REQUIRED_BUNDLES = ['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs'];
 export const SHIPPED_SKILL = 'skills/sketchdraw-desktop/SKILL.md';
-export const EXPECTED_MCP_TOOLS = ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document', 'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code'];
+export const EXPECTED_MCP_TOOLS = ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document', 'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save', 'sketchdraw_search_library', 'sketchdraw_render_page'];
 
 export function runSmokeCommand(command, args, options = {}) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],

@@ -1,27 +1,27 @@
-# App-Icon
+# App icon
 
-- `icon-source.png` – Vorlage des Icons, wie geliefert (Icon-Körper auf dunklem Hintergrund). Nur diese Datei wird von Hand ersetzt.
-- `icon.icns` (macOS), `icon.ico` (Windows), `icons/<n>x<n>.png` (Linux) – daraus erzeugte Installer-Icons; `electron-builder.json` verweist darauf.
-- `../public/app-icon.png` – Fenster-Icon unter Windows/Linux und Icon im Browser-Tab.
+- `icon-source.png` – template of the icon as delivered (icon body on a dark background). Only this file is replaced by hand.
+- `icon.icns` (macOS), `icon.ico` (Windows), `icons/<n>x<n>.png` (Linux) – installer icons generated from it; `electron-builder.json` references them.
+- `../public/app-icon.png` – window icon under Windows/Linux and icon in the browser tab.
 
-Neu erzeugen nach einem Tausch der Vorlage (benötigt Python 3 mit Pillow):
+Regenerate after replacing the template (requires Python 3 with Pillow):
 
 ```bash
 python3 tools/build-app-icons.py
 node --test tests/unit/app-icon.test.mjs
 ```
 
-Das Skript stellt den Icon-Körper frei (transparenter Rand), setzt ihn für macOS auf das übliche Raster (824 von 1024 px mit weichem Schatten) und füllt für Windows und Linux die Fläche bis auf einen schmalen Rand. Die erzeugten Dateien werden eingecheckt; die Release-Pipeline erzeugt sie nicht selbst.
+The script frees the icon body (transparent margin), sets it to the usual grid for macOS (824 of 1024 px with a soft shadow), and for Windows and Linux fills the area up to a narrow margin. The generated files are checked in; the release pipeline does not generate them itself.
 
-# Dokument-Icon
+# Document icon
 
-- `document.icns` (macOS), `document.ico` (Windows) – das Symbol einer `.sketchdraw`-Datei (#322): ein Blatt mit umgeknickter Ecke und dem Zeichen der App. `electron-builder.json` verweist in `fileAssociations` darauf.
+- `document.icns` (macOS), `document.ico` (Windows) – the symbol of a `.sketchdraw` file (#322): a sheet with a folded corner and the app's mark. `electron-builder.json` references them in `fileAssociations`.
 
-Neu erzeugen nach einem Tausch des App-Icons (benötigt das Chromium der UI-Tests, `npx playwright install chromium`):
+Regenerate after changing the app icon (requires the Chromium of the UI tests, `npx playwright install chromium`):
 
 ```bash
 node tools/build-document-icons.mjs
 node --test tests/unit/app-icon.test.mjs
 ```
 
-Das Zeichen stammt aus `icons/1024x1024.png`; die weiße Kachel darum blendet das Skript aus. Die erzeugten Dateien werden eingecheckt.
+The mark comes from `icons/1024x1024.png`; the script hides the white tile around it. The generated files are checked in.

@@ -604,6 +604,12 @@ function formatHeading(level: (typeof HEADING_LEVELS)[number]): void { formatAnn
         <button type="button" class="tool-btn format-letter" :aria-label="t('Fett')" :aria-pressed="info.values.fontWeight === 'bold'" :title="t('Fett')" @click="style({ fontWeight: info.values.fontWeight === 'bold' ? 'normal' : 'bold' })">B</button>
         <button type="button" class="tool-btn format-letter strike" :aria-label="t('Durchgestrichen')" :aria-pressed="info.values.textDecoration === 'line-through'" :title="t('Durchgestrichen')" @click="style({ textDecoration: info.values.textDecoration === 'line-through' ? 'none' : 'line-through' })">S</button>
       </template>
+      <template v-if="textCapable && !stickyOnly && !tableOnly && !webEmbedOnly">
+        <span class="sep" aria-hidden="true" />
+        <button type="button" class="tool-btn format-letter" data-testid="text-bold" :aria-label="t('Fett')" :aria-pressed="info.values.fontWeight === 'bold'" :title="t('Fett')" @mousedown.prevent @click="style({ fontWeight: info.values.fontWeight === 'bold' ? 'normal' : 'bold' })">B</button>
+        <button type="button" class="tool-btn format-letter italic" data-testid="text-italic" :aria-label="t('Kursiv')" :aria-pressed="info.values.fontStyle === 'italic'" :title="t('Kursiv')" @mousedown.prevent @click="style({ fontStyle: info.values.fontStyle === 'italic' ? 'normal' : 'italic' })">I</button>
+        <button type="button" class="tool-btn format-letter underline" data-testid="text-underline" :aria-label="t('Unterstrichen')" :aria-pressed="info.values.textDecoration === 'underline'" :title="t('Unterstrichen')" @mousedown.prevent @click="style({ textDecoration: info.values.textDecoration === 'underline' ? 'none' : 'underline' })">U</button>
+      </template>
       <template v-if="tableOnly && (canMergeCells || canUnmergeCells)">
         <button v-if="canMergeCells" type="button" class="tool-btn" data-testid="table-merge-cells" :disabled="editing || s.transitioning" :aria-label="t('Zellen verbinden')" :title="unavailable(t('Zellen verbinden'))" @click="store.mergeTableCells()"><AppIcon name="cells-merge" /></button>
         <button v-if="canUnmergeCells" type="button" class="tool-btn" data-testid="table-unmerge-cells" :disabled="editing || s.transitioning" :aria-label="t('Zellenverbindung aufheben')" :title="unavailable(t('Zellenverbindung aufheben'))" @click="store.unmergeTableCells()"><AppIcon name="cells-split" /></button>

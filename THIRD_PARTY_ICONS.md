@@ -72,3 +72,20 @@ Die Kacheln in den Plugin-Einstellungen zeigen die unveränderten Herstellerdate
 | Jira | `jira.svg` (SHA-256 `ad20a13973de9ff9…`) | Vom Projektinhaber am 12.11.2026 als `Jira_icon.svg` bereitgestellt | Marke von Atlassian; keine offene Lizenz. Laut https://www.atlassian.com/legal/trademark (abgerufen 12.11.2026) dürfen autorisierte Partner die Logos unverändert zur Kennzeichnung der Kompatibilität nutzen; „All other usages of the Atlassian logos require the written approval of Atlassian.“ Eine solche Freigabe ist hier nicht belegt | 12.11.2026 |
 
 Beide Dateien sind unverändert übernommen. Die Namensnennung für das Git-Logo und der Markenhinweis stehen zusätzlich im Abschnitt „Third-Party Notices“ von `NOTICE`, das mit dem Installer ausgeliefert wird. Git und das Git-Logo sind Marken der Software Freedom Conservancy; Jira und Atlassian sind Marken von Atlassian. Sketchdraw ist mit keinem der Hersteller verbunden.
+
+## Agenten-Logos (Einstellungen → KI-Agenten)
+
+Die Zeilen unter „KI-Agenten“ zeigen je Agent eine weiße Kachel wie die Plugin-Einstellungen (#325). Eine Datei mit der Kennung des Agenten in `src/renderer/assets/agent-logos/` erscheint unverändert in der Kachel; ohne Datei steht dort der Anfangsbuchstabe. **Stand 10.12.2026 liegt dort keine Datei**: Die Logos sind fremde Marken und werden erst nach Freigabe durch den Projektinhaber abgelegt.
+
+Geprüfte Herstellerquellen (abgerufen 10.12.2026, nichts heruntergeladen):
+
+| Agent | Datei | Herstellerquelle | Bedingungen |
+| --- | --- | --- | --- |
+| Claude Code | `claude.svg` | Keine einzelne Logodatei beim Hersteller gefunden; Pressemappe unter https://www.anthropic.com/press-kit (ZIP, etwa 26 MB, Inhalt nicht geprüft) | https://www.anthropic.com/legal/trademark-guidelines: Nutzung nur wie von Anthropic ausdrücklich erlaubt, unverändert. Eine Freigabe ist nicht belegt |
+| Codex | `codex.svg` | Keine Codex-Logodatei beim Hersteller gefunden; https://openai.com/brand/ nennt nur das OpenAI-Logo | https://openai.com/brand/: keine Logonutzung ohne Erlaubnis. Eine Freigabe ist nicht belegt |
+| Antigravity | `antigravity.svg` | https://antigravity.google/press/ → `assets/image/brand/antigravity-icon__full-color.svg` (5 301 Byte) | Die Presseseite nennt keine Nutzungsbedingungen; Marke von Google |
+| OpenCode | `opencode.svg` | https://opencode.ai/brand → `brand/files/opencode-logo-light-square.svg` (631 Byte) | „OpenCode and the OpenCode logo are trademarks of Anomaly.“ Integrationen dürfen die Marke unverändert und ohne den Anschein einer Empfehlung zeigen |
+| Hermes | `hermes.svg` | https://github.com/NousResearch/hermes-agent/tree/main/assets → `icon-master.svg` (116 350 Byte) | Repository unter MIT; keine eigene Markenrichtlinie gefunden |
+
+Beim Ablegen einer Datei kommen wie bei den Plugin-Logos SHA-256, genaue Quelle und Abrufdatum in diese Tabelle und der Markenhinweis in `NOTICE`.
+

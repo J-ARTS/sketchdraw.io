@@ -1,83 +1,83 @@
-# Sketchdraw-Relay bei Cloudflare
+# Sketchdraw relay on Cloudflare
 
-Ein Cloudflare Worker mit einem Durable Object je Session. Er leitet **ausschließlich Ende-zu-Ende-verschlüsselte Datensätze** zwischen einem Gastgeber und seinen Gästen weiter – dasselbe Protokoll (`sketchdraw-relay.v1`) und derselbe Hub (`../hub.mjs`) wie beim selbst betriebenen Relay und beim Desktop-Helfer. Hintergrund und Entscheidung: [ADR 0010](../../docs/decisions/0010-session-route-cloudflare-relay.md), Ticket [#300](https://github.com/J-ARTS/de.sketchdraw.io/issues/300).
+A Cloudflare Worker with one Durable Object per session. It forwards **exclusively end-to-end encrypted records** between a host and its guests – the same protocol (`sketchdraw-relay.v1`) and the same hub (`../hub.mjs`) as for the self-operated relay and the desktop helper. Background and decision: [ADR 0010](../../docs/decisions/0010-session-route-cloudflare-relay.md), ticket [#300](https://github.com/J-ARTS/de.sketchdraw.io/issues/300).
 
-In der App wählt der Gastgeber unter „Zusammenarbeiten“ den **Verbindungsweg „Cloudflare-Relay“** und trägt die Adresse dieses Workers ein. Der Session-Link trägt die Adresse des Raums; Gäste brauchen keine Einstellung.
+In the app the host selects the **connection route "Cloudflare-Relay"** under "Zusammenarbeiten" (collaborate) and enters the address of this Worker. The session link carries the address of the room; guests need no setting.
 
-## Was der Relay tut – und was nicht
+## What the relay does – and what it does not
 
-- Jede Session hat einen eigenen Raum: `wss://<worker>/v1/<topic>`. Der Topic ist `SHA-256(Label ‖ öffentlicher Sitzungsschlüssel des Gastgebers)`. Ein Raum bedient nur seinen Topic.
-- Ein Gastgeber registriert sich nur mit Besitznachweis: Er signiert eine frische Challenge mit seinem Ed25519-Sitzungsschlüssel. Wer nur den Link kennt, kann den Raum weder belegen noch den Gastgeber verdrängen.
-- Gäste prüfen den im Link gepinnten Schlüssel des Gastgebers und weisen die PIN **innerhalb** des verschlüsselten Kanals nach. Der Relay kennt weder PIN noch Schlüssel noch Inhalt und kann den Gastgeber nicht imitieren.
-- Bis zu 24 Gäste je Session (Gastgeber + 24 = 25, wie in der App). Die Gäste sind sternförmig über den Gastgeber verbunden: Was ein Gast zeichnet, geht verschlüsselt zum Gastgeber und von dort an alle.
-- Nichts wird gespeichert. Der Raum hält seine Verbindungen im Arbeitsspeicher und verschwindet, wenn die letzte endet. Der Worker enthält kein Geheimnis; in der App liegen keine Cloudflare-Zugangsdaten.
-- Der Worker schreibt keine Logs; `observability` ist in `wrangler.jsonc` ausgeschaltet, damit auch Cloudflare keine Anfrage-Logs (mit Topic im Pfad) ablegt.
+- Each session has its own room: `wss://<worker>/v1/<topic>`. The topic is `SHA-256(label ‖ host's public session key)`. A room serves only its topic.
+- A host registers only with proof of possession: it signs a fresh challenge with its Ed25519 session key. Whoever knows only the link can neither claim the room nor displace the host.
+- Guests check the host key pinned in the link and prove the PIN **inside** the encrypted channel. The relay knows neither PIN nor key nor content and cannot impersonate the host.
+- Up to 24 guests per session (host + 24 = 25, as in the app). The guests are connected in a star via the host: what a guest draws goes encrypted to the host and from there to all.
+- Nothing is stored. The room keeps its connections in memory and disappears when the last one ends. The Worker contains no secret; the app holds no Cloudflare credentials.
+- The Worker writes no logs; `observability` is switched off in `wrangler.jsonc`, so that Cloudflare does not store request logs either (with the topic in the path).
 
-**Was Cloudflare als Betreiber der Plattform und du als Betreiber des Workers sehen können:** IP-Adressen der Teilnehmenden, Verbindungszeitpunkte, den Topic (ein Hash, kein Geheimnis) und Datenmengen. Das ist der Preis dieses Wegs; der direkte Weg (P2P) zeigt die IP-Adressen stattdessen den anderen Teilnehmenden und den DHT-Knoten.
+**What Cloudflare as platform operator and you as operator of the Worker can see:** IP addresses of the participants, connection times, the topic (a hash, not a secret) and data volumes. That is the price of this route; the direct route (P2P) shows the IP addresses to the other participants and the DHT node instead.
 
-## Bereitstellen
+## Deploying
 
-Voraussetzung: ein Cloudflare-Konto (der kostenlose Workers-Tarif genügt) und Node.js.
+Prerequisite: a Cloudflare account (the free Workers tier suffices) and Node.js.
 
 ```sh
 cd relay/cloudflare
 npm ci
-npx wrangler login      # öffnet den Browser; die Anmeldung bleibt auf deinem Rechner
+npx wrangler login      # opens the browser; the login stays on your machine
 npx wrangler deploy
 ```
 
-`wrangler deploy` nennt am Ende die Adresse, zum Beispiel `https://sketchdraw-relay.<dein-subdomain>.workers.dev`. Prüfen:
+`wrangler deploy` names the address at the end, for example `https://sketchdraw-relay.<your-subdomain>.workers.dev`. Check:
 
 ```sh
-curl https://sketchdraw-relay.<dein-subdomain>.workers.dev/healthz
+curl https://sketchdraw-relay.<your-subdomain>.workers.dev/healthz
 # {"status":"ok","service":"sketchdraw-relay","protocol":"sketchdraw-relay.v1"}
 ```
 
-Die App kennt eine Adresse von sich aus: `DEFAULT_CLOUD_RELAY_URL` in `src/collaboration/hdht/cloud-relay.ts`, seit dem 23.11.2026 der Worker des Herausgebers (`sketchdraw-relay.jeremy-teichman74.workers.dev`). Das Feld **Relay-Adresse** ist damit vorausgefüllt; wer einen eigenen Relay betreibt, trägt dort dessen Adresse ein (`https://…`, `wss://…` oder nur der Hostname).
+The app knows an address by itself: `DEFAULT_CLOUD_RELAY_URL` in `src/collaboration/hdht/cloud-relay.ts`, since 23.11.2026 the Worker of the publisher (`sketchdraw-relay.jeremy-teichman74.workers.dev`). The field **Relay-Adresse** (relay address) is thus prefilled; whoever operates their own relay enters its address there (`https://…`, `wss://…` or just the hostname).
 
-Eigene Domain statt `workers.dev`: in `wrangler.jsonc` eine Route oder Custom Domain ergänzen (`"routes": [{ "pattern": "relay.example.org", "custom_domain": true }]`).
+Own domain instead of `workers.dev`: add a route or custom domain in `wrangler.jsonc` (`"routes": [{ "pattern": "relay.example.org", "custom_domain": true }]`).
 
-## Kontingente und Kosten
+## Quotas and costs
 
-Stand der Cloudflare-Dokumentation vom November 2026 ([Durable Objects – Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Workers – Limits](https://developers.cloudflare.com/workers/platform/limits/)); bitte dort nachsehen, bevor du dich darauf verlässt:
+As of the Cloudflare documentation from November 2026 ([Durable Objects – Pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Workers – Limits](https://developers.cloudflare.com/workers/platform/limits/)); please check there before you rely on it:
 
 | | Workers Free | Workers Paid |
 | --- | --- | --- |
-| Anfragen an Durable Objects | 100.000 / Tag | 1 Mio. / Monat inklusive, danach 0,15 $ je Mio. |
-| Laufzeit der Durable Objects | 13.000 GB-s / Tag | 400.000 GB-s / Monat inklusive, danach 12,50 $ je Mio. GB-s |
-| Speicherklasse | nur SQLite-Klassen (so ist `RelayRoom` deklariert) | beliebig |
+| Requests to Durable Objects | 100.000 / day | 1 million / month included, then $0.15 per million |
+| Duration of Durable Objects | 13.000 GB-s / day | 400.000 GB-s / month included, then $12.50 per million GB-s |
+| Storage class | only SQLite classes (so `RelayRoom` is declared) | any |
 
-- Eingehende WebSocket-Nachrichten zählen 20:1 als Anfragen; ausgehende sind frei. 100.000 Anfragen entsprechen also rund 2 Millionen eingehenden Datensätzen am Tag – über alle Sessions zusammen.
-- Ein Raum läuft, solange seine Session läuft. Die Sitzungsteilnehmer senden alle 10 Sekunden einen Herzschlag, deshalb schläft ein Raum während einer Session nicht ein. Abgerechnet wird der Arbeitsspeicher des Objekts über die Zeit; bei den vollen 128 MB wären 13.000 GB-s rund 28 Session-Stunden am Tag, tatsächlich belegt ein Raum weniger. Das ist eine Abschätzung, keine Messung.
-- Im kostenlosen Tarif endet der Dienst für den Tag, wenn ein Kontingent erschöpft ist (Fehler statt Rechnung). Laufende Sessions verlieren dann ihren Weg.
-- Der Relay ist offen: Wer das Protokoll spricht, kann einen Raum eröffnen. Die Grenzen im Hub (66 KiB je Datensatz, 250 Nachrichten/s und 4 MiB/s je Verbindung, 60 s Leerlauf, 13 h Höchstdauer, 40 Verbindungen je Raum) begrenzen den Schaden, ersetzen aber keine Zugangskontrolle. Wenn das ein Problem wird: Cloudflare-Regeln (Rate Limiting, WAF) vor den Worker setzen.
+- Incoming WebSocket messages count 20:1 as requests; outgoing ones are free. 100.000 requests therefore correspond to around 2 million incoming records per day – across all sessions together.
+- A room runs as long as its session runs. The session participants send a heartbeat every 10 seconds, so a room does not sleep during a session. The memory of the object is billed over time; at the full 128 MB, 13.000 GB-s would be around 28 session hours per day, but a room actually occupies less. This is an estimate, not a measurement.
+- In the free tier the service ends for the day when a quota is exhausted (error instead of a bill). Running sessions then lose their path.
+- The relay is open: whoever speaks the protocol can open a room. The limits in the hub (66 KiB per record, 250 messages/s and 4 MiB/s per connection, 60 s idle, 13 h maximum duration, 40 connections per room) limit the damage, but do not replace access control. If that becomes a problem: place Cloudflare rules (rate limiting, WAF) in front of the Worker.
 
-## Lokal ausprobieren und testen
+## Local testing and trying out
 
 ```sh
 cd relay/cloudflare
 npm ci
-npx wrangler dev          # startet den Worker lokal (workerd), z. B. auf http://127.0.0.1:8787
+npx wrangler dev          # starts the Worker locally (workerd), e.g. on http://127.0.0.1:8787
 ```
 
-In der App als Relay-Adresse `ws://127.0.0.1:8787` eintragen (unverschlüsselt ist nur für den eigenen Rechner erlaubt).
+In the app enter `ws://127.0.0.1:8787` as relay address (unencrypted is allowed only for your own machine).
 
-Tests (im Wurzelverzeichnis des Repos):
+Tests (in the root directory of the repo):
 
 ```sh
 npx vitest run --config vitest.config.ts tests/unit/collaboration/hdht/cloud-relay.spec.ts tests/unit/collaboration/hdht/cloudflare-worker.spec.ts
 npx playwright test --config playwright.config.ts --project=ui tests/ui/session-route.spec.ts
 ```
 
-- `cloud-relay.spec.ts`: Adressen, Raumlogik und eine Session mit vier Gästen – ohne Workers-Laufzeit.
-- `cloudflare-worker.spec.ts`: derselbe Worker in der echten Workers-Laufzeit (workerd), gestartet aus `wrangler.jsonc`: Besitznachweis, falscher Topic, eine Session mit vier Gästen, zwei getrennte Sessions. Läuft nur, wenn `npm ci` in diesem Ordner ausgeführt wurde; sonst wird er übersprungen.
-- `session-route.spec.ts`: die Oberfläche mit drei Gästen über das selbst betriebene Relay, das dieselben Raumadressen annimmt.
-- `tests/electron/session-route.spec.ts`: die gebaute Desktop-App als Gastgeber über den Relay-Weg (läuft mit den übrigen Electron-Tests).
+- `cloud-relay.spec.ts`: addresses, room logic and a session with four guests – without the Workers runtime.
+- `cloudflare-worker.spec.ts`: the same Worker in the real Workers runtime (workerd), started from `wrangler.jsonc`: proof of possession, wrong topic, one session with four guests, two separate sessions. Runs only if `npm ci` was executed in this folder; otherwise it is skipped.
+- `session-route.spec.ts`: the interface with three guests via the self-operated relay that accepts the same room addresses.
+- `tests/electron/session-route.spec.ts`: the built desktop app as host via the relay route (runs with the other Electron tests).
 
-**Im Cloudflare-Netz geprüft (23.11.2026, einmalig, ein Standort):** Über den bereitgestellten Worker lief eine Session mit Gastgeber und drei Gästen (Client-Code der App, durch einen HTTP-Proxy): Dokument bei den Gästen nach 1,5–1,7 s, Änderungen nach 0,15–0,3 s bei allen, nach 25 s Leerlauf alle verbunden.
+**Checked in the Cloudflare network (23.11.2026, once, one location):** Via the deployed Worker a session with host and three guests ran (client code of the app, through an HTTP proxy): document at the guests after 1.5–1.7 s, changes after 0.15–0.3 s at all, after 25 s idle all connected.
 
-**Nicht geprüft:** Verhalten bei erschöpftem Kontingent, Last (24 Gäste, große Bilder), lange Sessions und der Betrieb aus dieser Sitzung heraus mit zwei Desktop-Apps in verschiedenen Netzen.
+**Not checked:** behavior with exhausted quota, load (24 guests, large images), long sessions and operation from this session with two desktop apps in different networks.
 
-## Verworfen: Cloudflare TURN
+## Discarded: Cloudflare TURN
 
-Vom 23.11.2026 gab es kurz einen dritten Verbindungsweg über Cloudflares TURN-Dienst (WebRTC-Datenkanal, Worker nur als Treffpunkt und für Zugangsdaten). Der Owner hat ihn nach eigener Erprobung wieder ausbauen lassen; es bleibt beim Worker-Relay ([ADR 0011](../../docs/decisions/0011-poc-cloudflare-turn.md)). Der Worker braucht deshalb **keine Secrets**. Falls noch vorhanden: `npx wrangler secret delete TURN_KEY_ID`, `npx wrangler secret delete TURN_KEY_API_TOKEN`, den TURN-Schlüssel im Dashboard löschen und den Worker neu bereitstellen.
+From 23.11.2026 there was briefly a third connection route via Cloudflare's TURN service (WebRTC data channel, Worker only as meeting point and for credentials). After its own trial the owner had it dismantled again; it remains with the Worker relay ([ADR 0011](../../docs/decisions/0011-poc-cloudflare-turn.md)). The Worker therefore needs **no secrets**. If still present: `npx wrangler secret delete TURN_KEY_ID`, `npx wrangler secret delete TURN_KEY_API_TOKEN`, delete the TURN key in the dashboard and redeploy the Worker.

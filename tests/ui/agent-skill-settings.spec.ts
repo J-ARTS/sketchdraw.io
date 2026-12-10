@@ -13,6 +13,8 @@ async function desktop(page: Page, options: { theme?: 'light' | 'dark'; language
       { id: 'claude' as const, name: 'Claude Code', folder: '~/.claude/skills/sketchdraw-desktop', state: states[0]! },
       { id: 'codex' as const, name: 'Codex', folder: '~/.codex/skills/sketchdraw-desktop', state: states[1]! },
       { id: 'antigravity' as const, name: 'Antigravity', folder: '~/.gemini/config/skills/sketchdraw-desktop', state: states[2]! },
+      { id: 'opencode' as const, name: 'OpenCode', folder: '~/.config/opencode/skills/sketchdraw-desktop', state: states[3] ?? 'absent' },
+      { id: 'hermes' as const, name: 'Hermes', folder: '~/.hermes/skills/sketchdraw-desktop', state: states[4] ?? 'absent' },
     ];
     const control: SkillControl = { status: { supported, automatic, clients }, calls: [] };
     const set = (change: (state: AgentSkillClientState, id: string) => AgentSkillClientState, automaticNow = control.status.automatic) => {
@@ -29,7 +31,8 @@ async function desktop(page: Page, options: { theme?: 'light' | 'dark'; language
         getStatus: async () => control.status,
         // Switching on writes what is missing or older; a changed copy stays.
         setAutomatic: async (enabled: boolean) => { control.calls.push(`automatic:${enabled}`); return set((state) => (enabled && (state === 'missing' || state === 'outdated') ? 'current' : state), enabled); },
-        replace: async (id: string) => { control.calls.push(`replace:${id}`); return set((state, client) => (client === id && state !== 'absent' ? 'current' : state)); },
+        // Asked for by name, the skill is written for that agent, whatever is there and also where nothing was.
+        replace: async (id: string) => { control.calls.push(`replace:${id}`); return set((state, client) => (client === id ? 'current' : state)); },
       },
     } });
   }, { theme: options.theme ?? 'light', language: options.language ?? 'de', supported: options.supported ?? true, automatic: options.automatic ?? null, states: options.states ?? ['missing', 'modified', 'absent'] });
@@ -63,7 +66,20 @@ test('the settings switch the skill for the agents on, show each folder and repl
   await expect(claude).toContainText('~/.claude/skills/sketchdraw-desktop');
   await expect(codex).toContainText('Geändert oder von Hand abgelegt – wird nicht automatisch ersetzt');
   await expect(antigravity).toContainText('Nicht auf diesem Computer gefunden');
-  await expect(antigravity.getByRole('button')).toHaveCount(0);
+  // An agent that was not found can still be set up on request (#325).
+  await expect(antigravity.getByRole('button', { name: 'Einrichten: Skill für Antigravity' })).toBeVisible();
+  // OpenCode and Hermes are listed like the others (#325); every row carries the tile for the logo of its agent.
+  await expect(section.getByTestId('agent-skill-opencode')).toContainText('~/.config/opencode/skills/sketchdraw-desktop');
+  await expect(section.getByTestId('agent-skill-hermes')).toContainText('~/.hermes/skills/sketchdraw-desktop');
+  await expect(section.getByRole('listitem')).toHaveCount(5);
+  for (const id of ['claude', 'codex', 'antigravity', 'opencode', 'hermes']) {
+    const tile = section.getByTestId(`agent-skill-logo-${id}`);
+    await expect(tile).toBeVisible();
+    // A logo file fills the tile; without one the tile shows the first letter of the name. Either way it is decoration.
+    await expect(tile).toHaveAttribute('aria-hidden', 'true');
+    expect(await tile.evaluate((element) => element.querySelector('img') !== null || /^[A-Z]$/.test(element.textContent?.trim() ?? ''))).toBe(true);
+    expect(await tile.evaluate((element) => { const box = element.getBoundingClientRect(); return [box.width, box.height]; })).toEqual([34, 34]);
+  }
   expect(await axe(page)).toEqual([]);
 
   // Switching on sets up what is missing; the changed copy of Codex stays and keeps its own action.
@@ -83,6 +99,34 @@ test('the settings switch the skill for the agents on, show each folder and repl
   await expect(automatic).not.toBeChecked();
   await expect(claude).toContainText('Aktuell');
   expect(await calls(page)).toEqual(['automatic:true', 'replace:codex', 'automatic:false']);
+
+  // The whole row of an agent whose skill is not the current one is the target: a click on its text sets the skill up.
+  const hermes = section.getByTestId('agent-skill-hermes');
+  await expect(hermes).toHaveCSS('cursor', 'pointer');
+  await hermes.getByText('Nicht auf diesem Computer gefunden').click();
+  await expect(hermes).toContainText('Aktuell');
+  await expect(hermes.getByRole('button')).toHaveCount(0);
+  // A row that is up to date is no target any more, and the keyboard reaches the action through the button of a row.
+  await expect(hermes).toHaveCSS('cursor', 'auto');
+  await hermes.click();
+  const opencode = section.getByTestId('agent-skill-opencode');
+  await opencode.getByRole('button', { name: 'Einrichten: Skill für OpenCode' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(opencode).toContainText('Aktuell');
+  expect(await calls(page)).toEqual(['automatic:true', 'replace:codex', 'automatic:false', 'replace:hermes', 'replace:opencode']);
+});
+
+test('a click on the row of a copy the user changed replaces nothing; only its button does (#325)', async ({ page }) => {
+  await desktop(page, { automatic: true, states: ['current', 'modified', 'missing'] });
+  const dialog = await openSettings(page);
+  const section = dialog.getByRole('region', { name: 'KI-Agenten' });
+  const codex = section.getByTestId('agent-skill-codex');
+  await codex.getByText('~/.codex/skills/sketchdraw-desktop').click();
+  await expect(codex).toContainText('wird nicht automatisch ersetzt');
+  expect(await calls(page)).toEqual([]);
+  await codex.getByRole('button', { name: 'Ersetzen: Skill für Codex' }).click();
+  await expect(codex).toContainText('Aktuell');
+  expect(await calls(page)).toEqual(['replace:codex']);
 });
 
 for (const theme of ['light', 'dark'] as const) {
@@ -105,14 +149,18 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('a start from the sources shows the folders but offers nothing to set up; the browser has no agent section (#265)', async ({ page }) => {
+test('a start from the sources keeps nothing up to date by itself but sets an agent up on request (#265, #325)', async ({ page }) => {
   await desktop(page, { supported: false });
   const dialog = await openSettings(page);
   const section = dialog.getByRole('region', { name: 'KI-Agenten' });
-  await expect(section.getByTestId('agent-skill-unsupported')).toHaveText('Den Skill richtet nur die installierte App ein.');
+  await expect(section.getByTestId('agent-skill-unsupported')).toHaveText('Von selbst hält nur die installierte App den Skill aktuell. Ein Klick auf einen Agenten richtet ihn jetzt ein.');
+  // No automatic setup from the sources, but each agent can be set up on request (#325).
   await expect(section.getByRole('switch')).toHaveCount(0);
-  await expect(section.getByRole('button')).toHaveCount(0);
-  await expect(section.getByTestId('agent-skill-claude')).toContainText('~/.claude/skills/sketchdraw-desktop');
+  const claude = section.getByTestId('agent-skill-claude');
+  await expect(claude).toContainText('~/.claude/skills/sketchdraw-desktop');
+  await claude.click();
+  await expect(claude).toContainText('Aktuell');
+  expect(await calls(page)).toEqual(['replace:claude']);
 });
 
 test('the browser preview has no agent section in the settings (#265)', async ({ page }) => {

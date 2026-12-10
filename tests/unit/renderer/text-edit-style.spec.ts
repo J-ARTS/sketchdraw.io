@@ -107,4 +107,22 @@ describe('text edit style draft (#44)', () => {
     const saved = JSON.parse((bridge.saveDocument as ReturnType<typeof vi.fn>).mock.calls[0]![0].text);
     expect(saved.elements[0]).toMatchObject({ text: 'Sichern', style: { fontFamily: 'scribbled' } });
   });
+  test('a fill picked while the text is edited shows on the canvas at once, the document stays untouched', async () => {
+    const { store } = setup(); const id = await drawRect(store);
+    store.select([id]); const original = store.state.document; const before = store.state.document.elements[0]!.style.fill;
+    store.startTextEdit(id); store.setPropertyDraft({ style: { fill: '#d95d41' } });
+    expect(store.state.displayElements.find((e) => e.id === id)!.style.fill).toBe('#d95d41');
+    expect(store.state.document).toBe(original); expect(store.state.document.elements[0]!.style.fill).toBe(before);
+    store.cancelTextEdit();
+    expect(store.state.displayElements.find((e) => e.id === id)!.style.fill).toBe(before);
+  });
+  test('italic and underline set while editing show at once and are committed with the text', async () => {
+    const { store } = setup(); const id = await drawRect(store);
+    store.select([id]); store.startTextEdit(id); store.setTextDraft('Beschreibung');
+    store.setPropertyDraft({ style: { fontStyle: 'italic', textDecoration: 'underline', fontWeight: 'bold' } });
+    expect(store.state.selectionInfo.values).toMatchObject({ fontStyle: 'italic', textDecoration: 'underline', fontWeight: 'bold' });
+    expect(store.state.displayElements.find((e) => e.id === id)!.style).toMatchObject({ fontStyle: 'italic', textDecoration: 'underline' });
+    store.commitTextEdit(); await store.whenIdle();
+    expect(store.state.document.elements[0]).toMatchObject({ text: 'Beschreibung', style: { fontStyle: 'italic', textDecoration: 'underline', fontWeight: 'bold' } });
+  });
 });

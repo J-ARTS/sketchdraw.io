@@ -46,7 +46,7 @@ test('desktop exposes all MCP tools automatically across document switches and r
     await client.connect(new StdioClientTransport({ ...firstRuntime.clientConfiguration, cwd: root, stderr: 'pipe', maxBufferSize: 40 * 1024 * 1024 }));
     expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
       'sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document',
-      'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code',
+      'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save', 'sketchdraw_search_library', 'sketchdraw_render_page',
     ]));
 
     stage = 'automatic read/write';

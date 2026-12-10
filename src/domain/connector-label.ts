@@ -2,7 +2,7 @@
  * Where and how large the text of a connector is drawn. The canvas and the SVG export both read it from here, so a
  * picture shows the text where the canvas shows it.
  */
-import { connectorRoutePoints, connectorRouting } from './connectors';
+import { connectorRoutePoints, connectorRouting, hasConnectorDetour, smoothCurvePolyline } from './connectors';
 import type { Point, SketchElement } from './types';
 
 /**
@@ -25,7 +25,7 @@ const ABOVE_GAP = 4;
 /** Space between a text beside the line and the line. */
 const BESIDE_GAP = 6;
 
-type Routed = Pick<SketchElement, 'points' | 'connectorRouting' | 'from' | 'to'>;
+type Routed = Pick<SketchElement, 'points' | 'connectorRouting' | 'from' | 'to'> & Partial<Pick<SketchElement, 'metadata'>>;
 
 export function connectorLabelPosition(element: Pick<SketchElement, 'metadata'>): number {
   const value = Number(element.metadata?.[CONNECTOR_LABEL_POSITION_KEY]);
@@ -34,7 +34,9 @@ export function connectorLabelPosition(element: Pick<SketchElement, 'metadata'>)
 /** The drawn line as a polyline in element-local coordinates; a curve is sampled finely enough to look smooth. */
 export function connectorPolyline(element: Routed): Point[] {
   const route = connectorRoutePoints(element);
-  if (route.length < 2 || connectorRouting(element) !== 'curved' || route.length < 4) return route;
+  if (route.length < 2 || connectorRouting(element) !== 'curved') return route;
+  if (route.length >= 3 && hasConnectorDetour(element)) return smoothCurvePolyline(route);
+  if (route.length < 4) return route;
   const [a, b, c, d] = [route[0]!, route[1]!, route.at(-2)!, route.at(-1)!];
   const steps = 48;
   return Array.from({ length: steps + 1 }, (_, index) => {

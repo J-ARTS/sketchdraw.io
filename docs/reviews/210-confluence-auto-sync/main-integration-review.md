@@ -1,64 +1,64 @@
-# #210: lesender Integrationsabgleich mit origin/main
+# #210: read-only integration comparison with origin/main
 
-## Geprüfter Stand und Grenze
+## Checked state and limit
 
-- Lokale Ausgangsbasis: `96c0039431dcee973ff94f80ce1e4a707d07abcb`.
-- Zielstand: `origin/main` = `c572671f1ba17adf957fe4eff1e53457a4c20fc6`.
-- Auftrag in Issue #210, Kommentar `6902675711`, durch Root registriert. Prüfung ausschließlich lesend; Dreiweg-Vorschauen und Berichte unter `/tmp`. Keine Repository-, Git-, Graph-, UI- oder Tenantänderung, kein Build/Test. Die bereits unabhängig geprüfte Backendlogik wurde nicht nochmals breit geprüft.
-- `origin/main:AGENTS.md` gelesen. Graphify gezielt befragt; dessen Ergebnisse lieferten keinen ausreichenden Kontext für das neue Designsystem. Anschließend direkte Git-/Quellprüfung.
-- Diese Prüfung bezieht sich auf die ursprünglichen lokalen #210-Dateien und den genannten Zielcommit. Root hat anschließend einen separaten Integrationsworktree angelegt; dessen noch laufende Integration ist hier nicht abgenommen.
+- Local baseline: `96c0039431dcee973ff94f80ce1e4a707d07abcb`.
+- Target state: `origin/main` = `c572671f1ba17adf957fe4eff1e53457a4c20fc6`.
+- Assignment in issue #210, comment `6902675711`, registered by Root. Review exclusively read-only; three-way previews and reports under `/tmp`. No repository, Git, graph, UI or tenant change, no build/test. The backend logic already independently reviewed was not broadly reviewed again.
+- `origin/main:AGENTS.md` read. Graphify queried in a targeted way; its results gave no sufficient context for the new design system. Afterwards direct Git/source review.
+- This review refers to the original local #210 files and the named target commit. Root has then created a separate integration worktree; its integration still in progress is not accepted here.
 
-## Konkrete Datei- und Konfliktliste
+## Concrete file and conflict list
 
-| Lokale Änderung | Ziel / Vorgehen | Nachweis und Risiko |
+| Local change | Target / procedure | Evidence and risk |
 | --- | --- | --- |
-| `src/renderer/App.vue` | Wrapper aus main unverändert erhalten; lokalen `behindModal()`-Helper und den zusätzlichen Guard in `keydown()` nach `src/renderer/design-system/pages/WorkspacePage.vue` übertragen. | Dreiweg-Vorschau gegen den Wrapper: ein großer Konflikt. Dieselbe Änderung gegen WorkspacePage: konfliktfrei. Alte App-Lifecycle-/Store-Implementierung im Wrapper wieder einzufügen würde die neue Struktur beschädigen. |
-| `src/renderer/components/PluginSettings.vue` | Änderungen nach `src/renderer/design-system/organisms/PluginSettings.vue` übertragen, alten Pfad nicht wiederherstellen. | Dreiweg-Vorschau: ein Importkonflikt. `AppButton` aus main und `intlLocale` aus #210 zusammenführen. Zusätzlich semantische Umstellung auf Atome erforderlich. |
-| `src/renderer/i18n/en.ts` | Union der #210-Live-Sync-Texte und main-Isometrieübersetzungen behalten. | Dreiweg-Vorschau konfliktfrei. Ganze Datei nicht durch lokalen Stand ersetzen. |
-| `src/interop/export.ts` | Ausschließlich upstream geändert; vollständig erhalten. | Neuer `figureLayout`-/`isIconFigure`-Pfad verändert SVG-Komponentenpositionen und Icon-Beschriftung. #210 `renderLivePages()` verwendet `prepareSvgExport()`: relevante Laufzeitabhängigkeit trotz fehlendem Textkonflikt. |
-| `electron/{main,plugin-service,preload}.ts`, lokale Domain-/Store-/Live-Sync-Dateien | Lokale #210-Patches und neue Dateien mitführen. | Keine gleichzeitige Änderung dieser Pfade im geprüften main-Diff; kein Anlass für erneutes vollständiges Backendreview. |
-| `package.json`, `package-lock.json`, `.storybook/*`, `scripts/design-system-manifest.mjs`, `docs/design-system/*`, `src/renderer/design-system/*`, `tsconfig.node.json`, `.github/workflows/ci.yml` | Neue main-Struktur, Abhängigkeiten, Manifestgenerator und CI-Storybookschritt erhalten. | Storybook und neue Komponenten benötigen den vollständigen Abhängigkeits-/Konfigurationssatz; bloßer Vue-Dateitransfer reicht nicht. |
-| `AGENTS.md`, `CLAUDE.md`, main-Catalog-Dateien und aktualisierte UI-/Unit-Tests | main-Versionen und deren neue Regeln/Prüfungen erhalten. | Keine Rückmigration auf alte Komponentenpfade und keine Entfernung neuer upstream-Tests. |
-| Lokale neue #210-Tests und Hilfsdateien | Mitführen, danach gegen integrierten Stand prüfen. | Keine untracked Pfadkollisionen mit main festgestellt. Die untersuchten neuen Tests importieren die verschobenen alten App-/Komponentenpfade nicht direkt. |
+| `src/renderer/App.vue` | Keep the wrapper from main unchanged; transfer the local `behindModal()` helper and the additional guard in `keydown()` to `src/renderer/design-system/pages/WorkspacePage.vue`. | Three-way preview against the wrapper: one large conflict. The same change against WorkspacePage: conflict-free. Reinserting the old App lifecycle/store implementation in the wrapper would damage the new structure. |
+| `src/renderer/components/PluginSettings.vue` | Transfer the changes to `src/renderer/design-system/organisms/PluginSettings.vue`; do not restore the old path. | Three-way preview: one import conflict. Merge `AppButton` from main and `intlLocale` from #210. In addition, a semantic switch to atoms is required. |
+| `src/renderer/i18n/en.ts` | Keep the union of the #210 live-sync texts and the main isometry translations. | Three-way preview conflict-free. Do not replace the whole file with the local state. |
+| `src/interop/export.ts` | Changed exclusively upstream; fully preserved. | The new `figureLayout`/`isIconFigure` path changes SVG component positions and icon labelling. #210 `renderLivePages()` uses `prepareSvgExport()`: relevant runtime dependency despite the missing text conflict. |
+| `electron/{main,plugin-service,preload}.ts`, local domain/store/live-sync files | Carry the local #210 patches and new files along. | No simultaneous change of these paths in the checked main diff; no reason for a renewed full backend review. |
+| `package.json`, `package-lock.json`, `.storybook/*`, `scripts/design-system-manifest.mjs`, `docs/design-system/*`, `src/renderer/design-system/*`, `tsconfig.node.json`, `.github/workflows/ci.yml` | Keep the new main structure, dependencies, manifest generator and CI Storybook step. | Storybook and new components require the complete dependency and configuration set; a mere transfer of Vue files is not enough. |
+| `AGENTS.md`, `CLAUDE.md`, main catalog files and updated UI/unit tests | Keep the main versions and their new rules/checks. | No back-migration to old component paths and no removal of new upstream tests. |
+| Local new #210 tests and helper files | Carry along, then check against the integrated state. | No untracked path collisions with main found. The examined new tests do not directly import the moved old App/component paths. |
 
-Temporäre Dreiweg-Vorschauen: `/tmp/sketchdraw-210-integration-readonly/summary.json` und die zugehörigen `*-preview`-Dateien. `git merge-file -p --diff3` wurde ausschließlich auf Kopien unter `/tmp` verwendet; keine Aussage über einen bereits ausgeführten Repositorymerge.
+Temporary three-way previews: `/tmp/sketchdraw-210-integration-readonly/summary.json` and the associated `*-preview` files. `git merge-file -p --diff3` was used exclusively on copies under `/tmp`; no statement about an already executed repository merge.
 
-## Komponenten-, Manifest- und Storyliste
+## Component, manifest and story list
 
-Ausführlicher unabhängiger Designsystem-Teilbericht: `/tmp/sketchdraw-210-design-system-integration-review.md`. Lokale dort geprüfte PluginSettings-SHA256: `57ab3b895f9b799378a026fd1ecd7f10e91c39135c37aa55bb0520a206fcb034`.
+Detailed independent design system partial report: `/tmp/sketchdraw-210-design-system-integration-review.md`. Local PluginSettings SHA256 checked there: `57ab3b895f9b799378a026fd1ecd7f10e91c39135c37aa55bb0520a206fcb034`.
 
-1. **WorkspacePage:** main-Imports, WorkspaceLayout, AppButton-Verwendung und Lifecycle erhalten. Nur den #210-Modal-Tastaturschutz an der bestehenden `keydown()`-Stelle ergänzen. `App.vue` bleibt der dünne Wrapper.
-2. **PluginSettings:** `AppButton` importieren/erhalten; `AppTextField` ergänzen; AppIcon und useWhiteboard aus den neuen Designsystem-Pfaden importieren; i18n-Import `{ intlLocale, t, tm }`. Kein Produktimport über das Designsystem-Barrel.
-3. **Confluence-Bedienelemente:** Jetzt synchronisieren → AppButton intent=primary; Öffnen → AppButton; Verknüpfung lösen → AppButton intent=danger; Suchfeld → AppTextField type=search; Suchen, Live verknüpfen und Einbinden → AppButton. Alle aria/data-testid-, disabled-, Klick-/Modell-Verträge erhalten. **Suchen ausdrücklich `type="submit"` geben**, da AppButton standardmäßig type=button verwendet. Sonst funktioniert der sichtbare Suchknopf nicht mehr wie bisher.
-4. **Fokus:** showModal(), remembered-focus, busy-Watch, Fokusziel nach Lösen, native Tastatur-/Escape-Verträge erhalten. Die Atome reichen Attribute/Listener an ihre nativen Wurzeln durch. Layoutklasse für den Unlink-Abstand statt kopiertem Textbutton-Styling verwenden.
-5. **Tokens:** Neue Livepanel-Abstände, Rundungen, Schrift- und Punktgrößen auf vorhandene Tokens abbilden oder fehlende gemeinsame Tokens ergänzen. Bereits tokenbasierte Farben erhalten. Keine pauschale Neugestaltung unveränderter Legacy-Stile nötig.
-6. **Raw-Primitiv-Test:** main hat globale Baselines sd-btn=15, sd-icon-btn=34, sd-input=5, sd-textarea=2 und prüft exakte Gleichheit. Mechanischer Transfer erhöht sd-btn auf18. Die minimale oben genannte Migration senkt die Baseline auf13 (zwei bestehende rohe Knöpfe werden mit umgestellt). Endstand zählen und die Baseline nur entsprechend realer Umstellung senken; niemals erhöhen oder abschalten.
-7. **Stories:** Bestehendes `organisms/panels.stories.ts` zeigt PluginSettings lediglich im Browser-/Unavailable-Zustand. Eine eigene `organisms/PluginSettings.stories.ts` für bereit/Suchergebnis, verknüpft pending/syncing, synced+Zeitpunkt, Retry-After, paused, conflict/error ergänzen. Fixtures synthetisch und ohne Credentials/Tenant; open-Watch/refreshPluginSettings berücksichtigen, damit die Seed-Daten nicht überschrieben werden. Narrow-/Light-/Dark-Zustände prüfen. Vorhandene WorkspacePage-Story erhalten.
-8. **Manifest/Exports:** Erstzeilenbeschreibung und öffentliche Props/Events dokumentieren. Beide Komponenten sind schon im index exportiert: keine Doppel-Exports. Manifest mit `npm run design-system:manifest` erzeugen, nicht manuell ändern. Neue eigene Story wird dadurch referenziert; eine rein interne WorkspacePage-Änderung kann am Manifest korrekt nichts ändern.
+1. **WorkspacePage:** Keep main imports, WorkspaceLayout, AppButton usage and lifecycle. Only add the #210 modal keyboard protection at the existing `keydown()` location. `App.vue` remains the thin wrapper.
+2. **PluginSettings:** Import/keep `AppButton`; add `AppTextField`; import AppIcon and useWhiteboard from the new design system paths; i18n import `{ intlLocale, t, tm }`. No product import via the design system barrel.
+3. **Confluence controls:** Synchronize now → AppButton intent=primary; open → AppButton; release link → AppButton intent=danger; search field → AppTextField type=search; search, link live and embed → AppButton. Keep all aria/data-testid, disabled, click/model contracts. **Explicitly give "Suchen" `type="submit"`**, because AppButton uses type=button by default. Otherwise the visible search button will no longer work as before.
+4. **Focus:** Keep showModal(), remembered focus, busy watch, focus target after unlinking, native keyboard/Escape contracts. The atoms pass attributes/listeners through to their native roots. Use a layout class for the unlink spacing instead of copied text button styling.
+5. **Tokens:** Map new live panel spacings, radii, font and dot sizes to existing tokens or add missing shared tokens. Keep colors that are already token-based. No blanket redesign of unchanged legacy styles is necessary.
+6. **Raw primitive test:** main has global baselines sd-btn=15, sd-icon-btn=34, sd-input=5, sd-textarea=2 and checks exact equality. A mechanical transfer raises sd-btn to 18. The minimal migration named above lowers the baseline to 13 (two existing raw buttons are converted along with it). Count the final state and lower the baseline only in line with the real conversion; never raise or disable it.
+7. **Stories:** The existing `organisms/panels.stories.ts` shows PluginSettings only in the browser/unavailable state. Add a dedicated `organisms/PluginSettings.stories.ts` for ready/search result, linked pending/syncing, synced with timestamp, Retry-After, paused, conflict/error. Fixtures synthetic and without credentials/tenant; take the open watch/refreshPluginSettings into account so that the seed data are not overwritten. Check narrow/light/dark states. Keep the existing WorkspacePage story.
+8. **Manifest/exports:** Document the first-line description and the public props/events. Both components are already exported in the index: no double exports. Generate the manifest with `npm run design-system:manifest`, do not edit it manually. The new dedicated story is thereby referenced; a purely internal WorkspacePage change correctly cannot change the manifest.
 
-Die vier neuen main-Übersetzungen sind „Isometrische Icons“, „Dienste und Daten“, „Rechnen und Netz“, „Clients und Umgebung“; sie müssen neben den lokalen Confluence-Strings erhalten bleiben.
+The four new main translations are "Isometrische Icons", "Dienste und Daten", "Rechnen und Netz", "Clients und Umgebung" (isometric icons; services and data; compute and network; clients and environment); they must be kept alongside the local Confluence strings.
 
-## Passende Prüfungen nach tatsächlicher Integration
+## Appropriate checks after the actual integration
 
-**In diesem Review nicht ausgeführt.** Die Liste beschreibt erforderliche bzw. sachlich passende Prüfungen, keine bestandenen Ergebnisse:
+**Not run in this review.** The list describes required or substantively appropriate checks, not passed results:
 
-- `npm run design-system:manifest`, anschließend `npm run design-system:check`.
-- `npx vitest run --config vitest.config.ts tests/unit/renderer/design-system.spec.ts`: Struktur, Schichten, Exporte, Stories, Manifest, primitive Baselines.
-- `npm run typecheck` und `npm run build:storybook` gemäß neuer main-Regeln.
-- Vorhandene #210-Domain-/Service-/Renderer-Prüfungen gegen den integrierten Stand, insbesondere `tests/unit/renderer/confluence-live-image.spec.ts`, Scheduler/Store und Service. Nicht unverändert bestandene historische Ergebnisse als neue Ergebnisse ausgeben.
-- `tests/unit/catalog/isometric.spec.ts` sowie die Livebild-Tests zusammen prüfen: export.ts/catalog ist eine konkrete gemeinsame Abhängigkeit. Main-SVG-Verhalten und daraus resultierende #210-Renderings müssen erhalten bleiben.
-- `npm run test:ui -- tests/ui/confluence-live.spec.ts tests/ui/plugins.spec.ts`: Suchknopf und Enter, Fokus während/nach busy, Tab/Shift-Tab/Escape, Lösen, Fehler-/Statusanzeigen, schmale Ansicht, Light/Dark. Falls der Testdateiname im Integrationsstand abweicht, vorhandene Plugin-Suite verwenden.
-- Neue upstream-Suite `tests/ui/isometric-icons.spec.ts` erhalten und im regulären UI-Nachweis berücksichtigen.
-- Nach frischem Build die passende native `tests/electron/confluence-live.spec.ts` gegen den integrierten Stand prüfen. Ein vorheriger nativer Pass des alten App-/Komponentenstands belegt die Integration von WorkspacePage/Atomen nicht. Die echte Browser-LiveDoc-Abnahme bleibt Rootaufgabe.
+- `npm run design-system:manifest`, then `npm run design-system:check`.
+- `npx vitest run --config vitest.config.ts tests/unit/renderer/design-system.spec.ts`: structure, layers, exports, stories, manifest, primitive baselines.
+- `npm run typecheck` and `npm run build:storybook` according to the new main rules.
+- Existing #210 domain/service/renderer checks against the integrated state, in particular `tests/unit/renderer/confluence-live-image.spec.ts`, scheduler/store and service. Do not report historical results that were not unchanged as new results.
+- Run `tests/unit/catalog/isometric.spec.ts` together with the live image tests: export.ts/catalog is a concrete shared dependency. Main SVG behavior and the resulting #210 renderings must be preserved.
+- `npm run test:ui -- tests/ui/confluence-live.spec.ts tests/ui/plugins.spec.ts`: search button and Enter, focus during/after busy, Tab/Shift-Tab/Escape, unlinking, error/status displays, narrow view, light/dark. If the test file name deviates in the integrated state, use the existing plugin suite.
+- Keep the new upstream suite `tests/ui/isometric-icons.spec.ts` and take it into account in the regular UI evidence.
+- After a fresh build, check the matching native `tests/electron/confluence-live.spec.ts` against the integrated state. A previous native pass of the old App/component state does not prove the integration of WorkspacePage/atoms. The real browser LiveDoc acceptance remains Root's task.
 
-Reguläre vollständige CI-Prüfungen richten sich nach dem endgültigen Diff und der neuen main-Konfiguration. Graph-/Ledger-/Issue-Nachführung erfolgt durch Root nach tatsächlicher Integration, nicht durch diesen lesenden Reviewer.
+Regular complete CI checks depend on the final diff and the new main configuration. Graph/ledger/issue follow-up is done by Root after the actual integration, not by this read-only reviewer.
 
-## Materielle Integrationsrisiken und Ergebnis
+## Material integration risks and result
 
-- **Verlorener Modal-Tastaturschutz**, wenn App.vue als Wrapper übernommen wird, ohne den lokalen Guard nach WorkspacePage zu portieren.
-- **Nicht auslösender Suchknopf**, wenn AppButton ohne type=submit die alte implizite Formsubmission ersetzt.
-- **Designsystem-Regression**, wenn alte Komponentenpfade/raw Knöpfe wieder eingeführt oder Baselines erhöht werden.
-- **Ungeprüfte Livebildabweichung**, wenn upstream export.ts/catalog-Verhalten beim Übertragen verloren geht oder nur alte Render-Testresultate übernommen werden.
-- **Unzureichender Zustandsnachweis**, wenn PluginSettings nur in der bisherigen leeren Browserstory geprüft wird.
+- **Lost modal keyboard protection** if App.vue is adopted as wrapper without porting the local guard to WorkspacePage.
+- **Non-triggering search button** if AppButton without type=submit replaces the old implicit form submission.
+- **Design system regression** if old component paths/raw buttons are reintroduced or baselines are raised.
+- **Unchecked live image deviation** if upstream export.ts/catalog behavior is lost during the transfer or only old render test results are adopted.
+- **Insufficient state evidence** if PluginSettings is checked only in the previous empty browser story.
 
-Kein zusätzlicher unveränderter Backendbefund aus diesem begrenzten Integrationsabgleich. Integration ist anhand der konkreten Dateiübertragungen überschaubar, aber eine konfliktfreie Textübernahme allein erfüllt die neuen Designsystem- und Abnahmeverträge nicht.
+No additional unchanged backend finding from this limited integration comparison. Integration is manageable on the basis of the concrete file transfers, but a conflict-free text takeover alone does not satisfy the new design system and acceptance contracts.

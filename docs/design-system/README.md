@@ -1,30 +1,30 @@
 # Design System
 
-Das Design System ist der eine Ort für alle UI-Komponenten von Sketchdraw. Es liegt unter `src/renderer/design-system/` und folgt [Atomic Design](https://atomicdesign.bradfrost.com/chapter-2/): Aus kleinen Bausteinen entstehen größere, und jede Ebene verwendet nur die Ebenen davor.
+The design system is the one place for all UI components of Sketchdraw. It lives under `src/renderer/design-system/` and follows [Atomic Design](https://atomicdesign.bradfrost.com/chapter-2/): larger components are built from small building blocks, and each level uses only the levels before it.
 
-- **Katalog zum Ansehen:** `npm run storybook` (http://localhost:6006), statisch mit `npm run build:storybook`.
-- **Verzeichnis zum Nachschlagen:** [`manifest.md`](manifest.md) mit Beschreibung, Props, Events, Slots und Methoden jeder Komponente. Es wird aus dem Code erzeugt (`npm run design-system:manifest`).
-- **Regeln für Agenten:** Abschnitt „Design System" in `AGENTS.md` und `CLAUDE.md`.
+- **Catalogue to look at:** `npm run storybook` (http://localhost:6006), static via `npm run build:storybook`.
+- **Directory for reference:** [`manifest.md`](manifest.md) with description, props, events, slots and methods of every component. It is generated from the code (`npm run design-system:manifest`).
+- **Rules for agents:** Section "Design System" in `AGENTS.md` and `CLAUDE.md`.
 
-## Ebenen
+## Levels
 
-| Ebene | Ordner | Was dort liegt | Beispiele |
+| Level | Folder | What lives there | Examples |
 | --- | --- | --- | --- |
-| Tokens | `src/renderer/styles/tokens.css`, `base.css` | Farben, Abstände, Radien, Schrift, Höhen; gemeinsame Klassen | `--surface-panel`, `--chrome-height`, `.sd-panel` |
-| Atoms | `atoms/` | Kleinste Bausteine aus HTML und Tokens | `AppButton`, `AppIconButton`, `AppTextField`, `AppIcon` |
-| Molecules | `molecules/` | Wenige Atoms mit einer Aufgabe, gesteuert nur über Props und Events | `AppSelect`, `ColorPicker`, `TaskCard` |
-| Organisms | `organisms/` | Eigenständige Abschnitte der Oberfläche, lesen und ändern den Store | `Toolbar`, `SelectionToolbar`, `AppDialog`, `WhiteboardCanvas` |
-| Templates | `templates/` | Anordnung von Organisms ohne eigenen Inhalt | `WorkspaceLayout`, `WorkspacePanels` |
-| Pages | `pages/` | Ein Template mit echtem Anwendungszustand | `WorkspacePage` |
+| Tokens | `src/renderer/styles/tokens.css`, `base.css` | Colors, spacing, radii, typography, heights; shared classes | `--surface-panel`, `--chrome-height`, `.sd-panel` |
+| Atoms | `atoms/` | Smallest building blocks from HTML and tokens | `AppButton`, `AppIconButton`, `AppTextField`, `AppIcon` |
+| Molecules | `molecules/` | A few atoms with one task, controlled only via props and events | `AppSelect`, `ColorPicker`, `TaskCard` |
+| Organisms | `organisms/` | Self-contained sections of the interface, read and change the store | `Toolbar`, `SelectionToolbar`, `AppDialog`, `WhiteboardCanvas` |
+| Templates | `templates/` | Arrangement of organisms without content of their own | `WorkspaceLayout`, `WorkspacePanels` |
+| Pages | `pages/` | A template with real application state | `WorkspacePage` |
 
-Daneben: `composables/` (gemeinsame Logik wie `use-anchored-popover`), `storybook/` (Hilfen nur für Stories) und `index.ts` (Liste aller Komponenten).
+In addition: `composables/` (shared logic such as `use-anchored-popover`), `storybook/` (helpers only for stories) and `index.ts` (list of all components).
 
-Zwei Regeln entscheiden die Einordnung:
+Two rules decide the classification:
 
-1. **Store oder nicht:** Wer `useWhiteboard()` oder `@/renderer/state/…` braucht, ist mindestens ein Organism. Atoms und Molecules bekommen alles über Props und melden alles über Events; dadurch lassen sie sich einzeln zeigen und testen.
-2. **Richtung:** Importiert wird nur nach unten. Ein Molecule verwendet Atoms, ein Organism Molecules und Atoms. Braucht ein Baustein etwas aus einer höheren Ebene, gehört er selbst dorthin (so sind `FramePreview` und `PayloadPreview` Organisms: Sie zeichnen mit `ElementView`).
+1. **Store or not:** Whoever needs `useWhiteboard()` or `@/renderer/state/…` is at least an organism. Atoms and molecules receive everything via props and report everything via events; that is what lets them be shown and tested individually.
+2. **Direction:** Imports go only downward. A molecule uses atoms, an organism uses molecules and atoms. If a building block needs something from a higher level, it belongs there itself (so `FramePreview` and `PayloadPreview` are organisms: they draw with `ElementView`).
 
-## Verwenden
+## Use
 
 ```vue
 <script setup lang="ts">
@@ -40,51 +40,51 @@ import AppTextField from '@/renderer/design-system/atoms/AppTextField.vue';
 </template>
 ```
 
-| Aufgabe | Baustein |
+| Task | Building block |
 | --- | --- |
-| Aktion mit Text | `AppButton` (`intent`: `neutral`, `primary`, `danger`) |
-| Aktion nur als Symbol | `AppIconButton` (`icon`, `label`; `pressed` für Umschalter) |
-| Einzeilige Eingabe | `AppTextField` (`v-model`, `type`, `invalid`) |
-| Mehrzeilige Eingabe | `AppTextarea` |
-| Beschriftung eines Felds | `AppFieldLabel` (`for`) |
-| Tastenhinweis | `AppKbd` |
-| Einstellung, die sofort an oder aus ist | `AppSwitch` (`v-model`, Slot `description`) |
-| Symbol | `AppIcon` (Namen aus `atoms/icons.ts`) |
-| Auswahl aus einer Liste | `AppSelect` (auch mit freier Eingabe über `editable`) |
-| Datum | `AppDatePicker` |
-| Farbe | `ColorPicker` |
-| Änderungen einer Textdatei zeilenweise | `DiffView` |
-| Hilfe, ungespeicherte Änderungen, Speicherkonflikt | `AppDialog` über `store.state.dialog` |
+| Action with text | `AppButton` (`intent`: `neutral`, `primary`, `danger`) |
+| Action as symbol only | `AppIconButton` (`icon`, `label`; `pressed` for toggles) |
+| Single-line input | `AppTextField` (`v-model`, `type`, `invalid`) |
+| Multi-line input | `AppTextarea` |
+| Label of a field | `AppFieldLabel` (`for`) |
+| Key hint | `AppKbd` |
+| Setting that is immediately on or off | `AppSwitch` (`v-model`, slot `description`) |
+| Symbol | `AppIcon` (names from `atoms/icons.ts`) |
+| Selection from a list | `AppSelect` (also with free input via `editable`) |
+| Date | `AppDatePicker` |
+| Color | `ColorPicker` |
+| Changes of a text file line by line | `DiffView` |
+| Help, unsaved changes, save conflict | `AppDialog` via `store.state.dialog` |
 
-Attribute und Listener, die keine Props sind (`disabled`, `aria-*`, `data-testid`, `@click`, `class`), gehen bei den Atoms an das native Element.
+Attributes and listeners that are not props (`disabled`, `aria-*`, `data-testid`, `@click`, `class`) go on the atoms to the native element.
 
-## Ergänzen
+## Add
 
-1. **Ebene wählen** nach den zwei Regeln oben.
-2. **Datei anlegen:** `src/renderer/design-system/<ebene>/<Name>.vue`. Gemeinsame Bausteine heißen `App…`.
-3. **Beschreiben:** Erste Zeile `<!-- @component Was die Komponente ist und wann man sie verwendet. -->`. Props, Events, Slots und `defineExpose` mit `/** … */` kommentieren; diese Texte landen im Manifest und in Storybook.
-4. **Varianten typisieren:** Aussehensvarianten als `cva`-Tabelle in `<name>.variants.ts` daneben, der Typ der Prop kommt aus der Tabelle (siehe `atoms/button.variants.ts`).
-5. **Tokens verwenden:** keine festen Farben, Abstände oder Höhen. Fehlt ein Wert, wird er in `tokens.css` ergänzt (hell und dunkel).
-6. **Eintragen:** Export in `index.ts`.
-7. **Story schreiben:** `<Name>.stories.ts` daneben, Titel `<Ebene>/<Name>`, je ein Export für die wichtigen Zustände (Standard, deaktiviert, Fehler, leer). Organisms bekommen ihren Store über `withWhiteboard()` aus `storybook/with-whiteboard.ts`.
-8. **Manifest erzeugen:** `npm run design-system:manifest`, Ergebnis mit einchecken.
-9. **Prüfen:** `npx vitest run --config vitest.config.ts tests/unit/renderer/design-system.spec.ts`, `npm run typecheck`, `npm run build:storybook`; die Story hell und dunkel ansehen.
+1. **Choose the level** according to the two rules above.
+2. **Create the file:** `src/renderer/design-system/<level>/<Name>.vue`. Shared building blocks are called `App…`.
+3. **Describe:** First line `<!-- @component What the component is and when to use it. -->`. Document props, events, slots and `defineExpose` with `/** … */`; these texts end up in the manifest and in Storybook.
+4. **Type variants:** Appearance variants as a `cva` table in `<name>.variants.ts` next to it; the type of the prop comes from the table (see `atoms/button.variants.ts`).
+5. **Use tokens:** no fixed colors, spacing or heights. If a value is missing, it is added in `tokens.css` (light and dark).
+6. **Register:** export in `index.ts`.
+7. **Write the story:** `<Name>.stories.ts` next to it, title `<Level>/<Name>`, one export each for the important states (default, disabled, error, empty). Organisms get their store via `withWhiteboard()` from `storybook/with-whiteboard.ts`.
+8. **Generate the manifest:** `npm run design-system:manifest`, check in the result.
+9. **Check:** `npx vitest run --config vitest.config.ts tests/unit/renderer/design-system.spec.ts`, `npm run typecheck`, `npm run build:storybook`; view the story in light and dark.
 
-## Was geprüft wird
+## What is checked
 
-`tests/unit/renderer/design-system.spec.ts` läuft mit den Unit-Tests und in der CI:
+`tests/unit/renderer/design-system.spec.ts` runs with the unit tests and in the CI:
 
-- Jede `.vue`-Datei des Renderers liegt in genau einer Ebene; außerhalb gibt es nur `App.vue`.
-- `index.ts` nennt jede Komponente und nichts, was es nicht gibt.
-- Jede Komponente hat ihre `@component`-Beschreibung.
-- Keine Importe in eine höhere Ebene; Atoms und Molecules ohne Store.
-- Jedes Atom, Molecule, Template und jede Page ist in Storybook zu sehen. Für Organisms gibt es eine Liste der noch fehlenden, die nur kürzer werden darf.
-- `manifest.md` entspricht dem Code.
-- Kein natives `<select>` oder `<datalist>`.
-- Die Zahl handgeschriebener `sd-btn`-, `sd-icon-btn`-, `sd-input`- und `sd-textarea`-Elemente außerhalb der Atoms ist festgeschrieben und darf nur sinken. Wer eine Stelle auf ein Atom umstellt, senkt die Zahl im Test.
+- Every `.vue` file of the renderer lies in exactly one level; outside there is only `App.vue`.
+- `index.ts` names every component and nothing that does not exist.
+- Every component has its `@component` description.
+- No imports into a higher level; atoms and molecules without store.
+- Every atom, molecule, template and page is visible in Storybook. For organisms there is a list of the still missing ones, which may only get shorter.
+- `manifest.md` corresponds to the code.
+- No native `<select>` or `<datalist>`.
+- The number of hand-written `sd-btn`, `sd-icon-btn`, `sd-input` and `sd-textarea` elements outside the atoms is fixed and may only decrease. Whoever switches a location to an atom lowers the number in the test.
 
-## Stand und offene Punkte
+## Status and open points
 
-- 51 Textschaltflächen verwenden `AppButton`. Der Altbestand (15 Textschaltflächen, 34 Symbolschaltflächen, 7 Eingabefelder) wird beim nächsten Anfassen der jeweiligen Komponente umgestellt.
-- Zwölf Organisms haben noch keine Story (Liste im Test), weil sie einen Dokumentzustand brauchen, der sich nicht mit einem Aufruf herstellen lässt.
-- Schaltflächen in Menüs und Leisten mit eigener Gestaltung (`role="menuitem"`, Werkzeugschaltflächen) sind bewusst keine `AppButton`; sie gehören zu ihrem Organism.
+- 51 text buttons use `AppButton`. The legacy stock (15 text buttons, 34 icon buttons, 7 input fields) is switched when the respective component is next touched.
+- Twelve organisms still have no story (list in the test), because they need a document state that cannot be produced with a single call.
+- Buttons in menus and bars with their own design (`role="menuitem"`, tool buttons) are deliberately not `AppButton`; they belong to their organism.

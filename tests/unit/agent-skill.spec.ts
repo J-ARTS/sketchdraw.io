@@ -13,7 +13,8 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
   let home: string;
   let source: string;
   const folder = (client: '.claude' | '.codex' | '.gemini') => path.join(home, client, ...(client === '.gemini' ? ['config', 'skills'] : ['skills']), AGENT_SKILL_FOLDER);
-  const service = (supported = true) => new AgentSkillService({ homeDir: home, sourceDir: source, statePath: path.join(root, 'userData', 'agent-skill.json'), supported });
+  // A fixed system without environment: where an agent keeps its folder must not depend on the machine the test runs on.
+  const service = (supported = true, place: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv } = {}) => new AgentSkillService({ homeDir: home, sourceDir: source, statePath: path.join(root, 'userData', 'agent-skill.json'), supported, platform: place.platform ?? 'linux', env: place.env ?? {} });
   const states = async (instance: AgentSkillService): Promise<AgentSkillClientState[]> => (await instance.status()).clients.map((client) => client.state);
   /** Everything below the home directory, as relative paths. */
   const tree = (directory = home, prefix = ''): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? [`${prefix}${entry.name}/`, ...tree(path.join(directory, entry.name), `${prefix}${entry.name}/`)] : [`${prefix}${entry.name}`])).sort();
@@ -36,14 +37,35 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
       { id: 'claude', name: 'Claude Code', folder: '~/.claude/skills/sketchdraw-desktop', state: 'missing' },
       { id: 'codex', name: 'Codex', folder: '~/.codex/skills/sketchdraw-desktop', state: 'absent' },
       { id: 'antigravity', name: 'Antigravity', folder: '~/.gemini/config/skills/sketchdraw-desktop', state: 'absent' },
+      { id: 'opencode', name: 'OpenCode', folder: '~/.config/opencode/skills/sketchdraw-desktop', state: 'absent' },
+      { id: 'hermes', name: 'Hermes', folder: '~/.hermes/skills/sketchdraw-desktop', state: 'absent' },
     ] });
     expect(tree()).toEqual(['.claude/']);
 
     const fromSources = service(false);
     const status = await fromSources.setAutomatic(true);
     expect(status).toMatchObject({ supported: false, automatic: true });
-    await fromSources.replace('claude');
+    expect(await fromSources.sync()).toMatchObject({ supported: false });
     expect(tree()).toEqual(['.claude/']);
+  });
+
+  it('sets the skill up for the one agent the user asks for, also from the sources and for an agent without a folder (#325)', async () => {
+    mkdirSync(path.join(home, '.claude'));
+    const fromSources = service(false);
+    // Asked for by name: Claude Code is there, Hermes is not. Nothing else is touched.
+    expect((await fromSources.replace('claude')).clients.map((client) => client.state)).toEqual(['current', 'absent', 'absent', 'absent', 'absent']);
+    expect((await fromSources.replace('hermes')).clients.map((client) => client.state)).toEqual(['current', 'absent', 'absent', 'absent', 'current']);
+    expect(tree()).toEqual([
+      '.claude/', '.claude/skills/', '.claude/skills/sketchdraw-desktop/', '.claude/skills/sketchdraw-desktop/SKILL.md', '.claude/skills/sketchdraw-desktop/reference/', '.claude/skills/sketchdraw-desktop/reference/tools.md',
+      '.hermes/', '.hermes/skills/', '.hermes/skills/sketchdraw-desktop/', '.hermes/skills/sketchdraw-desktop/SKILL.md', '.hermes/skills/sketchdraw-desktop/reference/', '.hermes/skills/sketchdraw-desktop/reference/tools.md',
+    ]);
+    // The request decides nothing about the automatic setup, and an unknown agent is no request.
+    expect((await fromSources.status()).automatic).toBeNull();
+    await fromSources.replace('cursor' as never);
+    expect(existsSync(path.join(home, '.cursor'))).toBe(false);
+    // What was written on request is the app's own copy: the installed app renews it with the next skill.
+    writeFileSync(path.join(source, 'SKILL.md'), 'Version 2\n');
+    expect((await service().status()).clients.map((client) => client.state)).toEqual(['outdated', 'absent', 'absent', 'absent', 'outdated']);
   });
 
   it('sets the skill up for the agents that are on this computer and creates no folder for the others', async () => {
@@ -51,7 +73,7 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
     mkdirSync(path.join(home, '.gemini'));
     const instance = service();
     const status = await instance.setAutomatic(true);
-    expect(status.clients.map((client) => client.state)).toEqual(['current', 'absent', 'current']);
+    expect(status.clients.map((client) => client.state)).toEqual(['current', 'absent', 'current', 'absent', 'absent']);
     expect(tree()).toEqual([
       '.claude/', '.claude/skills/', '.claude/skills/sketchdraw-desktop/', '.claude/skills/sketchdraw-desktop/SKILL.md', '.claude/skills/sketchdraw-desktop/reference/', '.claude/skills/sketchdraw-desktop/reference/tools.md',
       '.gemini/', '.gemini/config/', '.gemini/config/skills/', '.gemini/config/skills/sketchdraw-desktop/', '.gemini/config/skills/sketchdraw-desktop/SKILL.md', '.gemini/config/skills/sketchdraw-desktop/reference/', '.gemini/config/skills/sketchdraw-desktop/reference/tools.md',
@@ -59,6 +81,40 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
     expect(readFileSync(path.join(folder('.claude'), 'SKILL.md'), 'utf8')).toContain('Version 1');
     expect(existsSync(path.join(home, '.codex'))).toBe(false);
     expect(await fingerprint(folder('.claude'))).toBe(await fingerprint(source));
+  });
+
+  it('sets the skill up for OpenCode and Hermes where each of them keeps its folder (#325)', async () => {
+    // A configuration folder alone is no OpenCode: nothing is created in it.
+    mkdirSync(path.join(home, '.config'));
+    expect((await service().setAutomatic(true)).clients.map((client) => client.state)).toEqual(['absent', 'absent', 'absent', 'absent', 'absent']);
+    expect(tree()).toEqual(['.config/']);
+
+    mkdirSync(path.join(home, '.config', 'opencode'));
+    mkdirSync(path.join(home, '.hermes'));
+    const status = await service().sync();
+    expect(status.clients.slice(3)).toEqual([
+      { id: 'opencode', name: 'OpenCode', folder: '~/.config/opencode/skills/sketchdraw-desktop', state: 'current' },
+      { id: 'hermes', name: 'Hermes', folder: '~/.hermes/skills/sketchdraw-desktop', state: 'current' },
+    ]);
+    expect(tree()).toEqual([
+      '.config/', '.config/opencode/', '.config/opencode/skills/', '.config/opencode/skills/sketchdraw-desktop/', '.config/opencode/skills/sketchdraw-desktop/SKILL.md', '.config/opencode/skills/sketchdraw-desktop/reference/', '.config/opencode/skills/sketchdraw-desktop/reference/tools.md',
+      '.hermes/', '.hermes/skills/', '.hermes/skills/sketchdraw-desktop/', '.hermes/skills/sketchdraw-desktop/SKILL.md', '.hermes/skills/sketchdraw-desktop/reference/', '.hermes/skills/sketchdraw-desktop/reference/tools.md',
+    ]);
+
+    // OpenCode follows the configuration folder the user chose; Hermes lives in the local application data on Windows.
+    const elsewhere = path.join(root, 'xdg');
+    const local = path.join(root, 'LocalAppData');
+    mkdirSync(path.join(elsewhere, 'opencode'), { recursive: true });
+    mkdirSync(path.join(local, 'hermes'), { recursive: true });
+    const moved = await service(true, { platform: 'win32', env: { XDG_CONFIG_HOME: elsewhere, LOCALAPPDATA: local } }).sync();
+    expect(moved.clients.slice(3)).toEqual([
+      { id: 'opencode', name: 'OpenCode', folder: '$XDG_CONFIG_HOME/opencode/skills/sketchdraw-desktop', state: 'current' },
+      { id: 'hermes', name: 'Hermes', folder: '%LOCALAPPDATA%/hermes/skills/sketchdraw-desktop', state: 'current' },
+    ]);
+    expect(readFileSync(path.join(elsewhere, 'opencode', 'skills', AGENT_SKILL_FOLDER, 'SKILL.md'), 'utf8')).toContain('Version 1');
+    expect(readFileSync(path.join(local, 'hermes', 'skills', AGENT_SKILL_FOLDER, 'SKILL.md'), 'utf8')).toContain('Version 1');
+    // A relative path in the environment names no folder.
+    expect((await service(true, { env: { XDG_CONFIG_HOME: 'somewhere' } }).status()).clients[3]!.folder).toBe('~/.config/opencode/skills/sketchdraw-desktop');
   });
 
   it('renews its own copy when the app brings a new skill, and takes a matching copy over as its own', async () => {
@@ -74,8 +130,8 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
     writeFileSync(path.join(source, 'examples.md'), 'examples\n');
     rmSync(path.join(source, 'reference'), { recursive: true });
     const afterUpdate = service();
-    expect(await states(afterUpdate)).toEqual(['outdated', 'outdated', 'absent']);
-    expect((await afterUpdate.sync()).clients.map((client) => client.state)).toEqual(['current', 'current', 'absent']);
+    expect(await states(afterUpdate)).toEqual(['outdated', 'outdated', 'absent', 'absent', 'absent']);
+    expect((await afterUpdate.sync()).clients.map((client) => client.state)).toEqual(['current', 'current', 'absent', 'absent', 'absent']);
     for (const client of ['.claude', '.codex'] as const) {
       expect(readdirSync(folder(client)).sort()).toEqual(['SKILL.md', 'examples.md']);
       expect(readFileSync(path.join(folder(client), 'SKILL.md'), 'utf8')).toBe('Version 2\n');
@@ -101,7 +157,7 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
 
     writeFileSync(path.join(source, 'SKILL.md'), 'Version 2\n');
     const afterUpdate = service();
-    expect((await afterUpdate.sync()).clients.map((client) => client.state)).toEqual(['modified', 'modified', 'modified']);
+    expect((await afterUpdate.sync()).clients.map((client) => client.state)).toEqual(['modified', 'modified', 'modified', 'absent', 'absent']);
     expect(readFileSync(path.join(folder('.claude'), 'SKILL.md'), 'utf8')).toBe('My own notes\n');
     expect(readFileSync(path.join(folder('.codex'), 'SKILL.md'), 'utf8')).toBe('Another version\n');
     expect(lstatSync(folder('.gemini')).isSymbolicLink()).toBe(true);
@@ -115,7 +171,7 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
     expect((await afterUpdate.status()).clients[1]!.state).toBe('modified');
   });
 
-  it('remembers the decision, leaves the folders alone once switched off, and replaces nothing for an absent agent', async () => {
+  it('remembers the decision, leaves the folders alone once switched off, and creates nothing for an absent agent on its own', async () => {
     mkdirSync(path.join(home, '.claude'));
     await service().setAutomatic(true);
     const off = await service().setAutomatic(false);
@@ -124,7 +180,6 @@ describe('agent skill in the skill folders of the agents (#265)', () => {
     writeFileSync(path.join(source, 'SKILL.md'), 'Version 2\n');
     expect((await service().sync()).clients[0]!.state).toBe('outdated');
     expect(readFileSync(path.join(folder('.claude'), 'SKILL.md'), 'utf8')).toContain('Version 1');
-    await service().replace('codex');
     expect(existsSync(path.join(home, '.codex'))).toBe(false);
     // A state file that cannot be read means: not decided.
     writeFileSync(path.join(root, 'userData', 'agent-skill.json'), '{ not json');
@@ -180,11 +235,11 @@ describe('agent skill at the IPC boundary (#265)', () => {
     const bridge = createPreloadDesktopBridge({ ipc: { invoke, on: () => undefined, removeListener: () => undefined, send: () => undefined } as never });
     expect(await bridge.agentSkill!.getStatus()).toEqual(status);
     await bridge.agentSkill!.setAutomatic(false);
-    await bridge.agentSkill!.replace('antigravity');
+    await bridge.agentSkill!.replace('hermes');
     expect(invoke.mock.calls).toEqual([
       [IPC_CHANNELS.AGENT_SKILL_INVOKE, { action: 'status' }],
       [IPC_CHANNELS.AGENT_SKILL_INVOKE, { action: 'set-automatic', enabled: false }],
-      [IPC_CHANNELS.AGENT_SKILL_INVOKE, { action: 'replace', client: 'antigravity' }],
+      [IPC_CHANNELS.AGENT_SKILL_INVOKE, { action: 'replace', client: 'hermes' }],
     ]);
     invoke.mockResolvedValueOnce({ supported: true });
     await expect(bridge.agentSkill!.getStatus()).rejects.toThrow('invalid status');
