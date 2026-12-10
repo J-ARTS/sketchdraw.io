@@ -150,8 +150,9 @@ The desktop app provides the open local document as an MCP server automatically 
 | `sketchdraw_read_code` | Read the diagram code |
 | `sketchdraw_apply_commands` | Apply individual changes |
 | `sketchdraw_apply_code` | Replace the whole diagram code |
+| `sketchdraw_save` | Save the open file (only if you switched on "Save automatically" in the settings) |
 
-A change made by an agent appears on the canvas at once and is not saved to disk automatically. The setup is described in [Connecting and using MCP](docs/agent-integration.md).
+A change made by an agent appears on the canvas at once and is not saved to disk unless you switch on "Save automatically" in the settings (off by default); only then the app saves after a short pause and agents may save with `sketchdraw_save`. The setup is described in [Connecting and using MCP](docs/agent-integration.md).
 
 #### Installing the skill
 

@@ -8,7 +8,7 @@ import { parseOperationInput } from './schema';
 import {
   AGENT_ACCESS_LIMITS as L, AGENT_WRITE_OPERATIONS, type AgentControlAck, type AgentControlMessage,
   type AgentGrantSummary, type AgentRendererRequest, type AgentRendererResponse,
-  type AgentSessionDescriptor, type AgentOperationOutput, type AnalyzeDocumentOutput,
+  type AgentSaveResult, type AgentSessionDescriptor, type AgentOperationOutput, type AnalyzeDocumentOutput,
   type ReadDocumentOutput,
 } from './types';
 
@@ -24,8 +24,16 @@ export interface RendererAgentHandler {
   revokeLocal(grantId: string): void;
   dispose(): void;
 }
+export interface RendererAgentOptions {
+  historyActorId?: string;
+  /**
+   * Writes the open document to the file it already has (#324). The app refuses unless the user switched on "Save
+   * automatically"; the handler never decides that itself. Without it `sketchdraw_save` fails with `SAVE_UNAVAILABLE`.
+   */
+  save?: () => Promise<AgentSaveResult>;
+}
 /** Uses the actual shared authority; it never creates a private document/controller. */
-export function createRendererAgentHandler(authority: DocumentAuthority, session: AgentSessionDescriptor, options: { historyActorId?: string } = {}): RendererAgentHandler {
+export function createRendererAgentHandler(authority: DocumentAuthority, session: AgentSessionDescriptor, options: RendererAgentOptions = {}): RendererAgentHandler {
   if (authority.session.documentId !== session.documentId) throw new AgentAccessError('DOCUMENT_MISMATCH', 'Invalid document authority.');
   const grants = new Map<string, LocalGrant>();
   let closed = false;
@@ -125,6 +133,13 @@ export function createRendererAgentHandler(authority: DocumentAuthority, session
     }
     if (!('commandId' in input) || request.commandId !== input.commandId || request.expectedRevision !== input.expectedRevision) throw new AgentAccessError('VALIDATION_FAILED', 'Mutation metadata mismatch.');
     if (input.expectedRevision !== snapshot.revision) throw new AgentAccessError('REVISION_CONFLICT', 'The document changed since the revision you read. Read it again and apply the change to the current revision with a new commandId.', { currentRevision: snapshot.revision });
+    if (request.operation === 'sketchdraw_save') {
+      if (!options.save) throw new AgentAccessError('SAVE_UNAVAILABLE', 'This document cannot be saved by an agent.');
+      const saved = await options.save();
+      if (!saved.ok) throw new AgentAccessError(saved.reason === 'not-allowed' ? 'SAVE_NOT_ALLOWED' : 'SAVE_UNAVAILABLE', saved.message);
+      check(request, true);
+      return { documentId: document.id, commandId: input.commandId, previousRevision: input.expectedRevision, revision: snapshot.revision, changed: false, saved: true, persistence: 'saved-to-file', fileName: saved.fileName, deduplicated: false };
+    }
     let command: DocumentCommand;
     let diagnostics: import('../domain').ParseDiagnostic[] = [];
     if ('code' in input) {
@@ -132,12 +147,12 @@ export function createRendererAgentHandler(authority: DocumentAuthority, session
       if (!parsed.ok) throw new AgentAccessError('VALIDATION_FAILED', 'Diagram code is invalid.', { diagnostics: parsed.diagnostics });
       if (parsed.document.id !== document.id) throw new AgentAccessError('DOCUMENT_MISMATCH', 'Code cannot replace a different document.');
       diagnostics = parsed.diagnostics; command = { type: 'replace', document: parsed.document };
-    } else {
+    } else if ('command' in input) {
       // Lean `add` commands are completed here; what cannot be completed is reported before anything is submitted (#176).
       const prepared = prepareAgentCommand(input.command, document);
       if (prepared.issues.length) throw new AgentAccessError('VALIDATION_FAILED', summarizeIssues(prepared.issues), { issues: prepared.issues });
       command = prepared.command;
-    }
+    } else throw new AgentAccessError('VALIDATION_FAILED', 'Unsupported operation.');
     check(request, true);
     const requestId = grant.binding.gateway.nextRequestId();
     if (!requestId) throw new AgentAccessError('BUSY', 'The document is busy with another operation. Read it again and retry with a new commandId.');

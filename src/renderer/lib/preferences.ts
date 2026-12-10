@@ -49,7 +49,7 @@ export interface Preferences {
   /** Guides and snapping while elements are moved (#224). */
   smartGuides: boolean;
   paperPattern: PaperPattern;
-  /** The open local file is saved by the app after a short pause (#324). Off unless switched on. */
+  /** The open local file is saved by the app after a short pause, and agents may save through MCP (#324). Off unless switched on. */
   autoSave: boolean;
 }
 

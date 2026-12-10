@@ -103,7 +103,7 @@ function attachAgentAccess(value: DocumentAuthority | null) {
   if (!value || store.getRoomGuest() || !bridge?.isAvailable) return;
   try {
     // A local agent works on the user's behalf: its changes go into the user's undo history (#176).
-    const session = attachRendererAgentSession(value, bridge, { historyActorId: store.getLocalActorId() });
+    const session = attachRendererAgentSession(value, bridge, { historyActorId: store.getLocalActorId(), save: () => store.saveForAgent() });
     agentSession = session;
     void session.ready.catch(() => { if (agentSession === session) agentSession = undefined; });
   } catch { agentSession = undefined; }

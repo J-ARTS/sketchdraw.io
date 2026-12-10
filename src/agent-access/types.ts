@@ -50,7 +50,9 @@ export type AgentAccessErrorCode =
   | 'REQUEST_TIMEOUT'
   | 'OUTCOME_UNKNOWN'
   | 'JOURNAL_FULL'
-  | 'REQUEST_ID_REUSED';
+  | 'REQUEST_ID_REUSED'
+  | 'SAVE_NOT_ALLOWED'
+  | 'SAVE_UNAVAILABLE';
 
 export interface AgentAccessErrorPayload {
   code: AgentAccessErrorCode;
@@ -67,7 +69,8 @@ export type AgentOperationName =
   | 'sketchdraw_analyze_document'
   | 'sketchdraw_apply_commands'
   | 'sketchdraw_read_code'
-  | 'sketchdraw_apply_code';
+  | 'sketchdraw_apply_code'
+  | 'sketchdraw_save';
 
 export const AGENT_READ_OPERATIONS: ReadonlySet<AgentOperationName> = new Set<AgentOperationName>([
   'sketchdraw_read_document',
@@ -79,6 +82,7 @@ export const AGENT_READ_OPERATIONS: ReadonlySet<AgentOperationName> = new Set<Ag
 export const AGENT_WRITE_OPERATIONS: ReadonlySet<AgentOperationName> = new Set<AgentOperationName>([
   'sketchdraw_apply_commands',
   'sketchdraw_apply_code',
+  'sketchdraw_save',
 ]);
 
 export interface AgentSessionDescriptor {
@@ -261,6 +265,31 @@ export interface ApplyCodeOutput {
   diagnostics: ParseDiagnostic[];
 }
 
+/** Writes the open document to the file it already has. Only while the user has switched on "Save automatically" (#324). */
+export interface SaveDocumentInput {
+  documentId: string;
+  expectedRevision: number;
+  commandId: string;
+}
+
+export interface SaveDocumentOutput {
+  documentId: string;
+  commandId: string;
+  revision: number;
+  previousRevision: number;
+  changed: false;
+  saved: true;
+  persistence: 'saved-to-file';
+  /** The name of the file, never its path. */
+  fileName: string;
+  deduplicated: boolean;
+}
+
+/** What the app answers when asked to save for an agent. `not-allowed`: the user has not switched saving on. */
+export type AgentSaveResult =
+  | { ok: true; fileName: string }
+  | { ok: false; reason: 'not-allowed' | 'unavailable'; message: string };
+
 export interface AgentOperationPayloadMap {
   sketchdraw_read_document: {
     input: ReadDocumentInput;
@@ -285,6 +314,10 @@ export interface AgentOperationPayloadMap {
   sketchdraw_apply_code: {
     input: ApplyCodeInput;
     output: ApplyCodeOutput;
+  };
+  sketchdraw_save: {
+    input: SaveDocumentInput;
+    output: SaveDocumentOutput;
   };
 }
 

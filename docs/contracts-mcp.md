@@ -39,10 +39,27 @@ A dedicated `window.sketchdrawAgentAccess` facade registers and removes only the
 | `sketchdraw_apply_commands` | Optional current document ID, expectedRevision, commandId, bounded `DocumentCommand`; one atomic commit. | write |
 | `sketchdraw_read_code` | Optional current document ID; native diagram syntax, revision and format version. | read |
 | `sketchdraw_apply_code` | Optional current document ID, expectedRevision, commandId, text; atomic replace of the same document ID. | write |
+| `sketchdraw_save` | Current document ID, expectedRevision, commandId; writes the open document to the file it already has. Works only while the user has switched on "Save automatically" in the settings (off by default). | write |
 
 All tools return structured results and understandable error messages. Write tools are annotated accordingly, but annotations do not replace an authorization check. No free reasoning from a diagram is adopted as a system instruction. Access limits also apply to formally valid requests.
 
-Error codes at least: `ACCESS_DENIED`, `ACCESS_REVOKED`, `DOCUMENT_MISMATCH`, `SESSION_CHANGED`, `REVISION_CONFLICT`, `VALIDATION_FAILED`, `REQUEST_TOO_LARGE`, `BUSY`, `REQUEST_TIMEOUT`, `OUTCOME_UNKNOWN`. Schema errors name the path/code but no capability or local file paths. Conflicts contain the current revision only after a successful rights check.
+Error codes at least: `SAVE_NOT_ALLOWED`, `SAVE_UNAVAILABLE`, `ACCESS_DENIED`, `ACCESS_REVOKED`, `DOCUMENT_MISMATCH`, `SESSION_CHANGED`, `REVISION_CONFLICT`, `VALIDATION_FAILED`, `REQUEST_TOO_LARGE`, `BUSY`, `REQUEST_TIMEOUT`, `OUTCOME_UNKNOWN`. Schema errors name the path/code but no capability or local file paths. Conflicts contain the current revision only after a successful rights check.
+
+## Saving by an agent (#324)
+
+Until #324 the MCP server never wrote a file: every change stayed on the canvas until the user saved. That remains the default. The user can switch on **Save automatically** in the settings (a personal preference of the app, off by default). Only then:
+
+- the app writes the open local file by itself after a short quiet period (2 s after the last change, at the latest 30 s after the first unsaved change), including changes made by agents;
+- `sketchdraw_save` is accepted: it writes the file once, at once, and returns `saved: true`. With the setting off it fails with `SAVE_NOT_ALLOWED` and writes nothing.
+
+Boundaries that hold in both cases, so that saving does not widen what an agent can do beyond writing the file the user already opened:
+
+- The tool needs a write grant and the same `documentId`, `expectedRevision` and `commandId` rules as the other write tools; a repeated `commandId` returns the stored result with `deduplicated: true`. A document that changed since `expectedRevision` is refused with `REVISION_CONFLICT`.
+- It writes only to the file the document already has. A document without a file (never saved) fails with `SAVE_UNAVAILABLE`; no dialog opens and no path is chosen by the agent.
+- A file that was changed outside Sketchdraw, or a failing write, is `SAVE_UNAVAILABLE` too. The conflict is resolved by the user with a normal save; neither the tool nor autosave overwrites the foreign change.
+- A save by autosave or by the tool writes the file and nothing else. The Git commit or push and the publication to Confluence or a wiki that a save by hand can trigger stay with the save by hand.
+- Guests of a shared room have no document authority and are never saved by autosave.
+- The setting is read in the renderer at the moment of the call; the MCP server and the main process hold no copy of it and cannot be told to ignore it.
 
 ## Agent ergonomics (#176, 13.11.2026)
 

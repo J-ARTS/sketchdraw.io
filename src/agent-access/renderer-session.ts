@@ -1,6 +1,6 @@
 import type { DocumentAuthority } from '../session';
 import { AgentAccessError } from './errors';
-import { createRendererAgentHandler, type RendererAgentHandler } from './renderer-handler';
+import { createRendererAgentHandler, type RendererAgentHandler, type RendererAgentOptions } from './renderer-handler';
 import type { AgentControlAck, SketchdrawAgentAccessBridge } from './types';
 
 let nextSessionEpoch = 0;
@@ -10,7 +10,7 @@ export interface RendererAgentSession {
 }
 
 /** Attach once per authority, including when a document with the same ID is reopened. */
-export function attachRendererAgentSession(authority: DocumentAuthority, bridge: SketchdrawAgentAccessBridge, options: { historyActorId?: string } = {}): RendererAgentSession {
+export function attachRendererAgentSession(authority: DocumentAuthority, bridge: SketchdrawAgentAccessBridge, options: RendererAgentOptions = {}): RendererAgentSession {
   if (!bridge.isAvailable || nextSessionEpoch >= Number.MAX_SAFE_INTEGER) throw new AgentAccessError('ACCESS_DENIED', 'Agent access is unavailable.');
   const sessionEpoch = ++nextSessionEpoch;
   const documentId = authority.session.documentId;

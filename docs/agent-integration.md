@@ -18,7 +18,7 @@ The browser view provides no local MCP host. A P2P guest copy likewise receives 
 
 ## Tools
 
-`documentId` is optional for read tools. Without this specification they read the currently open local document. Both write tools explicitly require the `documentId` from the last read result; waiting jobs and restarted adapters must not silently switch the write target. An explicitly specified other ID is rejected with `DOCUMENT_MISMATCH`.
+`documentId` is optional for read tools. Without this specification they read the currently open local document. All write tools explicitly require the `documentId` from the last read result; waiting jobs and restarted adapters must not silently switch the write target. An explicitly specified other ID is rejected with `DOCUMENT_MISMATCH`.
 
 | Tool | Result / purpose |
 | --- | --- |
@@ -28,6 +28,7 @@ The browser view provides no local MCP host. A P2P guest copy likewise receives 
 | `sketchdraw_read_code` | Human-readable, editable diagram code and revision. |
 | `sketchdraw_apply_commands` | Targeted change with `expectedRevision` and unique `commandId`; preferred for all single changes. |
 | `sketchdraw_apply_code` | Complete diagram code with the same revision/repetition rules; replaces the whole document. |
+| `sketchdraw_save` | Writes the open document to its file. Only when the user switched on "Save automatically" in the settings (off by default); otherwise `SAVE_NOT_ALLOWED`. Needs a file the document already has (`SAVE_UNAVAILABLE` otherwise) and writes nothing but that file: no Git commit or push, no wiki publication. Same `documentId`, `expectedRevision` and `commandId` rules as the other write tools. |
 
 Each tool has its own description, and the server provides instructions on procedure, error rules and drawing conventions when connecting. An agent can thus work without the skill.
 

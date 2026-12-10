@@ -15,6 +15,7 @@ export const operationSchemas = {
   sketchdraw_apply_commands: z.strictObject({ ...write, command: z.unknown().refine(v => v !== undefined) }),
   sketchdraw_read_code: z.strictObject(base),
   sketchdraw_apply_code: z.strictObject({ ...write, code: z.string().max(32 * 1024 * 1024) }),
+  sketchdraw_save: z.strictObject(write),
 } as const;
 /**
  * What `tools/list` tells an agent about a command (#176). Deliberately loose and flat – no unions, extra keys allowed –
@@ -76,6 +77,7 @@ export const mcpOperationSchemas = {
   sketchdraw_apply_commands: z.strictObject({ ...mcpWrite, command: mcpCommand }),
   sketchdraw_read_code: z.strictObject(mcpBase),
   sketchdraw_apply_code: z.strictObject({ ...mcpWrite, code: z.string().max(32 * 1024 * 1024).describe('The complete diagram code as returned by sketchdraw_read_code, edited. It replaces the whole document.') }),
+  sketchdraw_save: z.strictObject(mcpWrite),
 } as const;
 export const operations = Object.keys(operationSchemas) as AgentOperationName[];
 export const operationSchema = z.enum(operations as [AgentOperationName, ...AgentOperationName[]]);

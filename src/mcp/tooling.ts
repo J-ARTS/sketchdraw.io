@@ -14,6 +14,10 @@ export function toolSuccess(operation: AgentOperationName, result: object): Tool
   const structuredContent = result as Record<string, unknown>;
   const json = JSON.stringify(structuredContent);
   if (!AGENT_WRITE_OPERATIONS.has(operation)) return { content: [{ type: 'text', text: json }], structuredContent };
+  if (operation === 'sketchdraw_save') {
+    const lead = structuredContent.deduplicated === true ? 'Already saved earlier under this commandId; this repeat wrote nothing. The stored result follows.' : 'The open document was saved to its file.';
+    return { content: [{ type: 'text', text: `${lead}\n${json}` }], structuredContent };
+  }
   const lead = structuredContent.deduplicated === true
     ? 'Already applied earlier under this commandId; this repeat changed nothing. The stored result follows.'
     : structuredContent.changed === false

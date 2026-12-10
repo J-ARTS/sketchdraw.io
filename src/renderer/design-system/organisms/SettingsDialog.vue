@@ -142,7 +142,7 @@ function onRadioKeydown(event: KeyboardEvent): void {
       <section class="setting">
         <AppSwitch data-testid="auto-save-switch" :model-value="s.autoSave" @update:model-value="store.setAutoSave($event)">
           {{ t('Automatisch speichern') }}
-          <template #description>{{ t('Speichert die geöffnete Datei nach einer kurzen Pause selbst, auch Änderungen von Agenten. Nur für Dateien, die du schon einmal gespeichert hast. Git-Übertragung und Wiki-Veröffentlichung bleiben beim Speichern von Hand.') }}</template>
+          <template #description>{{ t('Speichert die geöffnete Datei nach einer kurzen Pause selbst, auch Änderungen von Agenten, und erlaubt Agenten, über MCP zu speichern. Nur für Dateien, die du schon einmal gespeichert hast. Git-Übertragung und Wiki-Veröffentlichung bleiben beim Speichern von Hand.') }}</template>
         </AppSwitch>
       </section>
 

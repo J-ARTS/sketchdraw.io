@@ -860,7 +860,7 @@ export function verifyInstallerSmokeEvidence(smoke, expected) {
     }
   }
   const tools = ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document',
-    'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code'].sort();
+    'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save'].sort();
   if (JSON.stringify([...smoke.mcp.tools].sort()) !== JSON.stringify(tools)) throw new Error('Incomplete packaged MCP tool surface.');
   for (const file of ['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs']) {
     if (!/^[a-f0-9]{64}$/.test(smoke.bundleHashes?.[file] ?? '')) throw new Error(`Missing packaged bundle hash: ${file}`);

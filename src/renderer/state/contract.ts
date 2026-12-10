@@ -324,7 +324,7 @@ export interface WhiteboardState {
   /** Guides and snapping while elements are moved are switched on (a personal preference). */
   smartGuides: boolean;
   /**
-   * The open local file is saved by the app after a short pause (#324).
+   * The open local file is saved by the app after a short pause, and agents may save it through MCP (#324).
    * A personal preference, off by default.
    */
   autoSave: boolean;
@@ -727,8 +727,13 @@ export interface WhiteboardStore {
   /** Switches guides and snapping while moving on or off and remembers the choice on this device. */
   setPaperPattern(value: PaperPattern): void;
   setSmartGuides(value: boolean): void;
-  /** Switches autosave on or off and remembers the choice on this device. */
+  /** Switches autosave and the MCP save on or off and remembers the choice on this device. */
   setAutoSave(value: boolean): void;
+  /**
+   * Saves the open document to its file because an agent asked through MCP (#324). Refuses unless autosave is switched
+   * on, and for a document without a file, a guest, a conflict or a failing write; the message is meant for the agent.
+   */
+  saveForAgent(): Promise<{ ok: true; fileName: string } | { ok: false; reason: 'not-allowed' | 'unavailable'; message: string }>;
   setLanguage(language: LanguageCode): void;
   dismissNotice(id: number): void;
   /** Pauses the automatic dismissal of a hint while it is hovered or focused. */

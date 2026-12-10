@@ -141,3 +141,53 @@ describe('autosave', () => {
     expect(saveDocument).toHaveBeenCalledTimes(1);
   });
 });
+
+// An agent asks the app to save through MCP (#324): the same switch decides, and the same careful write is used.
+describe('saveForAgent', () => {
+  test('refuses while the setting is off and writes nothing', async () => {
+    const { store, saveDocument } = await savedOnce();
+    await draw(store, 300);
+    expect(await store.saveForAgent()).toMatchObject({ ok: false, reason: 'not-allowed' });
+    expect(saveDocument).not.toHaveBeenCalled();
+    expect(store.state.saveStatus).toBe('dirty');
+  });
+
+  test('writes a changed document to its file at once and reports the name', async () => {
+    const { store, saveDocument } = await savedOnce({ autoSave: true });
+    await draw(store, 300);
+    expect(await store.saveForAgent()).toEqual({ ok: true, fileName: 'test.sketchdraw' });
+    expect(saveDocument).toHaveBeenCalledTimes(1);
+    expect(saveDocument.mock.calls[0]![0]).toMatchObject({ mode: 'save', handleId: 'handle' });
+    expect(store.state.saveStatus).toBe('saved');
+  });
+
+  test('writes nothing again when the file is already current', async () => {
+    const { store, saveDocument } = await savedOnce({ autoSave: true });
+    expect(await store.saveForAgent()).toMatchObject({ ok: true });
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  test('cannot choose a file: a document that was never saved is unavailable and opens no dialog', async () => {
+    const { store, saveDocument } = setup({ autoSave: true });
+    await draw(store);
+    expect(await store.saveForAgent()).toMatchObject({ ok: false, reason: 'unavailable', message: expect.stringContaining('no file yet') });
+    expect(saveDocument).not.toHaveBeenCalled();
+    expect(store.state.dialog).toBeNull();
+  });
+
+  test('reports a conflict without overwriting and without a dialog', async () => {
+    const { store, saveDocument } = await savedOnce({ autoSave: true });
+    saveDocument.mockResolvedValue({ status: 'conflict' } as Awaited<ReturnType<DesktopBridge['saveDocument']>>);
+    await draw(store, 300);
+    expect(await store.saveForAgent()).toMatchObject({ ok: false, reason: 'unavailable', message: expect.stringContaining('changed outside Sketchdraw') });
+    expect(store.state.dialog).toBeNull();
+    expect(store.state.saveStatus).toBe('conflict');
+  });
+
+  test('reports a failing write', async () => {
+    const { store, saveDocument } = await savedOnce({ autoSave: true });
+    saveDocument.mockResolvedValue({ status: 'error', code: 'EIO', message: 'disk full' });
+    await draw(store, 300);
+    expect(await store.saveForAgent()).toMatchObject({ ok: false, reason: 'unavailable', message: expect.stringContaining('disk full') });
+  });
+});

@@ -3159,6 +3159,18 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       if (!isPaperPattern(value) || value === state.paperPattern) return;
       state.paperPattern = value; persistPreferences();
     },
+    async saveForAgent() {
+      const unavailable = (message: string) => ({ ok: false, reason: 'unavailable', message }) as const;
+      if (!state.autoSave) return { ok: false, reason: 'not-allowed', message: 'The user has not allowed agents to save. Ask them to switch on "Save automatically" in the Sketchdraw settings.' } as const;
+      if (guest || state.roomGuest) return unavailable('A guest of a shared room has no file of its own to save.');
+      const handle = state.file.handle;
+      if (!handle) return unavailable('This diagram has no file yet. Ask the user to save it once; agents cannot choose a file.');
+      if (state.file.saving) return unavailable('A save is already running. Try again in a moment.');
+      if (isDirty(state.file, state.revision) && !await saveFile(false, undefined, true)) {
+        return unavailable(state.file.conflict ? 'The file was changed outside Sketchdraw. The user has to save by hand to resolve that; nothing was overwritten.' : `The file could not be written: ${state.file.lastError ?? 'unknown error'}.`);
+      }
+      return { ok: true, fileName: state.file.handle?.name ?? handle.name } as const;
+    },
     setAutoSave(value) {
       if (value === state.autoSave) return;
       state.autoSave = value; persistPreferences();

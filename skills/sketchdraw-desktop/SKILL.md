@@ -7,7 +7,7 @@ description: Read, analyze, and edit the diagram that is open in Sketchdraw Desk
 
 The `sketchdraw` MCP server works on the document that is open in the Sketchdraw desktop app. Access is automatic: there is no approval step, and the app renews the private connection when the user opens another document or restarts. If a call answers `ACCESS_DENIED`, ask the user to open a local document in Sketchdraw Desktop and to check the one-time `sketchdraw` MCP server entry of this client. Never ask for the private runtime capability.
 
-Every change appears on the user's canvas at once and stays **unsaved**; the user saves in the app. Do not claim that a file was written.
+Every change appears on the user's canvas at once and stays **unsaved**; the user saves in the app, or the app saves by itself if the user switched on "Save automatically" in the settings (off by default). Do not claim that a file was written unless `sketchdraw_save` returned `saved: true`.
 
 ## Workflow
 
@@ -63,12 +63,18 @@ Optional on a connector: `connectorRouting` (`elbowed` by default here, `straigh
 | --- | --- | --- |
 | `VALIDATION_FAILED` | The command or code is wrong. `issues` (commands) or `diagnostics` (code, with line and column) name each problem. | Fix exactly those and send again with a new `commandId`; the rejected call used up its ID. |
 | `REVISION_CONFLICT` | The document changed since your read; `currentRevision` is included. | Read again, reconcile, send with the current revision and a new `commandId`. |
+| `SAVE_NOT_ALLOWED` | The user has not switched on "Save automatically", so agents may not save. | Do not retry. The change is on the canvas; tell the user they can save, or that you could save if they switch the setting on. |
+| `SAVE_UNAVAILABLE` | The diagram has no file yet, is a guest copy, the file was changed outside Sketchdraw, or writing failed. The message says which. | Report it. Never try to work around it; the user saves by hand to resolve it. |
 | `BUSY` | Too many calls are waiting or the document is changing state. | Wait briefly, read again and retry a rejected write with a new `commandId`. |
 | `JOURNAL_FULL` | The local document session reached its command history limit. | Ask the user to save, close and reopen it; read the newly connected document before continuing. |
 | `REQUEST_ID_REUSED` | This `commandId` was already used for another payload. | Use a new one. Repeating the identical call instead returns the stored result with `deduplicated: true` and changes nothing. |
 | `OUTCOME_UNKNOWN` | The connection dropped while the change was on its way. | Repeat the identical call with the same `commandId`. Only afterwards decide on anything new. |
 | `SESSION_CHANGED`, `DOCUMENT_MISMATCH` | The user opened another document. Nothing was changed. | Read the new document; its revisions start at 0. Ask before carrying a change over. |
 | `ACCESS_DENIED`, `ACCESS_REVOKED` | The app is closed or has no local document. | Ask the user to open one. |
+
+## Saving
+
+By default nothing you do reaches the disk: your changes stay on the canvas until the user saves. Only when the user switched on **Save automatically** in the Sketchdraw settings (off by default) does the app save by itself a few seconds after the last change, and only then `sketchdraw_save` works. It takes `documentId`, `expectedRevision` (the revision of your latest read or write) and a new `commandId`, like every write tool, and writes the file the document already has: it opens no dialog and you cannot choose a path. It writes the file only; it does not commit to Git or publish to a wiki. Do not call it after every change, because the app saves by itself while the setting is on. Call it when the user asked you to save, or when you finish a piece of work and want to be sure it is on disk.
 
 ## Boundaries
 
