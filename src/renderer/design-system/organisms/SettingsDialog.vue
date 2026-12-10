@@ -139,6 +139,13 @@ function onRadioKeydown(event: KeyboardEvent): void {
         </AppSwitch>
       </section>
 
+      <section class="setting">
+        <AppSwitch data-testid="auto-save-switch" :model-value="s.autoSave" @update:model-value="store.setAutoSave($event)">
+          {{ t('Automatisch speichern') }}
+          <template #description>{{ t('Speichert die geöffnete Datei nach einer kurzen Pause selbst, auch Änderungen von Agenten. Nur für Dateien, die du schon einmal gespeichert hast. Git-Übertragung und Wiki-Veröffentlichung bleiben beim Speichern von Hand.') }}</template>
+        </AppSwitch>
+      </section>
+
       <section class="setting" aria-labelledby="theme-title">
         <h3 id="theme-title">{{ t('Design') }}</h3>
         <div class="segmented" role="radiogroup" aria-labelledby="theme-title" @keydown="onRadioKeydown">

@@ -49,9 +49,11 @@ export interface Preferences {
   /** Guides and snapping while elements are moved (#224). */
   smartGuides: boolean;
   paperPattern: PaperPattern;
+  /** The open local file is saved by the app after a short pause (#324). Off unless switched on. */
+  autoSave: boolean;
 }
 
-export const DEFAULT_PREFERENCES: Readonly<Preferences> = { theme: null, canvasBackground: null, language: 'de', smartGuides: true, paperPattern: 'dots' };
+export const DEFAULT_PREFERENCES: Readonly<Preferences> = { theme: null, canvasBackground: null, language: 'de', smartGuides: true, paperPattern: 'dots', autoSave: false };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const PRESET_IDS = new Set(CANVAS_BACKGROUNDS.map((entry) => entry.id));
@@ -85,6 +87,8 @@ export function loadPreferences(storage: StorageLike | undefined = browserStorag
       smartGuides: parsed.smartGuides !== false,
       // Dots are what the canvas always had; older stored preferences do not have the entry.
       paperPattern: isPaperPattern(parsed.paperPattern) ? parsed.paperPattern : 'dots',
+      // Off unless it was switched on: nothing is saved behind the user's back by default.
+      autoSave: parsed.autoSave === true,
     };
   } catch {
     return fallback;

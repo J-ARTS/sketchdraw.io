@@ -15,11 +15,16 @@ describe('preferences', () => {
   });
   it('round-trips valid values including English and never restores an unknown language', () => {
     const storage = memory();
-    expect(savePreferences({ theme: 'dark', canvasBackground: '#a1b2c3', language: 'de', smartGuides: false, paperPattern: 'grid' }, storage)).toBe(true);
-    expect(loadPreferences(storage)).toEqual({ theme: 'dark', canvasBackground: '#a1b2c3', language: 'de', smartGuides: false, paperPattern: 'grid' });
+    expect(savePreferences({ theme: 'dark', canvasBackground: '#a1b2c3', language: 'de', smartGuides: false, paperPattern: 'grid', autoSave: true }, storage)).toBe(true);
+    expect(loadPreferences(storage)).toEqual({ theme: 'dark', canvasBackground: '#a1b2c3', language: 'de', smartGuides: false, paperPattern: 'grid', autoSave: true });
     // Guides are on unless they were switched off; preferences stored before they existed keep them on.
     expect(loadPreferences(memory(JSON.stringify({ theme: 'dark' }))).smartGuides).toBe(true);
     expect(loadPreferences(memory(JSON.stringify({ smartGuides: 'no' }))).smartGuides).toBe(true);
+    // Autosave is off unless it was switched on, so nothing is saved behind the user's back by default (#324).
+    expect(DEFAULT_PREFERENCES.autoSave).toBe(false);
+    expect(loadPreferences(memory(JSON.stringify({ theme: 'dark' }))).autoSave).toBe(false);
+    expect(loadPreferences(memory(JSON.stringify({ autoSave: 'yes' }))).autoSave).toBe(false);
+    expect(loadPreferences(memory(JSON.stringify({ autoSave: true }))).autoSave).toBe(true);
     // The paper pattern is dots unless another known one was chosen (#247).
     expect(loadPreferences(memory(JSON.stringify({ theme: 'dark' }))).paperPattern).toBe('dots');
     expect(loadPreferences(memory(JSON.stringify({ paperPattern: 'plain' }))).paperPattern).toBe('plain');

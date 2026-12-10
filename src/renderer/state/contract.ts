@@ -323,6 +323,11 @@ export interface WhiteboardState {
   paperPattern: PaperPattern;
   /** Guides and snapping while elements are moved are switched on (a personal preference). */
   smartGuides: boolean;
+  /**
+   * The open local file is saved by the app after a short pause (#324).
+   * A personal preference, off by default.
+   */
+  autoSave: boolean;
   /** The lines to draw for the move in progress, in document coordinates; empty otherwise (#224). */
   guides: readonly SmartGuide[];
   language: LanguageCode;
@@ -722,6 +727,8 @@ export interface WhiteboardStore {
   /** Switches guides and snapping while moving on or off and remembers the choice on this device. */
   setPaperPattern(value: PaperPattern): void;
   setSmartGuides(value: boolean): void;
+  /** Switches autosave on or off and remembers the choice on this device. */
+  setAutoSave(value: boolean): void;
   setLanguage(language: LanguageCode): void;
   dismissNotice(id: number): void;
   /** Pauses the automatic dismissal of a hint while it is hovered or focused. */
