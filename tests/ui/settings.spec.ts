@@ -60,7 +60,7 @@ test('the language is chosen in the settings, switches the whole interface live 
   await menu.getByRole('menuitem', { name: 'Einstellungen' }).click();
   const dialog = page.getByTestId('settings-dialog');
   const languages = dialog.getByRole('radiogroup', { name: 'Sprache' });
-  await expect(languages.getByRole('radio')).toHaveText(['Deutsch', 'English']);
+  await expect(languages.getByRole('radio')).toHaveText(['Deutsch', 'English', 'Español', 'Français', 'Português']);
   await expect(languages.getByRole('radio', { name: 'Deutsch' })).toHaveAttribute('aria-checked', 'true');
   const english = languages.getByRole('radio', { name: 'English' });
   await expect(english).not.toHaveAttribute('aria-disabled', 'true');

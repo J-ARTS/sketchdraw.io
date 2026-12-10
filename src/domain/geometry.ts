@@ -103,6 +103,8 @@ export function syncConnectorEndpoints(
   ) {
     return connector;
   }
+  // Narrowed by the guard above; reassigning `connector` below would otherwise drop the narrowing.
+  const basePoints: Point[] = connector.points;
 
   // An arrow that would run across a shape docks at another side of its shapes when that gives a free route.
   const rebound = reanchoredEnds(connector, elementMap);
@@ -115,9 +117,9 @@ export function syncConnectorEndpoints(
     if (fromTarget) {
       const world = resolveAnchorWorldPoint(fromTarget, connector.from.anchor);
       const local = worldToElementLocalPoint(connector, world);
-      const firstPoint = connector.points[0];
+      const firstPoint = basePoints[0];
       if (!firstPoint || firstPoint.x !== local.x || firstPoint.y !== local.y) {
-        updatedPoints = connector.points.map(clonePoint);
+        updatedPoints = basePoints.map(clonePoint);
         updatedPoints[0] = local;
       }
     }
@@ -128,19 +130,19 @@ export function syncConnectorEndpoints(
     if (toTarget) {
       const world = resolveAnchorWorldPoint(toTarget, connector.to.anchor);
       const local = worldToElementLocalPoint(connector, world);
-      const lastIndex = connector.points.length - 1;
-      const currentPoints = updatedPoints ?? connector.points;
+      const lastIndex = basePoints.length - 1;
+      const currentPoints = updatedPoints ?? basePoints;
       const lastPoint = currentPoints[lastIndex];
       if (!lastPoint || lastPoint.x !== local.x || lastPoint.y !== local.y) {
         if (!updatedPoints) {
-          updatedPoints = connector.points.map(clonePoint);
+          updatedPoints = basePoints.map(clonePoint);
         }
         updatedPoints[lastIndex] = local;
       }
     }
   }
 
-  const currentPoints = updatedPoints ?? connector.points;
+  const currentPoints = updatedPoints ?? basePoints;
   const elbowedPoints = connector.connectorRouting === 'elbowed'
     ? connectorRoutePoints({ ...connector, points: currentPoints })
     : currentPoints;

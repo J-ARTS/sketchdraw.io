@@ -296,7 +296,8 @@ function style(patch: Partial<ElementStyle>): void {
       ...(patch.fontSize !== undefined ? { fontSize: patch.fontSize } : {}),
       ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
       ...(patch.fontWeight !== undefined ? { fontWeight: patch.fontWeight } : {}),
-      ...(patch.textDecoration !== undefined ? { textDecoration: patch.textDecoration } : {}),
+      // Table cells know no underline.
+      ...(patch.textDecoration === 'none' || patch.textDecoration === 'line-through' ? { textDecoration: patch.textDecoration } : {}),
       ...(patch.listStyle !== undefined ? { listStyle: patch.listStyle } : {}),
       ...(patch.textAlign !== undefined ? { textAlign: patch.textAlign } : {}),
     });

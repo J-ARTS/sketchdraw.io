@@ -571,7 +571,7 @@ function importPage(ctx: ImportContext, root: XmlElementNode, page: XmlElementNo
     if (table) table.cells.forEach((entry, cellIndex) => {
       const rowIndex = Math.floor(cellIndex / table.columns.length); const columnIndex = cellIndex % table.columns.length;
       entry.text = tableRows![rowIndex]?.[columnIndex] ?? '';
-      entry.style = { fill: cellFill!, color: cellInk!, fontSize: outerStyle.fontSize, fontFamily: outerStyle.fontFamily ?? 'sans', fontWeight: outerStyle.fontWeight ?? 'normal', textDecoration: outerStyle.textDecoration ?? 'none', listStyle: outerStyle.listStyle ?? 'none', textAlign: outerStyle.textAlign };
+      entry.style = { fill: cellFill!, color: cellInk!, fontSize: outerStyle.fontSize, fontFamily: outerStyle.fontFamily ?? 'sans', fontWeight: outerStyle.fontWeight ?? 'normal', textDecoration: outerStyle.textDecoration === 'line-through' ? 'line-through' : 'none', listStyle: outerStyle.listStyle ?? 'none', textAlign: outerStyle.textAlign };
     });
     if (ownComponent && !ctx.document.componentSets.some(set => set.id === ownComponent.set.id))
       ctx.document.componentSets.push(JSON.parse(JSON.stringify(ownComponent.set)) as ComponentSet);

@@ -125,7 +125,7 @@ test.describe('Built Electron product: sandbox, IPC, menu and dirty close', () =
         await page.evaluate(() => (window as unknown as { sketchdraw: { setLanguage(language: string): Promise<void> } }).sketchdraw.setLanguage('en'));
         await expect.poll(menuLabels).toContain('File');
         await expect.poll(menuLabels).toContain('Edit');
-        const rejected = await page.evaluate(() => (window as unknown as { sketchdraw: { setLanguage(language: string): Promise<void> } }).sketchdraw.setLanguage('fr').then(() => 'accepted', () => 'rejected'));
+        const rejected = await page.evaluate(() => (window as unknown as { sketchdraw: { setLanguage(language: string): Promise<void> } }).sketchdraw.setLanguage('xx').then(() => 'accepted', () => 'rejected'));
         expect(rejected).toBe('rejected');
         await page.evaluate(() => (window as unknown as { sketchdraw: { setLanguage(language: string): Promise<void> } }).sketchdraw.setLanguage('de'));
         await expect.poll(menuLabels).toContain('Datei');
