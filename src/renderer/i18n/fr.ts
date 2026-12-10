@@ -1737,7 +1737,7 @@ export const FR: Readonly<Record<string, string>> = {
   'KI-Agenten': 'Agents IA',
   'Skill für KI-Agenten aktuell halten': 'Maintenir à jour le skill pour les agents IA',
   'Sketchdraw legt seine Anleitung in die Skill-Ordner der Agenten und erneuert sie bei jedem Update. Es schreibt nur in den eigenen Ordner „sketchdraw-desktop“. Ausschalten lässt vorhandene Ordner unverändert.': "Sketchdraw place son guide dans les dossiers de skills des agents et le renouvelle à chaque mise à jour. Il n'écrit que dans son propre dossier « sketchdraw-desktop ». La désactivation laisse les dossiers existants inchangés.",
-  "Den Skill richtet nur die installierte App ein.": "Seule l'application installée configure le skill.",
+  'Von selbst hält nur die installierte App den Skill aktuell. Ein Klick auf einen Agenten richtet ihn jetzt ein.': "Seule l'application installée maintient le skill à jour d'elle-même. Un clic sur un agent le configure maintenant.",
   'Skill je Agent': 'Skill par agent',
   'Nicht auf diesem Computer gefunden': "Introuvable sur cet ordinateur",
   'Nicht eingerichtet': 'Non configuré',

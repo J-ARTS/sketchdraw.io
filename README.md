@@ -156,16 +156,18 @@ A change made by an agent appears on the canvas at once and is not saved to disk
 
 #### Installing the skill
 
-The tools work on their own: the server tells every client the workflow and the error rules when it connects. The [`sketchdraw-desktop` skill](skills/sketchdraw-desktop/SKILL.md) adds the longer guide – the command table, connectors, diagram code and what to do for each error – and is loaded by the agent only when a task is about a Sketchdraw diagram. It is one folder with a `SKILL.md`, in the open Agent Skills format, so the same folder works in every client that supports skills.
+The tools work on their own: the server tells every client the workflow and the error rules when it connects. The [`sketchdraw-desktop` skill](skills/sketchdraw-desktop/SKILL.md) adds the longer guide – how to connect, the command table, pages, shapes, icons and component libraries, connectors, diagram code and what to do for each error – and is loaded by the agent only when a task is about a Sketchdraw diagram. It is one folder with a `SKILL.md`, in the open Agent Skills format, so the same folder works in every client that supports skills.
 
-1. **Connect the MCP server once.** The skill describes how to use the `sketchdraw` server; it does not replace it. See [Connecting and using MCP](docs/agent-integration.md).
-2. **Let the app set the skill up, or copy the folder yourself.** The installed app asks once whether it may put the skill into the skill folders of Claude Code, Codex and Antigravity and keep it up to date with every update; **Settings → AI agents** changes the answer later. It writes only into its own folder `sketchdraw-desktop`, creates nothing for a client that is not on the computer, and never replaces a copy you changed unless you ask for it. For a single project or another client, copy the folder into the skills directory of the client:
+1. **Connect the MCP server once.** The skill describes how to use the `sketchdraw` server; it does not replace it. Its section "Connect" tells an agent where the start command of the server is and where each client takes it; the same is in [Connecting and using MCP](docs/agent-integration.md).
+2. **Let the app set the skill up, or copy the folder yourself.** The installed app asks once whether it may put the skill into the skill folders of Claude Code, Codex, Antigravity, OpenCode and Hermes and keep it up to date with every update; **Settings → AI agents** changes the answer later. It writes only into its own folder `sketchdraw-desktop`, creates nothing on its own for a client that is not on the computer, and never replaces a copy you changed unless you ask for it. A click on an agent in that list sets the skill up for this one agent right away, also for one that was not found. For a single project or another client, copy the folder into the skills directory of the client:
 
 | Client | For all your projects | For one project |
 | --- | --- | --- |
 | Claude Code | `~/.claude/skills/` | `.claude/skills/` |
 | Codex | `~/.codex/skills/` | `.agents/skills/` |
 | Antigravity | `~/.gemini/config/skills/` | `.agents/skills/` |
+| OpenCode | `~/.config/opencode/skills/` | `.opencode/skills/` |
+| Hermes | `~/.hermes/skills/` (Windows: `%LOCALAPPDATA%\hermes\skills\`) | `.hermes/skills/` |
 
 The folder ships with the installed app, so nothing has to be cloned:
 

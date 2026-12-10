@@ -412,7 +412,7 @@ export type AgentSkillRequest =
   | { action: 'set-automatic'; enabled: boolean }
   | { action: 'replace'; client: import('../src/domain/agent-skill').AgentSkillClientId };
 
-const AGENT_SKILL_CLIENTS = new Set(['claude', 'codex', 'antigravity']);
+const AGENT_SKILL_CLIENTS = new Set(['claude', 'codex', 'antigravity', 'opencode', 'hermes']);
 const AGENT_SKILL_STATES = new Set(['absent', 'missing', 'current', 'outdated', 'modified']);
 
 /** The only commands the renderer may give for the agent skill. An agent is named by its id; no command carries a path. */

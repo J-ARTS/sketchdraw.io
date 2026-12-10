@@ -1,5 +1,5 @@
 import { formatDiagram, parseDiagram } from '../codec';
-import type { DocumentCommand, ElementKind } from '../domain';
+import type { ComponentSet, DocumentCommand, ElementKind } from '../domain';
 import { SessionAccessError, type ActorBinding, type DocumentAuthority } from '../session';
 import { AgentAccessError, mapDomainErrorToPayload } from './errors';
 import { explainCommandRejection, prepareAgentCommand, summarizeIssues } from './agent-commands';
@@ -26,12 +26,16 @@ export interface RendererAgentHandler {
 }
 export interface RendererAgentOptions {
   historyActorId?: string;
+  /** The component sets the app ships. An agent may add a component of them by its type alone (#325). */
+  componentSets?: readonly ComponentSet[];
   /**
    * Writes the open document to the file it already has (#324). The app refuses unless the user switched on "Save
    * automatically"; the handler never decides that itself. Without it `sketchdraw_save` fails with `SAVE_UNAVAILABLE`.
    */
   save?: () => Promise<AgentSaveResult>;
 }
+/** How many component types the analysis names over all sets; `componentCount` of a set tells what was left out. */
+export const MAX_ANALYZED_COMPONENT_TYPES = 400;
 /** Uses the actual shared authority; it never creates a private document/controller. */
 export function createRendererAgentHandler(authority: DocumentAuthority, session: AgentSessionDescriptor, options: RendererAgentOptions = {}): RendererAgentHandler {
   if (authority.session.documentId !== session.documentId) throw new AgentAccessError('DOCUMENT_MISMATCH', 'Invalid document authority.');
@@ -129,7 +133,14 @@ export function createRendererAgentHandler(authority: DocumentAuthority, session
       }
       // Page IDs are needed to add to a document with several pages; the analysis is the cheap place to learn them.
       const pages = document.pages.map(page => ({ id: page.id, name: page.name, elementCount: document.elements.filter(element => element.pageId === page.id).length }));
-      return { ...base, title: document.title, pages, summary: { pageCount: document.pages.length, totalElements: document.elements.length, countsByKind: counts, containerCount: counts.container, maxContainerDepth: maxDepth, connectorCount: counts.connector, boundConnectorCount: bound, unboundConnectorCount: unbound, partiallyBoundConnectorCount: partial, assetCount: Object.keys(document.assets).length, totalAssetDataUrlBytes: Object.values(document.assets).reduce((total, asset) => total + new TextEncoder().encode(asset.dataUrl).length, 0), componentSetCount: document.componentSets.length, totalComponentDefinitions: document.componentSets.reduce((total, set) => total + set.components.length, 0) }, findings };
+      // The types are what an agent needs to add a component; the read of the whole document carries every icon as well.
+      let room = MAX_ANALYZED_COMPONENT_TYPES;
+      const componentSets = document.componentSets.map(set => {
+        const components = set.components.slice(0, room).map(component => ({ type: component.type, name: component.name }));
+        room -= components.length;
+        return { id: set.id, name: set.name, componentCount: set.components.length, components };
+      });
+      return { ...base, title: document.title, pages, componentSets, summary: { pageCount: document.pages.length, totalElements: document.elements.length, countsByKind: counts, containerCount: counts.container, maxContainerDepth: maxDepth, connectorCount: counts.connector, boundConnectorCount: bound, unboundConnectorCount: unbound, partiallyBoundConnectorCount: partial, assetCount: Object.keys(document.assets).length, totalAssetDataUrlBytes: Object.values(document.assets).reduce((total, asset) => total + new TextEncoder().encode(asset.dataUrl).length, 0), componentSetCount: document.componentSets.length, totalComponentDefinitions: document.componentSets.reduce((total, set) => total + set.components.length, 0) }, findings };
     }
     if (!('commandId' in input) || request.commandId !== input.commandId || request.expectedRevision !== input.expectedRevision) throw new AgentAccessError('VALIDATION_FAILED', 'Mutation metadata mismatch.');
     if (input.expectedRevision !== snapshot.revision) throw new AgentAccessError('REVISION_CONFLICT', 'The document changed since the revision you read. Read it again and apply the change to the current revision with a new commandId.', { currentRevision: snapshot.revision });
@@ -149,7 +160,7 @@ export function createRendererAgentHandler(authority: DocumentAuthority, session
       diagnostics = parsed.diagnostics; command = { type: 'replace', document: parsed.document };
     } else if ('command' in input) {
       // Lean `add` commands are completed here; what cannot be completed is reported before anything is submitted (#176).
-      const prepared = prepareAgentCommand(input.command, document);
+      const prepared = prepareAgentCommand(input.command, document, options.componentSets);
       if (prepared.issues.length) throw new AgentAccessError('VALIDATION_FAILED', summarizeIssues(prepared.issues), { issues: prepared.issues });
       command = prepared.command;
     } else throw new AgentAccessError('VALIDATION_FAILED', 'Unsupported operation.');

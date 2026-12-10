@@ -4,22 +4,44 @@ import path from 'node:path';
 import type { AgentSkillClient, AgentSkillClientId, AgentSkillClientState, AgentSkillStatus } from '../src/domain/agent-skill';
 
 /**
- * Puts the skill the app ships into the skill folders of Claude Code, Codex and Antigravity and keeps it up to date
- * (#265). These folders belong to other programs, so the service is strict about what it touches:
+ * Puts the skill the app ships into the skill folders of Claude Code, Codex, Antigravity, OpenCode and Hermes and keeps
+ * it up to date (#265, #325). These folders belong to other programs, so the service is strict about what it touches:
  *
- * - It writes only after the user has agreed, and only in the installed app.
+ * - On its own it writes only after the user has agreed, and only in the installed app.
  * - It creates and replaces nothing but its own folder `sketchdraw-desktop`.
- * - It creates no folder for an agent that is not on this computer.
- * - It replaces a copy only if that copy is what the app wrote itself. A copy the user changed, placed by hand in
- *   another version, or linked from elsewhere stays until the user asks for the replacement.
+ * - On its own it creates no folder for an agent that is not on this computer.
+ * - On its own it replaces a copy only if that copy is what the app wrote itself. A copy the user changed, placed by
+ *   hand in another version, or linked from elsewhere stays.
+ * - What the user asks for by name in the settings is done for that one agent (#325): the skill of this version is
+ *   written, whatever is there, also for an agent whose folder is missing and also for a start from the sources.
  * - The renderer names an agent by its id; every path is built here.
  */
 export const AGENT_SKILL_FOLDER = 'sketchdraw-desktop';
 
-const CLIENTS: ReadonlyArray<{ id: AgentSkillClientId; name: string; home: string; skills: readonly string[] }> = [
-  { id: 'claude', name: 'Claude Code', home: '.claude', skills: ['skills'] },
-  { id: 'codex', name: 'Codex', home: '.codex', skills: ['skills'] },
-  { id: 'antigravity', name: 'Antigravity', home: '.gemini', skills: ['config', 'skills'] },
+/** Where the folder of an agent is. Most agents keep it in the home directory under the same name on every system. */
+interface ClientPlace { readonly platform: NodeJS.Platform; readonly env: NodeJS.ProcessEnv; readonly homeDir: string }
+interface ClientHome { readonly path: string; /** The same folder as the settings show it. */ readonly shown: string }
+interface ClientSpec { id: AgentSkillClientId; name: string; home(place: ClientPlace): ClientHome; skills: readonly string[] }
+const inHome = (...segments: string[]) => (place: ClientPlace): ClientHome => ({ path: path.join(place.homeDir, ...segments), shown: ['~', ...segments].join('/') });
+/** A folder an environment variable names, when that variable holds an absolute path. */
+function named(place: ClientPlace, variable: string, shown: string, ...segments: string[]): ClientHome | null {
+  const base = place.env[variable];
+  return base && path.isAbsolute(base) ? { path: path.join(base, ...segments), shown: [shown, ...segments].join('/') } : null;
+}
+
+/**
+ * The agents, in the order the settings list them. The folder of an agent is the sign that it is on this computer; the
+ * skill goes into `skills` below it.
+ * - OpenCode keeps its files in the configuration folder of the user on every system (`$XDG_CONFIG_HOME/opencode`,
+ *   else `~/.config/opencode`).
+ * - Hermes uses `%LOCALAPPDATA%\hermes` on Windows and `~/.hermes` elsewhere; the skill reaches its default agent.
+ */
+const CLIENTS: readonly ClientSpec[] = [
+  { id: 'claude', name: 'Claude Code', home: inHome('.claude'), skills: ['skills'] },
+  { id: 'codex', name: 'Codex', home: inHome('.codex'), skills: ['skills'] },
+  { id: 'antigravity', name: 'Antigravity', home: inHome('.gemini'), skills: ['config', 'skills'] },
+  { id: 'opencode', name: 'OpenCode', home: (place) => named(place, 'XDG_CONFIG_HOME', '$XDG_CONFIG_HOME', 'opencode') ?? inHome('.config', 'opencode')(place), skills: ['skills'] },
+  { id: 'hermes', name: 'Hermes', home: (place) => (place.platform === 'win32' ? named(place, 'LOCALAPPDATA', '%LOCALAPPDATA%', 'hermes') ?? inHome('AppData', 'Local', 'hermes')(place) : inHome('.hermes')(place)), skills: ['skills'] },
 ];
 export const AGENT_SKILL_CLIENT_IDS: readonly AgentSkillClientId[] = CLIENTS.map((client) => client.id);
 
@@ -36,6 +58,9 @@ export interface AgentSkillServiceOptions {
   readonly statePath: string;
   /** False for a start from the sources: the status is shown, nothing is written. */
   readonly supported: boolean;
+  /** The system and its environment decide where some agents keep their folder. Defaults to those of this process. */
+  readonly platform?: NodeJS.Platform;
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 interface StoredState { automatic: boolean | null; written: Partial<Record<AgentSkillClientId, string>> }
@@ -113,13 +138,13 @@ export class AgentSkillService {
     await fs.rename(temporary, this.options.statePath);
   }
 
-  private target(client: (typeof CLIENTS)[number]): { home: string; skills: string; folder: string } {
-    const home = path.join(this.options.homeDir, client.home);
-    const skills = path.join(home, ...client.skills);
-    return { home, skills, folder: path.join(skills, AGENT_SKILL_FOLDER) };
+  private target(client: ClientSpec): { home: string; skills: string; folder: string; shown: string } {
+    const home = client.home({ platform: this.options.platform ?? process.platform, env: this.options.env ?? process.env, homeDir: this.options.homeDir });
+    const skills = path.join(home.path, ...client.skills);
+    return { home: home.path, skills, folder: path.join(skills, AGENT_SKILL_FOLDER), shown: [home.shown, ...client.skills, AGENT_SKILL_FOLDER].join('/') };
   }
 
-  private async stateOf(client: (typeof CLIENTS)[number], state: StoredState, source: string | null): Promise<AgentSkillClientState> {
+  private async stateOf(client: ClientSpec, state: StoredState, source: string | null): Promise<AgentSkillClientState> {
     const target = this.target(client);
     try {
       if (await kind(target.home) !== 'directory') return 'absent';
@@ -139,13 +164,13 @@ export class AgentSkillService {
     const source = await fingerprint(this.options.sourceDir).catch(() => null);
     const clients: AgentSkillClient[] = [];
     for (const client of CLIENTS) {
-      clients.push({ id: client.id, name: client.name, folder: ['~', client.home, ...client.skills, AGENT_SKILL_FOLDER].join('/'), state: await this.stateOf(client, state, source) });
+      clients.push({ id: client.id, name: client.name, folder: this.target(client).shown, state: await this.stateOf(client, state, source) });
     }
     return { supported: this.options.supported && source !== null, automatic: state.automatic, clients };
   }
 
   /** Writes the shipped skill into the folder of one agent: beside it first, then in its place. */
-  private async write(client: (typeof CLIENTS)[number], state: StoredState): Promise<StoredState> {
+  private async write(client: ClientSpec, state: StoredState): Promise<StoredState> {
     const source = await fingerprint(this.options.sourceDir);
     const files = await listFiles(this.options.sourceDir);
     if (!source || !files) throw new Error('The skill of the app cannot be read.');
@@ -208,16 +233,17 @@ export class AgentSkillService {
     });
   }
 
-  /** The user asks for the skill of this version in the folder of one agent, whatever is there now. */
+  /**
+   * The user asks for the skill of this version in the folder of one agent, whatever is there now. The request is the
+   * consent: it holds for a start from the sources as well, and an agent without a folder gets one.
+   */
   public replace(id: AgentSkillClientId): Promise<AgentSkillStatus> {
     return this.serial(async () => {
       const client = CLIENTS.find((entry) => entry.id === id);
       let state = await this.load();
-      if (!client || !this.options.supported) return this.describe(state);
-      if (await kind(this.target(client).home) === 'directory') {
-        state = await this.write(client, state);
-        await this.save(state);
-      }
+      if (!client) return this.describe(state);
+      state = await this.write(client, state);
+      await this.save(state);
       return this.describe(state);
     });
   }

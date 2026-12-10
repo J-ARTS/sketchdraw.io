@@ -177,7 +177,7 @@ A few atoms that do one thing together.
 
 ### AgentSkillSettings
 
-The agent section of the settings: the switch that lets the desktop app keep its skill in the skill folders of Claude Code, Codex and Antigravity up to date, and where the skill stands for each of them. It only shows a status and reports what the user chose; the desktop app does the writing.
+The agent section of the settings: the switch that lets the desktop app keep its skill in the skill folders of Claude Code, Codex, Antigravity, OpenCode and Hermes up to date, and where the skill stands for each of them, with the logo of the agent. A row whose skill is not the current one can be clicked: that sets the skill up for this one agent. It only shows a status and reports what the user chose; the desktop app does the writing.
 
 - File: `src/renderer/design-system/molecules/AgentSkillSettings.vue`
 - Story: `src/renderer/design-system/molecules/AgentSkillSettings.stories.ts`

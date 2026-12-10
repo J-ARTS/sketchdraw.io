@@ -6,6 +6,8 @@ const clients: AgentSkillClient[] = [
   { id: 'claude', name: 'Claude Code', folder: '~/.claude/skills/sketchdraw-desktop', state: 'current' },
   { id: 'codex', name: 'Codex', folder: '~/.codex/skills/sketchdraw-desktop', state: 'current' },
   { id: 'antigravity', name: 'Antigravity', folder: '~/.gemini/config/skills/sketchdraw-desktop', state: 'absent' },
+  { id: 'opencode', name: 'OpenCode', folder: '~/.config/opencode/skills/sketchdraw-desktop', state: 'current' },
+  { id: 'hermes', name: 'Hermes', folder: '~/.hermes/skills/sketchdraw-desktop', state: 'absent' },
 ];
 const status: AgentSkillStatus = { supported: true, automatic: true, clients };
 const meta = {
@@ -17,7 +19,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The skill is kept up to date for the two agents found on this computer. */
+/** The skill is kept up to date for the agents found on this computer; each row shows the logo of its agent, or its letter. */
 export const Automatic: Story = {};
 /** Before the user has decided, and after switching it off: nothing is written; each agent offers its own action. */
 export const Off: Story = { args: { status: { ...status, automatic: false, clients: clients.map((client, index) => ({ ...client, state: index === 0 ? 'missing' : index === 1 ? 'outdated' : 'absent' })) } } };

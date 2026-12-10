@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useElementSize, useEventListener } from '@vueuse/core';
 import { attachRendererAgentSession, type RendererAgentSession } from '@/agent-access/renderer-session';
 import type { DocumentAuthority } from '@/session';
+import { builtInComponentSets } from '@/catalog';
 import { isHdhtLink } from '@/collaboration/hdht/invitation';
 import { getDesktopBridge } from '@/platform';
 import { createWhiteboardStore } from '@/renderer/state/whiteboard';
@@ -103,7 +104,8 @@ function attachAgentAccess(value: DocumentAuthority | null) {
   if (!value || store.getRoomGuest() || !bridge?.isAvailable) return;
   try {
     // A local agent works on the user's behalf: its changes go into the user's undo history (#176).
-    const session = attachRendererAgentSession(value, bridge, { historyActorId: store.getLocalActorId(), save: () => store.saveForAgent() });
+    // The sets the app ships are at the agent's hand like in the library panel (#325).
+    const session = attachRendererAgentSession(value, bridge, { historyActorId: store.getLocalActorId(), componentSets: builtInComponentSets, save: () => store.saveForAgent() });
     agentSession = session;
     void session.ready.catch(() => { if (agentSession === session) agentSession = undefined; });
   } catch { agentSession = undefined; }
