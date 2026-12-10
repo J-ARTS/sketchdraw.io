@@ -15,7 +15,7 @@ import type {
 } from './types';
 import { areAnnotationDocumentsEqual, cloneAnnotationDocument } from './annotation';
 import { CONNECTOR_DETOUR_KEY, connectorRoutePoints } from './connectors';
-import { avoidShapes, lineRoute, withDetourMark } from './connector-avoid';
+import { avoidShapes, lineRoute, reanchoredEnds, withDetourMark } from './connector-avoid';
 import { areTableDocumentsEqual, cloneTableDocument } from './table';
 
 export function normalizeZero(value: number): number {
@@ -103,6 +103,10 @@ export function syncConnectorEndpoints(
   ) {
     return connector;
   }
+
+  // An arrow that would run across a shape docks at another side of its shapes when that gives a free route.
+  const rebound = reanchoredEnds(connector, elementMap);
+  if (rebound) connector = { ...connector, from: rebound.from, to: rebound.to };
 
   let updatedPoints: Point[] | undefined;
 

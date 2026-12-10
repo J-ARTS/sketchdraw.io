@@ -1,5 +1,5 @@
 import { anchorDirection, CONNECTOR_DETOUR_KEY, connectorRoutePoints, connectorRouting, ELBOW_STUB, hasConnectorDetour, simplifyElbowedRoute, smoothCurvePolyline } from './connectors';
-import type { Point, SketchElement } from './types';
+import type { Endpoint, Point, SketchElement } from './types';
 
 /**
  * Obstacle check for elbowed arrows: an arrow between two shapes must not run across any shape, including the two
@@ -45,6 +45,9 @@ function boxOf(element: SketchElement): Rect | null {
   }
   return null; // A tilted shape has no exact box; the ends of an arrow lie inside it, so it cannot be checked.
 }
+
+/** Arrows with a fixed meaning (messages of a sequence diagram) keep exactly the route and ends they have. */
+const isFixedConnector = (connector: SketchElement): boolean => Object.keys(connector.metadata ?? {}).some((key) => key.startsWith('sequence:'));
 
 function obstaclesOf(connector: SketchElement, elements: ReadonlyMap<string, SketchElement>): Rect[] {
   const boxes: Rect[] = [];
@@ -172,7 +175,7 @@ export function routeAroundBoxes(start: Point, end: Point, fromDirection: Point,
  * the shapes. `route` is in the local space of `connector`; so is the result. `null` leaves the route as it is.
  */
 export function avoidShapes(connector: SketchElement, route: readonly Point[], elements: ReadonlyMap<string, SketchElement>): Point[] | null {
-  if (!connector.from || !connector.to || route.length < 2 || connector.rotation % 360 !== 0) return null;
+  if (!connector.from || !connector.to || route.length < 2 || connector.rotation % 360 !== 0 || isFixedConnector(connector)) return null;
   const world = route.map((p) => ({ x: p.x + connector.x, y: p.y + connector.y }));
   const start = world[0]!, end = world.at(-1)!;
   const near = grow({ left: Math.min(start.x, end.x), top: Math.min(start.y, end.y), right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y) }, SEARCH_MARGIN);
@@ -260,7 +263,7 @@ export interface LineRoute { points: Point[]; detour: boolean }
  */
 export function lineRoute(connector: SketchElement, elements: ReadonlyMap<string, SketchElement>): LineRoute | null {
   const routing = connectorRouting(connector);
-  if (routing === 'elbowed' || !connector.from || !connector.to || connector.rotation % 360 !== 0 || !connector.points || connector.points.length < 2) return null;
+  if (routing === 'elbowed' || !connector.from || !connector.to || connector.rotation % 360 !== 0 || !connector.points || connector.points.length < 2 || isFixedConnector(connector)) return null;
   const curved = routing === 'curved';
   const flagged = hasConnectorDetour(connector);
   const withoutDetour = flagged ? { ...connector, metadata: Object.fromEntries(Object.entries(connector.metadata ?? {}).filter(([key]) => key !== CONNECTOR_DETOUR_KEY)) } : connector;
@@ -291,4 +294,53 @@ export function withDetourMark(metadata: Readonly<Record<string, string>> | unde
   const rest = Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => key !== CONNECTOR_DETOUR_KEY));
   if (detour) rest[CONNECTOR_DETOUR_KEY] = '1';
   return Object.keys(rest).length ? rest : undefined;
+}
+
+const SIDE_ANCHORS: readonly Point[] = [{ x: 0.5, y: 0 }, { x: 1, y: 0.5 }, { x: 0.5, y: 1 }, { x: 0, y: 0.5 }];
+/** What it costs to dock at another side than the arrow has now; a tie keeps the side (the arrow does not jump back and forth). */
+const SIDE_CHANGE_COST = 60;
+const BEND_COST = 40;
+
+const anchorPoint = (element: SketchElement, anchor: Point): Point => ({ x: element.x + anchor.x * element.width, y: element.y + anchor.y * element.height });
+const sameAnchor = (a: Point, b: Point): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
+const lineLength = (line: readonly Point[]): number => line.reduce((sum, p, i) => (i === 0 ? 0 : sum + Math.hypot(p.x - line[i - 1]!.x, p.y - line[i - 1]!.y)), 0);
+
+/**
+ * Like Excalidraw: an arrow that would have to run across a shape (or around it) docks at another side instead, when
+ * a plain route between two other sides is free. The cheapest free route wins: short, few bends, few changed sides.
+ * `null` keeps the ends as they are (the route is free already, or no pair of sides gives a free route).
+ */
+export function reanchoredEnds(connector: SketchElement, elements: ReadonlyMap<string, SketchElement>): { from: Endpoint; to: Endpoint } | null {
+  if (!connector.from || !connector.to || connector.rotation % 360 !== 0 || isFixedConnector(connector) || connector.from.elementId === connector.to.elementId) return null;
+  const fromElement = elements.get(connector.from.elementId), toElement = elements.get(connector.to.elementId);
+  if (!fromElement || !toElement || fromElement.rotation % 360 !== 0 || toElement.rotation % 360 !== 0) return null;
+  const routing = connectorRouting(connector);
+  const curved = routing === 'curved';
+  const plainMetadata = withDetourMark(connector.metadata, false);
+  const evaluate = (fromAnchor: Point, toAnchor: Point, stored: boolean): Point[] => {
+    const start = anchorPoint(fromElement, fromAnchor), end = anchorPoint(toElement, toAnchor);
+    // The route the arrow has: the stored bends of a right-angled arrow stay; the other kinds draw their plain line.
+    const inner = stored && routing === 'elbowed' && connector.points && connector.points.length > 2
+      ? connector.points.slice(1, -1).map((p) => ({ x: p.x + connector.x, y: p.y + connector.y })) : [];
+    const route = connectorRoutePoints({
+      connectorRouting: routing, points: [start, ...inner, end], metadata: plainMetadata,
+      from: { elementId: connector.from!.elementId, anchor: fromAnchor }, to: { elementId: connector.to!.elementId, anchor: toAnchor },
+    });
+    return drawnLine(route, curved, false);
+  };
+  const start = anchorPoint(fromElement, connector.from.anchor), end = anchorPoint(toElement, connector.to.anchor);
+  const near = grow({ left: Math.min(start.x, end.x), top: Math.min(start.y, end.y), right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y) }, SEARCH_MARGIN);
+  const boxes = obstaclesOf(connector, elements).filter((box) => box.right > near.left && box.left < near.right && box.bottom > near.top && box.top < near.bottom);
+  if (boxes.length === 0 || boxes.length > MAX_OBSTACLES) return null;
+  if (!routeCrossesBoxes(evaluate(connector.from.anchor, connector.to.anchor, true), boxes)) return null;
+  let best: { from: Point; to: Point; cost: number } | null = null;
+  for (const fromAnchor of SIDE_ANCHORS) for (const toAnchor of SIDE_ANCHORS) {
+    const line = evaluate(fromAnchor, toAnchor, false);
+    if (routeCrossesBoxes(line, boxes)) continue;
+    const bends = routing === 'elbowed' ? Math.max(0, connectorRoutePoints({ connectorRouting: routing, points: [anchorPoint(fromElement, fromAnchor), anchorPoint(toElement, toAnchor)], from: { elementId: connector.from.elementId, anchor: fromAnchor }, to: { elementId: connector.to.elementId, anchor: toAnchor } }).length - 2) : 0;
+    const cost = lineLength(line) + bends * BEND_COST + (sameAnchor(fromAnchor, connector.from.anchor) ? 0 : SIDE_CHANGE_COST) + (sameAnchor(toAnchor, connector.to.anchor) ? 0 : SIDE_CHANGE_COST);
+    if (!best || cost < best.cost - 1e-6) best = { from: fromAnchor, to: toAnchor, cost };
+  }
+  if (!best) return null;
+  return { from: { elementId: connector.from.elementId, anchor: { ...best.from } }, to: { elementId: connector.to.elementId, anchor: { ...best.to } } };
 }
