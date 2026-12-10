@@ -1,19 +1,19 @@
-In Sketchdraw (Desktop-App, MCP-Server `sketchdraw`, Skill `sketchdraw-desktop`) ist ein Dokument geöffnet. Auf der Seite „Deployment“ liegt ein fertiges Deployment-Diagramm. Passe das bestehende Diagramm und die Seiten an. Zeichne nichts neu, was schon da ist, und behalte alle IDs.
+In Sketchdraw (desktop app, MCP server `sketchdraw`, skill `sketchdraw-desktop`) a document is open. The page "Deployment" holds a finished deployment diagram. Adapt the existing diagram and the pages. Do not redraw anything that is already there, and keep all IDs.
 
-Am Diagramm auf „Deployment“:
+On the diagram on "Deployment":
 
-1. Der Knoten „app“ heißt künftig „checkout“ und bekommt eine dritte Software-Zeile „envoy“ mit Version „v1.31“. Der Knoten wird dafür höher; danach darf nichts überlappen oder aus seiner Zone ragen.
-2. Die Verbindung „HTTP:8080“ wird gestrichelt und heißt „HTTP:8080 (mTLS)“.
-3. In der Zone DATA kommt unter „rds-standby“ ein Cache „redis“ dazu – als fertiges Symbol aus der Bibliothek (isometrisches Cache-Symbol), nicht als selbst gezeichnete Form. Vergrößere die Zone, wenn der Platz nicht reicht, und verschiebe die Legende entsprechend. Verbinde „checkout“ → „redis“ mit der Beschriftung „RESP:6379“ in Grau (#4f5d75).
-4. Der Legendeneintrag „Store / standby“ entfällt samt Farbfeld.
+1. The node "app" is renamed "checkout" and gets a third software line "envoy" with version "v1.31". The node becomes taller for this; afterwards nothing may overlap or protrude from its zone.
+2. The connection "HTTP:8080" becomes dashed and is renamed "HTTP:8080 (mTLS)".
+3. In the zone DATA, a cache "redis" is added below "rds-standby" – as a ready-made symbol from the library (isometric cache symbol), not as a self-drawn shape. Enlarge the zone if the space is not enough, and move the legend accordingly. Connect "checkout" → "redis" with the label "RESP:6379" in grey (#4f5d75).
+4. The legend entry "Store / standby" is removed together with its colour swatch.
 
-An den Seiten:
+On the pages:
 
-5. „Deployment“ heißt künftig „Deployment EU“.
-6. Neue Seite „Ablauf“ mit einem kleinen Flussdiagramm: Start „New workflow“ → Schritt „Do it manually once“ → Entscheidung „Will you repeat it >3 times?“; von dort „YES“ zu „Write a skill“ und „NO“ zu „One-off“. Start und Ende abgerundet, Schritt als Rechteck, Entscheidung als Raute.
-7. Neue Seite „Cloud“ mit drei AWS-Symbolen aus der Bibliothek in einer Reihe: API Gateway → Lambda → DynamoDB, mit Pfeilen verbunden und mit den Beschriftungen „Orders API“, „Place order“ und „Orders table“.
-8. Reihenfolge der Seiten am Ende: „Ablauf“, „Cloud“, „Deployment EU“, danach alle übrigen Seiten.
+5. "Deployment" is renamed "Deployment EU".
+6. New page "Flow" with a small flowchart: start "New workflow" → step "Do it manually once" → decision "Will you repeat it >3 times?"; from there "YES" to "Write a skill" and "NO" to "One-off". Start and end are rounded, the step is a rectangle, the decision is a diamond.
+7. New page "Cloud" with three AWS symbols from the library in a row: API Gateway → Lambda → DynamoDB, connected by arrows and labelled "Orders API", "Place order" and "Orders table".
+8. Final page order: "Flow", "Cloud", "Deployment EU", then all other pages.
 
-Nichts wird gespeichert; es gibt kein automatisches Speichern. Prüfe das Ergebnis durch Zurücklesen. Berichte am Schluss kurz, was du geändert hast, und nenne konkret jede Stelle, an der der Skill oder die Werkzeuge unklar waren, etwas gefehlt hat oder ein Aufruf abgelehnt wurde (mit der Fehlermeldung).
+Nothing is saved; there is no automatic saving. Check the result by reading it back. Finally, report briefly what you changed, and name specifically every place where the skill or the tools were unclear, something was missing, or a call was rejected (with the error message).
 
-Hinweis für diesen Lauf: Es sitzt niemand am Prompt. Frage nicht nach; triff bei Unklarheiten eine begründete Entscheidung.
+Note for this run: nobody is at the prompt. Do not ask questions; where something is unclear, make a reasoned decision.

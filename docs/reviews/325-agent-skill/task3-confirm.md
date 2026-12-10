@@ -1,11 +1,11 @@
-In Sketchdraw (Desktop-App, MCP-Server `sketchdraw`, Skill `sketchdraw-desktop`) ist ein Dokument geöffnet. Auf der Seite „Deployment“ liegt ein fertiges Deployment-Diagramm. Ändere das Bestehende gezielt; behalte alle IDs.
+In Sketchdraw (desktop app, MCP server `sketchdraw`, skill `sketchdraw-desktop`) a document is open. The page "Deployment" holds a finished deployment diagram. Change the existing content in a targeted way; keep all IDs.
 
-1. Der Knoten „rds-standby“ heißt künftig „rds-replica“.
-2. Der Titel lautet künftig „Checkout service, production (EU)“.
-3. Verschiebe die ganze Legende um 40 Einheiten nach unten. Im selben Zug heißt der Eintrag „Infra node“ künftig „Infra / pod“, und sein Farbfeld wird 10 Einheiten breiter.
-4. Ergänze in der Legende ein viertes Linienmuster „Async“: eine gepunktete graue Linie (#4f5d75) mit Beschriftung, in derselben Zeile wie die anderen Linienmuster.
-5. Seiten: „Seite 1“ heißt künftig „Notizen“. Lege außerdem eine neue Seite „Risiken“ an zweiter Stelle an, mit einer Überschrift „Risiken“ und drei gelben Haftnotizen nebeneinander („DB-Failover ungetestet“, „Kein Rate-Limit am Ingress“, „Sidecar ohne Ressourcenlimit“).
+1. The node "rds-standby" is renamed "rds-replica".
+2. The title becomes "Checkout service, production (EU)".
+3. Move the whole legend down by 40 units. In the same step, the entry "Infra node" is renamed "Infra / pod", and its colour swatch becomes 10 units wider.
+4. Add a fourth line pattern "Async" to the legend: a dotted grey line (#4f5d75) with a label, in the same row as the other line patterns.
+5. Pages: "Seite 1" (the default page name of the German interface) is renamed "Notes". Also create a new page "Risks" in second place, with a heading "Risks" and three yellow sticky notes side by side ("DB failover untested", "No rate limit at the ingress", "Sidecar without resource limit").
 
-Nichts wird gespeichert; es gibt kein automatisches Speichern. Prüfe das Ergebnis durch Zurücklesen. Berichte am Schluss kurz, was du geändert hast, und nenne konkret jede Stelle, an der der Skill oder die Werkzeuge unklar waren oder ein Aufruf abgelehnt wurde.
+Nothing is saved; there is no automatic saving. Check the result by reading it back. Finally, report briefly what you changed, and name specifically every place where the skill or the tools were unclear or a call was rejected.
 
-Hinweis für diesen Lauf: Es sitzt niemand am Prompt. Frage nicht nach; triff bei Unklarheiten eine begründete Entscheidung.
+Note for this run: nobody is at the prompt. Do not ask questions; where something is unclear, make a reasoned decision.

@@ -49,43 +49,42 @@ The import keeps geometry and colors. It only removes what the strict parser rej
 
 The curated SVG strings are stored in `src/catalog/official-icons.ts`. `src/catalog/icon.ts` parses them into an allowlisted element tree and rejects scripts, event handlers, remote resources, external paint references, unsafe namespaces, and malformed geometry before any icon reaches the renderer or export path.
 
-## Lucide Icons (seit 2026-11-18, #227)
+## Lucide Icons (since 2026-11-18, #227)
 
-Die Formenbibliothek bietet unter „Lucide Icons" alle Icons von [Lucide](https://github.com/lucide-icons/lucide) an, gegliedert nach den Kategorien von Lucide.
+Under "Lucide Icons", the shape library offers all icons of [Lucide](https://github.com/lucide-icons/lucide), organised by Lucide's categories.
 
-| Paket | Version | Icons | Lizenz | Abgerufen |
+| Package | Version | Icons | License | Retrieved |
 | --- | --- | --- | --- | --- |
-| `lucide-static` (npm), Kategorien und Suchwörter aus dem Repository `lucide-icons/lucide` am selben Versions-Tag | 1.75.0 | 2091 in 41 Kategorien | ISC; die von Lucide als aus Feather abgeleitet aufgeführten Icons MIT | 2026-11-18 |
+| `lucide-static` (npm), categories and search keywords from the `lucide-icons/lucide` repository at the same version tag | 1.75.0 | 2091 in 41 categories | ISC; the icons that Lucide lists as derived from Feather are MIT | 2026-11-18 |
 
-- Import: `npm run icons:import:lucide -- --package <entpacktes lucide-static> --repo <Checkout von lucide-icons/lucide>` (`scripts/import-lucide-icons.mjs`). Ergebnis: `src/catalog/lucide/lucide.json` und `manifest.json`.
-- Jedes Icon wird aus seinen Zeichenelementen neu zusammengesetzt (Geometrie unverändert, Bogen-Flags ausgeschrieben) und mit `validateSafeIconSvg` geprüft. Die Linien verwenden `currentColor` und folgen der Linienfarbe des Elements.
-- Lizenztext unverändert in `src/catalog/lucide/LICENSE` und im Abschnitt „Third-Party Notices" von `NOTICE`, das mit dem Installer ausgeliefert wird.
-- Lucide nimmt keine Markenlogos auf (`BRAND_LOGOS_STATEMENT.md` im Repository); es gelten deshalb keine zusätzlichen Markenbedingungen.
+- Import: `npm run icons:import:lucide -- --package <unpacked lucide-static> --repo <checkout of lucide-icons/lucide>` (`scripts/import-lucide-icons.mjs`). Result: `src/catalog/lucide/lucide.json` and `manifest.json`.
+- Every icon is reassembled from its drawing elements (geometry unchanged, arc flags written out) and checked with `validateSafeIconSvg`. The lines use `currentColor` and follow the element's line colour.
+- The license text is unchanged in `src/catalog/lucide/LICENSE` and in the "Third-Party Notices" section of `NOTICE`, which ships with the installer.
+- Lucide includes no brand logos (`BRAND_LOGOS_STATEMENT.md` in the repository); no additional trademark terms therefore apply.
 
-## Plugin-Logos (Git, Jira)
+## Plugin logos (Git, Jira)
 
-Die Kacheln in den Plugin-Einstellungen zeigen die unveränderten Herstellerdateien aus `src/renderer/assets/plugin-logos/` auf weißer Fläche (#165). Ohne Datei zeigt eine Kachel den Anfangsbuchstaben.
+The tiles in the plugin settings show the manufacturers' unmodified files from `src/renderer/assets/plugin-logos/` on a white surface (#165). Without a file, a tile shows the initial letter.
 
-| Plugin | Datei | Quelle | Bedingungen | Abgerufen |
+| Plugin | File | Source | Terms | Retrieved |
 | --- | --- | --- | --- | --- |
-| Git | `git.svg` (SHA-256 `1080a5430edb6278…`) | https://git-scm.com/images/logos/downloads/Git-Icon-1788C.svg, genannt auf https://git-scm.com/community/logos | „Git Logo by Jason Long is licensed under the Creative Commons Attribution 3.0 Unported License.“ (https://creativecommons.org/licenses/by/3.0/) – Namensnennung erforderlich | 12.11.2026 |
-| Jira | `jira.svg` (SHA-256 `ad20a13973de9ff9…`) | Vom Projektinhaber am 12.11.2026 als `Jira_icon.svg` bereitgestellt | Marke von Atlassian; keine offene Lizenz. Laut https://www.atlassian.com/legal/trademark (abgerufen 12.11.2026) dürfen autorisierte Partner die Logos unverändert zur Kennzeichnung der Kompatibilität nutzen; „All other usages of the Atlassian logos require the written approval of Atlassian.“ Eine solche Freigabe ist hier nicht belegt | 12.11.2026 |
+| Git | `git.svg` (SHA-256 `1080a5430edb6278…`) | https://git-scm.com/images/logos/downloads/Git-Icon-1788C.svg, named on https://git-scm.com/community/logos | "Git Logo by Jason Long is licensed under the Creative Commons Attribution 3.0 Unported License." (https://creativecommons.org/licenses/by/3.0/) – attribution required | 12 November 2026 |
+| Jira | `jira.svg` (SHA-256 `ad20a13973de9ff9…`) | Provided by the project owner on 12 November 2026 as `Jira_icon.svg` | Trademark of Atlassian; no open license. According to https://www.atlassian.com/legal/trademark (retrieved 12 November 2026), authorised partners may use the logos unmodified to indicate compatibility; "All other usages of the Atlassian logos require the written approval of Atlassian." No such approval is documented here | 12 November 2026 |
 
-Beide Dateien sind unverändert übernommen. Die Namensnennung für das Git-Logo und der Markenhinweis stehen zusätzlich im Abschnitt „Third-Party Notices“ von `NOTICE`, das mit dem Installer ausgeliefert wird. Git und das Git-Logo sind Marken der Software Freedom Conservancy; Jira und Atlassian sind Marken von Atlassian. Sketchdraw ist mit keinem der Hersteller verbunden.
+Both files are included unmodified. The attribution for the Git logo and the trademark notice are also in the "Third-Party Notices" section of `NOTICE`, which ships with the installer. Git and the Git logo are trademarks of the Software Freedom Conservancy; Jira and Atlassian are trademarks of Atlassian. Sketchdraw is not affiliated with any of the manufacturers.
 
-## Agenten-Logos (Einstellungen → KI-Agenten)
+## Agent logos (Settings → AI agents)
 
-Die Zeilen unter „KI-Agenten“ zeigen je Agent eine weiße Kachel wie die Plugin-Einstellungen (#325). Eine Datei mit der Kennung des Agenten in `src/renderer/assets/agent-logos/` erscheint unverändert in der Kachel; ohne Datei steht dort der Anfangsbuchstabe. **Stand 10.12.2026 liegt dort keine Datei**: Die Logos sind fremde Marken und werden erst nach Freigabe durch den Projektinhaber abgelegt.
+The rows under "AI agents" show one white tile per agent, like the plugin settings (#325). A file named after the agent's identifier in `src/renderer/assets/agent-logos/` appears unmodified in the tile; without a file, the initial letter is shown. **As of 10 December 2026 no file is present there**: the logos are third-party trademarks and are only added once the project owner has approved them.
 
-Geprüfte Herstellerquellen (abgerufen 10.12.2026, nichts heruntergeladen):
+Manufacturer sources checked (retrieved 10 December 2026, nothing downloaded):
 
-| Agent | Datei | Herstellerquelle | Bedingungen |
+| Agent | File | Manufacturer source | Terms |
 | --- | --- | --- | --- |
-| Claude Code | `claude.svg` | Keine einzelne Logodatei beim Hersteller gefunden; Pressemappe unter https://www.anthropic.com/press-kit (ZIP, etwa 26 MB, Inhalt nicht geprüft) | https://www.anthropic.com/legal/trademark-guidelines: Nutzung nur wie von Anthropic ausdrücklich erlaubt, unverändert. Eine Freigabe ist nicht belegt |
-| Codex | `codex.svg` | Keine Codex-Logodatei beim Hersteller gefunden; https://openai.com/brand/ nennt nur das OpenAI-Logo | https://openai.com/brand/: keine Logonutzung ohne Erlaubnis. Eine Freigabe ist nicht belegt |
-| Antigravity | `antigravity.svg` | https://antigravity.google/press/ → `assets/image/brand/antigravity-icon__full-color.svg` (5 301 Byte) | Die Presseseite nennt keine Nutzungsbedingungen; Marke von Google |
-| OpenCode | `opencode.svg` | https://opencode.ai/brand → `brand/files/opencode-logo-light-square.svg` (631 Byte) | „OpenCode and the OpenCode logo are trademarks of Anomaly.“ Integrationen dürfen die Marke unverändert und ohne den Anschein einer Empfehlung zeigen |
-| Hermes | `hermes.svg` | https://github.com/NousResearch/hermes-agent/tree/main/assets → `icon-master.svg` (116 350 Byte) | Repository unter MIT; keine eigene Markenrichtlinie gefunden |
+| Claude Code | `claude.svg` | No individual logo file found at the manufacturer; press kit at https://www.anthropic.com/press-kit (ZIP, about 26 MB, contents not checked) | https://www.anthropic.com/legal/trademark-guidelines: use only as Anthropic expressly permits, unmodified. No approval is documented |
+| Codex | `codex.svg` | No Codex logo file found at the manufacturer; https://openai.com/brand/ lists only the OpenAI logo | https://openai.com/brand/: no logo use without permission. No approval is documented |
+| Antigravity | `antigravity.svg` | https://antigravity.google/press/ → `assets/image/brand/antigravity-icon__full-color.svg` (5,301 bytes) | The press page states no terms of use; trademark of Google |
+| OpenCode | `opencode.svg` | https://opencode.ai/brand → `brand/files/opencode-logo-light-square.svg` (631 bytes) | "OpenCode and the OpenCode logo are trademarks of Anomaly." Integrations may show the mark unmodified and without implying endorsement |
+| Hermes | `hermes.svg` | https://github.com/NousResearch/hermes-agent/tree/main/assets → `icon-master.svg` (116,350 bytes) | Repository under MIT; no separate trademark policy found |
 
-Beim Ablegen einer Datei kommen wie bei den Plugin-Logos SHA-256, genaue Quelle und Abrufdatum in diese Tabelle und der Markenhinweis in `NOTICE`.
-
+When a file is added, its SHA-256, exact source and retrieval date go into this table, as with the plugin logos, and the trademark notice goes into `NOTICE`.

@@ -1,9 +1,8 @@
-Zeichne in Sketchdraw (Desktop-App, MCP-Server `sketchdraw`, Skill `sketchdraw-desktop`) auf einer neuen Seite „AWS Web“ eine kleine Architektur aus fertigen Symbolen der Bibliothek – keine selbst gezeichneten Ersatzformen:
+In Sketchdraw (desktop app, MCP server `sketchdraw`, skill `sketchdraw-desktop`), draw a small architecture on a new page "AWS Web" from ready-made symbols of the library – no self-drawn substitute shapes:
 
-- Nutzer → Amazon CloudFront → Application Load Balancer → zwei Amazon-ECS-Dienste „web“ und „api“ nebeneinander → Amazon Aurora; daneben ein Amazon-ElastiCache-Cache, den „api“ nutzt.
-- Die beiden ECS-Dienste und die Datenbank liegen in einem gestrichelt umrandeten Bereich „VPC“.
-- Verbindungen mit Pfeilen; „HTTPS“ an den ersten beiden.
-- Titel über dem Diagramm: „Web application on AWS“.
+- Users → Amazon CloudFront → Application Load Balancer → two Amazon ECS services "web" and "api" side by side → Amazon Aurora; next to them an Amazon ElastiCache cache that "api" uses.
+- The two ECS services and the database lie in a dashed-outline area "VPC".
+- Connections with arrows; "HTTPS" on the first two.
+- Title above the diagram: "Web application on AWS".
 
-Suche die passenden Symboltypen in der Bibliothek, statt sie zu raten. Sieh dir das Ergebnis am Ende als Bild an und korrigiere, was nicht stimmt (Überlappungen, abgeschnittener Text, Pfeile durch Symbole). Berichte kurz, was du angelegt hast, welche Symboltypen du gewählt hast, was dir das Bild gezeigt hat und wo Skill oder Werkzeuge unklar waren.
-
+Look up the matching symbol types in the library instead of guessing them. At the end, look at the result as an image and correct whatever is wrong (overlaps, clipped text, arrows through symbols). Report briefly what you created, which symbol types you chose, what the image showed you, and where the skill or the tools were unclear.

@@ -1,15 +1,14 @@
-Zeichne in Sketchdraw (das Dokument ist in der Desktop-App geöffnet, nutze den MCP-Server `sketchdraw` und den Skill `sketchdraw-desktop`) ein Deployment-Diagramm. Lege es auf einer neuen Seite mit dem Namen „Deployment“ an; die vorhandene Seite bleibt unverändert.
+In Sketchdraw (the document is open in the desktop app; use the MCP server `sketchdraw` and the skill `sketchdraw-desktop`), draw a deployment diagram. Create it on a new page named "Deployment"; the existing page stays unchanged.
 
-Inhalt:
+Content:
 
-- Kopf: kleine Überzeile „DEPLOYMENT · DIAGRAM DESIGN“, darunter groß der Titel „Checkout service, production“.
-- Heller Hintergrund (#f5f5f5) hinter dem ganzen Diagramm; Textfarbe dunkel (#2d3142), Nebentexte gedämpft (#4f5d75).
-- Drei Zonen nebeneinander, jeweils als gestrichelt umrandeter Bereich mit kleinem Label oben links: „EDGE“, „PROD / EU-WEST-1“, „DATA“.
-- Zone EDGE: ein Knoten „Cloudflare“ mit kleinem Tag „CDN“ und einer Software-Zeile „edge-cache“ mit Version „v1.2“ rechts.
-- Zone PROD: oben ein Knoten „ingress“ (Tag „POD“) mit Software-Zeile „nginx-ingress“ / „v1.11“; darunter ein Knoten „app“ (Tag „POD“, zusätzlich kleines Kennzeichen „x3“ oben rechts) mit zwei Software-Zeilen „checkout-api“ / „v2.4.1“ und „sidecar-otel“ / „v0.9“.
-- Zone DATA: oben „rds-primary“ (Tag „MANAGED“, als wichtigster Knoten in der Akzentfarbe #bf4520 umrandet) mit „postgres“ / „16.2“; darunter „rds-standby“ (Tag „MANAGED“) mit „postgres“ / „16.2“.
-- Verbindungen mit Beschriftung: Cloudflare → ingress „HTTPS:443“ (blau #2e5aa8), ingress → app „HTTP:8080“ (grau #4f5d75), app → rds-primary „TLS:5432“ (blau #2e5aa8), rds-primary → rds-standby „WAL STREAM“ (Akzentfarbe, gestrichelt).
-- Legende unten über die ganze Breite: Farbfelder „Focal / primary“, „Infra node“, „Store / standby“, „Managed / CDN“ und Linienmuster „Cross-zone“, „Replication“, „In-zone call“.
+- Header: a small overline "DEPLOYMENT · DIAGRAM DESIGN", below it the large title "Checkout service, production".
+- Light background (#f5f5f5) behind the whole diagram; dark text colour (#2d3142), secondary text muted (#4f5d75).
+- Three zones side by side, each a dashed-outline area with a small label at the top left: "EDGE", "PROD / EU-WEST-1", "DATA".
+- Zone EDGE: a node "Cloudflare" with a small tag "CDN" and a software line "edge-cache" with version "v1.2" on the right.
+- Zone PROD: at the top a node "ingress" (tag "POD") with software line "nginx-ingress" / "v1.11"; below it a node "app" (tag "POD", plus a small badge "x3" at the top right) with two software lines "checkout-api" / "v2.4.1" and "sidecar-otel" / "v0.9".
+- Zone DATA: at the top "rds-primary" (tag "MANAGED", outlined in the accent colour #bf4520 as the most important node) with "postgres" / "16.2"; below it "rds-standby" (tag "MANAGED") with "postgres" / "16.2".
+- Labelled connections: Cloudflare → ingress "HTTPS:443" (blue #2e5aa8), ingress → app "HTTP:8080" (grey #4f5d75), app → rds-primary "TLS:5432" (blue #2e5aa8), rds-primary → rds-standby "WAL STREAM" (accent colour, dashed).
+- Legend at the bottom across the full width: colour swatches "Focal / primary", "Infra node", "Store / standby", "Managed / CDN" and line patterns "Cross-zone", "Replication", "In-zone call".
 
-Anforderungen: nichts überlappt, alle Texte sind vollständig lesbar und liegen innerhalb ihrer Knoten, die Knoten liegen innerhalb ihrer Zonen, Verbindungen hängen an den Knoten. Prüfe das Ergebnis am Ende durch Zurücklesen und korrigiere, was nicht stimmt. Berichte am Schluss kurz, was du angelegt hast und wo du unsicher warst oder die Werkzeuge bzw. der Skill dir nicht weitergeholfen haben.
-
+Requirements: nothing overlaps, all texts are fully readable and lie within their nodes, the nodes lie within their zones, connections are attached to the nodes. At the end, check the result by reading it back and correct whatever is wrong. Finally, report briefly what you created and where you were unsure or where the tools or the skill did not help you.
