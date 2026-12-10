@@ -9,6 +9,34 @@ The `sketchdraw` MCP server works on the document that is open in the Sketchdraw
 
 Every change appears on the user's canvas at once and stays **unsaved**; the user saves in the app. Do not claim that a file was written.
 
+## Connecting the MCP server
+
+A client must know the `sketchdraw` MCP server once before these tools work. The desktop app writes the current connection details to a private runtime file on every start:
+
+| Platform | Private runtime file |
+| --- | --- |
+| macOS | `~/Library/Application Support/io.sketchdraw.de/agent-runtime/active-v1.json` |
+| Linux | `${XDG_CONFIG_HOME:-~/.config}/io.sketchdraw.de/agent-runtime/active-v1.json` |
+| Windows | `%APPDATA%\io.sketchdraw.de\agent-runtime\active-v1.json` |
+
+Its `clientConfiguration` field is the exact entry to add as `sketchdraw` in the client's local MCP configuration, for example:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "sketchdraw": {
+        "type": "local",
+        "command": ["<clientConfiguration.command>", "<clientConfiguration.args[0]>"],
+        "environment": { "...": "copy clientConfiguration.env as is" }
+      }
+    }
+  }
+}
+```
+
+Copy `command`, `args` and `env` as given; do not hardcode the `grant` values (`SKETCHDRAW_MCP_CAPABILITY` and the rest) anywhere, since the app renews them and the server re-reads the file at every start. Never put the runtime file itself into git, tickets, chat messages or logs. After adding the entry, restart the client (or reload its MCP servers) so it picks up the new server. See [Connecting and using MCP](../../docs/agent-integration.md) for the full explanation.
+
 ## Workflow
 
 1. **Read.** `sketchdraw_analyze_document` gives an overview with the title and every page ID, `sketchdraw_find_elements` the IDs and positions of matching elements (an empty query lists all; connectors show `fromElementId` and `toElementId`), `sketchdraw_read_document` everything. Each result has `documentId` and `revision`. For a large diagram prefer the first two over a full read.
