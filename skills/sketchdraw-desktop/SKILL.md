@@ -9,7 +9,7 @@ The `sketchdraw` MCP server works on the document that is open in the Sketchdraw
 
 ## Connect
 
-You reach Sketchdraw through seven MCP tools whose names start with `sketchdraw_`. If you have them, skip this section. This skill does not provide them: it only describes how to use them.
+You reach Sketchdraw through nine MCP tools whose names start with `sketchdraw_`. If you have them, skip this section. This skill does not provide them: it only describes how to use them.
 
 If the tools are missing, the server is not registered in this client. Registering is done once:
 
@@ -46,7 +46,7 @@ Results arrive as `structuredContent` and as the same JSON in the text block. A 
 
 Build a diagram in a few batches, not element by element: one `batch` is one atomic step and one undo step for the user. Plan the positions first, then send shapes and their connectors together.
 
-You cannot see the canvas, and there is no picture of it. Check a layout by reading the geometry back: children inside their parents, no boxes on top of each other, text boxes wide and high enough, both ends of every connector bound.
+**Look at what you drew.** `sketchdraw_render_page` draws one page as the user sees it and returns the picture (`pageId` from the analysis; without it the first page). Use it after a batch of changes, not after every command: a picture costs context, and `maxSize` (the longer side in pixels, 1600 by default) makes it smaller. It shows what the numbers do not: text that is cut off, a title that stands twice, a connector that runs through a box. `format: "svg"` returns the vector source as text instead, for a client that cannot look at pictures. Where no picture is to be had, check the geometry you read back: children inside their parents, no boxes on top of each other, text boxes wide and high enough, both ends of every connector bound.
 
 ## Commands
 
@@ -70,7 +70,7 @@ You cannot see the canvas, and there is no picture of it. Check a layout by read
 An added element needs `id` (you choose it, e.g. `box:api`; letters, digits and `. _ : -`), `kind`, `x` and `y`. Size, rotation and style get defaults; any style key you set is kept. Default sizes: rectangle, ellipse and diamond 120 × 80, sticky note 240 × 240, container 320 × 200, text 160 × 32 or as much as its caption needs.
 
 - Kinds: `rectangle`, `ellipse`, `diamond`, `text`, `sticky-note`, `container`, `frame`, `connector`, `component`, `annotation`, `table`, `image`, `web-embed`, `path`.
-- `text` is the visible caption. `label` is the accessible name and is **drawn as the caption while `text` is empty**; `description` is never drawn. So a box whose title is a separate `text` element keeps `text` and `label` empty, otherwise the title appears twice. A line break in `text` is a line break on the canvas.
+- `text` is the visible caption. `label` is the accessible name and is **drawn as the caption while `text` is empty**; `description` is never drawn. So a box whose title is a separate `text` element keeps `text` and `label` empty, otherwise the title appears twice. A line break in `text` is a line break on the canvas, except in the caption of a component, which stays one line.
 - Coordinates are absolute document units, `y` grows downwards. Captions need room: about 160 × 80 per box with 80 between boxes reads well. The canvas is endless; keep one diagram within a few thousand units.
 - Order: elements are stacked in the order they are added, later ones on top. Add a background or a zone before the boxes that stand on it.
 - Membership: set `parentId` to a `container` or `frame` and place the element inside its rectangle; the parent is not resized for you. Moving the parent moves its children. A child that you patch in the same `update` as its parent is **not** moved along: give that child its final absolute position, or move the parent in one command and patch the children in the next. A caption of a container is its title at the top left.
@@ -137,7 +137,7 @@ Where a type may come from:
    | Google Cloud | `gcp.compute.instance`, `gcp.compute.cloud-run`, `gcp.storage.object`, `gcp.database.sql`, `gcp.analytics.bigquery`, `gcp.containers.gke`, `gcp.ai.vertex`, `gcp.interface.apigee` |
    | Kubernetes | `kubernetes.workload.pod`, `kubernetes.workload.deployment`, `kubernetes.network.service`, `kubernetes.network.ingress`, `kubernetes.config.configmap`, `kubernetes.config.secret`, `kubernetes.storage.persistent-volume`, `kubernetes.infrastructure.node` |
 
-3. **Another library of the app.** The library panel also holds the complete AWS, Azure, Google Cloud and Kubernetes icon libraries and the Lucide icons. They cannot be searched through MCP. A type of them works once its set is in the document: ask the user to place one icon of that category, then read the types with `sketchdraw_analyze_document`. For a service without an icon use a shape with a caption, or a generic component.
+3. **Another library of the app.** The app also holds the complete AWS, Azure, Google Cloud and Kubernetes icon libraries and the Lucide icons, several thousand symbols. Find a type with `sketchdraw_search_library`: `query` takes words that must all match the type, name, provider, category or an alias (`"load balancer"`, `"aurora"`, `"user"`); an abbreviation of three or more letters also matches the initials of a name (`"ecs"`, `"rds"`), and the full name of a service finds more than its abbreviation. `provider` narrows the search (`aws`, `azure`, `gcp`, `kubernetes`, `generic`, `custom`; Lucide and the isometric icons are `generic`); `limit` is 30 by default and at most 100. Each match has `type`, `name`, `provider`, `category`, its set and `inDocument`. Use the `type` as `componentType` like any other; the set of that category comes into the document with your command. For a service without a symbol use a shape with a caption, or a generic component.
 4. **Your own set.** `set-component-sets` replaces the whole list, so send the sets of the document (from `sketchdraw_read_document`) plus yours; a set that is left out must not be in use. A custom type starts with `custom.<org>.`; a type of another provider starts with that provider and a dot. `iconSvg` is optional and takes plain vector markup only (`svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, gradients; no scripts, images, text or links):
 
    ```json
@@ -153,7 +153,7 @@ Where a type may come from:
    ] }
    ```
 
-An unknown type is rejected with `UNKNOWN_COMPONENT_TYPE` and names similar types. An `update` with `{ "componentType": "aws.messaging.sqs" }` swaps the symbol of an existing component. Isometric and Lucide icons stand free with the caption below; the other components are cards.
+An unknown type is rejected with `UNKNOWN_COMPONENT_TYPE` and names similar types; do not guess a type, search for it. An `update` with `{ "componentType": "aws.messaging.sqs" }` swaps the symbol of an existing component. Isometric and Lucide icons stand free with the caption below; the other components are cards.
 
 ## Connectors
 
@@ -194,6 +194,7 @@ A line that joins nothing (a divider, a sample in a legend) is a `connector` wit
 | `REQUEST_ID_REUSED` | This `commandId` was already used for another payload. | Use a new one. Repeating the identical call instead returns the stored result with `deduplicated: true` and changes nothing. |
 | `OUTCOME_UNKNOWN` | The connection dropped while the change was on its way. | Repeat the identical call with the same `commandId`. Only afterwards decide on anything new. |
 | `SESSION_CHANGED`, `DOCUMENT_MISMATCH` | The user opened another document. Nothing was changed. | Read the new document; its revisions start at 0. Ask before carrying a change over. |
+| `REQUEST_TOO_LARGE` | The picture of a page is too large to hand over. | Check the page in parts with `sketchdraw_find_elements`. |
 | `ACCESS_DENIED`, `ACCESS_REVOKED` | The app is closed or has no local document. | Ask the user to open one. |
 
 ## Saving

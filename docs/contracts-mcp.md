@@ -87,10 +87,25 @@ Known limits: there is no page filter and no field selection for large documents
 - **Components by type.** An added element of kind `component` needs only its `componentType`. The renderer completes width, height, style, caption, documentation link and metadata from the definition; what the agent sets is kept. A type of a set in the document is used as it is. A type of a set the app ships (`builtInComponentSets`) brings that set into the document in the same atomic command, as a `set-component-sets` step in front; an `update` that changes `componentType` to such a type does the same. A command that sets the component sets itself gets nothing added. The domain stays the only authority: it validates the completed command.
 - **Unknown type.** A type that is neither in the document nor shipped is refused before anything is submitted, with `UNKNOWN_COMPONENT_TYPE` and up to six similar types; a component without a type with `MISSING_COMPONENT_TYPE`.
 - **Analysis.** `sketchdraw_analyze_document` additionally returns `componentSets` with the ID, name and full component count of each set and the `type` and `name` of its components, cut off after 400 types over all sets. The field is additive.
-- **Not covered.** The complete icon libraries and the Lucide icons are loaded on demand in the library panel and are not searchable through MCP. A search tool would be a further tool and is not part of this change.
+- **Not covered here.** The complete icon libraries and the Lucide icons: see the next section.
 - **Text boxes.** A `text` element an agent adds without `width` and `height` gets a box that holds its caption: at least the default 160 × 32, at most 960 wide, then as high as its wrapped lines. A size the agent gives is kept.
 - **Pages.** No new command. The tool schema now names `index` of `add-page`, the rule for `reorder-pages` and that `update` cannot change the page of an element.
 - **Skill.** The skill describes how a client reaches the server (runtime file, `clientConfiguration`, entry per client) without reading the private grant, and lists the commands, shape variants and shipped component types. `tests/unit/agent-skill-guide.spec.ts` compares these lists with the code. The skill was tried out with the Codex CLI in three rounds; findings and pictures are in `docs/reviews/325-agent-skill/README.md`. The app sets the skill up for OpenCode and Hermes as well. A request for one agent in the settings writes the skill for that agent in every case (start from the sources, agent not found); the automatic setup keeps its rules.
+
+## Library search and page picture (#330, 10.12.2026)
+
+Two read operations join `AGENT_READ_OPERATIONS`; the server has nine tools. Neither changes the document or its revision, neither is journaled, and both run under a read grant.
+
+| Tool | Input | Answer |
+| --- | --- | --- |
+| `sketchdraw_search_library` | optional `documentId`, `query` (at most `MAX_QUERY_LENGTH`), optional `provider` (`aws`, `azure`, `gcp`, `kubernetes`, `generic`, `custom`), optional `limit` (1 to 100, default 30) | `matches` with `type`, `name`, `provider`, `category`, `setId`, `setName`, `inDocument`; `totalMatches`, `truncated` |
+| `sketchdraw_render_page` | optional `documentId`, optional `pageId`, optional `format` (`png`, `svg`), optional `maxSize` (256 to 4096, default 1600) | `pageId`, `pageName`, `elementCount`, `format`, `mimeType`, `width`, `height` and the picture |
+
+- **Sources of the search.** The sets of the document, then the sets the app ships, then the libraries the renderer loads on demand (`loadLibraries` of `RendererAgentOptions`; in the app the complete official icon libraries and Lucide, without the AWS group frames). The first definition of a type wins. Every word of the query must occur in type, name, provider, category, an alias or the set name; separators of type names count as spaces. A word of three or more characters also matches the initials of the capitalised words of a name ("ECS", "RDS"). A library that cannot be loaded is left out without an error. The answer never carries `iconSvg`.
+- **Adding a match.** `sketchdraw_apply_commands` loads the on-demand libraries only when a command names a component type that neither the document nor the shipped sets know (`unknownComponentTypes`). The set of the category then comes into the document in the same atomic command, as for a shipped set. A type no library has is refused as before, with similar types.
+- **The picture.** The renderer draws the page with the SVG export of the app, without the embedded copy of the document (`preview.svg`), and rasterises it in the window (`preview.png`): the SVG is loaded as an image, where scripts and external resources are neither run nor fetched, onto a white canvas whose longer side has at most `maxSize` pixels; a small page is enlarged up to twice. The MCP adapter returns the PNG as an `image` content block after the text block and keeps it out of that text and of `structuredContent`, which carry the description of the picture. With `format: "svg"`, or where no PNG can be drawn, the answer carries `svg` as text, with a `note` in the second case.
+- **Limits and errors.** An SVG above 4 MiB is refused with `REQUEST_TOO_LARGE`; a PNG above 12 MiB of base64 falls back to the SVG. An unknown `pageId` is `VALIDATION_FAILED` with issue `UNKNOWN_PAGE_ID` and the pages of the document in the message. No new error code.
+- **Evidence.** `tests/unit/mcp/library-preview-tools.spec.ts`; the tool lists of `scripts/release.mjs`, `scripts/release-installer-smoke.mjs`, `tests/unit/release.test.mjs` and `tests/electron/agent-product.spec.ts`.
 
 ## SDK and compatibility
 
@@ -142,7 +157,7 @@ Only main may create the internal grant, register controller sessions, write the
 
 The separate `window.sketchdrawAgentAccess` facade supplements the unchanged DesktopBridge. For each actual local authority instance the renderer registers a new numeric session epoch; main adds its WebContents generation. The first `sync-session` confirms this combination before the automatic grant installation. A document change with an identical ID still renews the epoch. Dispose locks the local guard, deregisters the session and removes the listeners.
 
-SDK initialization and `tools/list` are public protocol knowledge. Only a tool call connects to the authenticated host; without an active local desktop authority it returns `ACCESS_DENIED`. There are six documented tools, and no additional resource or prompt API. See `docs/agent-integration.md`, `skills/sketchdraw-desktop/SKILL.md` and the actual test status in `docs/reviews/codex-mcp-integration.md`.
+SDK initialization and `tools/list` are public protocol knowledge. Only a tool call connects to the authenticated host; without an active local desktop authority it returns `ACCESS_DENIED`. There are nine documented tools, and no additional resource or prompt API. See `docs/agent-integration.md`, `skills/sketchdraw-desktop/SKILL.md` and the actual test status in `docs/reviews/codex-mcp-integration.md`.
 
 ### Re-check of document binding and concurrency (13.11.2026)
 

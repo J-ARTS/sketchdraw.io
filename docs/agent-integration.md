@@ -1,6 +1,6 @@
 # Connecting local agents to Sketchdraw
 
-Sketchdraw provides the six MCP tools automatically as soon as a local document is open in the desktop app. There is no "Agents" area, no release button and no separate read/write approvals. A locally set up agent can read and edit the current document.
+Sketchdraw provides its nine MCP tools automatically as soon as a local document is open in the desktop app. There is no "Agents" area, no release button and no separate read/write approvals. A locally set up agent can read and edit the current document.
 
 Claude Code, Codex, Antigravity or any other MCP client must know the bundled Sketchdraw adapter as an MCP server once. For this, the desktop app publishes a current `clientConfiguration` in its private runtime file on every start. It contains the exact start command of the installed application, the path to the bundled adapter and the stable reference to the runtime file. A globally installed Node.js is not required.
 
@@ -39,6 +39,8 @@ The browser view provides no local MCP host. A P2P guest copy likewise receives 
 | `sketchdraw_apply_commands` | Targeted change with `expectedRevision` and unique `commandId`; preferred for all single changes. |
 | `sketchdraw_apply_code` | Complete diagram code with the same revision/repetition rules; replaces the whole document. |
 | `sketchdraw_save` | Writes the open document to its file. Only when the user switched on "Save automatically" in the settings (off by default); otherwise `SAVE_NOT_ALLOWED`. Needs a file the document already has (`SAVE_UNAVAILABLE` otherwise) and writes nothing but that file: no Git commit or push, no wiki publication. Same `documentId`, `expectedRevision` and `commandId` rules as the other write tools. |
+| `sketchdraw_search_library` | Searches the component libraries: the sets of the document, the sets the app ships, the complete AWS, Azure, Google Cloud and Kubernetes icon libraries and the Lucide icons. `query` (every word must match type, name, provider, category or an alias), optional `provider` and `limit` (30, at most 100). Each match names its `type`, set and whether that set is in the document; no icon data. Read-only ([#330](https://github.com/J-ARTS/de.sketchdraw.io/issues/330)). |
+| `sketchdraw_render_page` | Draws one page with the SVG export of the app and returns it as a PNG image block, so that an agent can look at its work. Optional `pageId` (default: first page), `format` (`png` or `svg`) and `maxSize` (longer side in pixels, 1600 by default, 256 to 4096). Where the app cannot draw a PNG it answers with the SVG. Read-only. |
 
 Each tool has its own description, and the server provides instructions on procedure, error rules and drawing conventions when connecting. An agent can thus work without the skill.
 
@@ -69,7 +71,7 @@ The schema of `command` names the command types (`add`, `update`, `delete`, `ren
 ] }
 ```
 
-An icon or cloud symbol is an element of kind `component` that names its `componentType`. Types of the sets in the document work as they are; `sketchdraw_analyze_document` lists them under `componentSets`. Types of the sets the app ships (generic symbols, isometric icons and the starter sets for AWS, Azure, Google Cloud and Kubernetes) work in every document: the app puts the set into the document in the same atomic step, as the library panel does, and fills size, look, caption and documentation link from the definition. An unknown type is rejected with `UNKNOWN_COMPONENT_TYPE` and names similar types. The complete icon libraries and the Lucide icons of the library panel are not searchable through MCP; a type of them works once the user has placed one icon of that category.
+An icon or cloud symbol is an element of kind `component` that names its `componentType`. Types of the sets in the document work as they are; `sketchdraw_analyze_document` lists them under `componentSets`. Types of the sets the app ships (generic symbols, isometric icons and the starter sets for AWS, Azure, Google Cloud and Kubernetes) work in every document: the app puts the set into the document in the same atomic step, as the library panel does, and fills size, look, caption and documentation link from the definition. An unknown type is rejected with `UNKNOWN_COMPONENT_TYPE` and names similar types. The complete icon libraries and the Lucide icons of the library panel are found with `sketchdraw_search_library`. A type from there works like a shipped one: the app loads the library when a command names a type that nothing at hand knows, and puts the set of that one category into the document.
 
 Pages have an ID and a name. `add-page` takes an optional `index` and may bring the elements of the page; `rename-page`, `reorder-pages` and `delete-page` do the rest. An element cannot change its page through `update`.
 

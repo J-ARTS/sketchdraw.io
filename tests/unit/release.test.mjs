@@ -176,7 +176,7 @@ function stageAllThreePlatforms(tempRoot, { version = '0.1.0', tag = 'v0.1.0', c
           appIsPackaged: true, appVersion: version, appArch: fixture.actualArch, sandbox: true,
           bundleHashes: Object.fromEntries(['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs'].map(file => [file, computeSha256(join(tempRoot,file))])),
           ...(fixture.platformKey === 'mac' && { macSigning: MAC_SIGNING_EVIDENCE }),
-          mcp: { initialized: true, deniedWithoutGrant: true, tools: ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document', 'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save'] } };
+          mcp: { initialized: true, deniedWithoutGrant: true, tools: ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document', 'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save', 'sketchdraw_search_library', 'sketchdraw_render_page'] } };
       },
       runElectronBuilder() {
         const unpackedFull = join(releaseDir, fixture.unpackedRelPath);
@@ -394,7 +394,7 @@ test('unsigned macOS evidence is checked as ad hoc and cannot stand in for a not
     appVersion: '0.1.0', appArch: RELEASE_TARGETS.mac.arch,
     mcp: { initialized: true, deniedWithoutGrant: true, tools: [
       'sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document',
-      'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save'] },
+      'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save', 'sketchdraw_search_library', 'sketchdraw_render_page'] },
     bundleHashes: Object.fromEntries(['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs']
       .map(file => [file, 'b'.repeat(64)])),
     macSigning

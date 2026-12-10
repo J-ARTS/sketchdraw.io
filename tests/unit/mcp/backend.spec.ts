@@ -197,7 +197,7 @@ describe('Real local agent host and renderer authority', () => {
     expect(sdk.getServerVersion()?.version).toMatch(/^\d+\.\d+\.\d+/);
     expect(sdk.getServerVersion()?.version).not.toBe('0.0.0');
     const tools = (await sdk.listTools()).tools;
-    expect(new Set(tools.map(tool => tool.description)).size).toBe(7);
+    expect(new Set(tools.map(tool => tool.description)).size).toBe(9);
     const command = (tools.find(tool => tool.name === 'sketchdraw_apply_commands')!.inputSchema.properties as Record<string, { properties?: Record<string, { enum?: string[] }> }>).command!;
     expect(command.properties!.type!.enum).toContain('add');
     // A client that hands its model only the text still gets the whole result.
@@ -252,7 +252,7 @@ describe('Real local agent host and renderer authority', () => {
     const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('dist-mcp/server.cjs')], env: { ...f.grant.env }, stderr: 'pipe', maxBufferSize: 40 * 1024 * 1024 });
     cleanup.push(() => sdk.close());
     await sdk.connect(transport);
-    expect((await sdk.listTools()).tools).toHaveLength(7);
+    expect((await sdk.listTools()).tools).toHaveLength(9);
     const result = await sdk.callTool({ name: 'sketchdraw_apply_commands', arguments: rename('sdk', 'SDK changed') });
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toMatchObject({ revision: 1, saved: false });
