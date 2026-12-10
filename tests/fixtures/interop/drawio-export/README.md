@@ -1,12 +1,5 @@
-# Referenzexport für draw.io
+# Reference export for draw.io
 
-`cards-reference.drawio` ist der draw.io-Export (ohne eingebettetes Dokument) einer Seite mit einer EC2-Karte, einer
-Ressourcenkarte mit zwei Links, einem Kubernetes-Pod, einem isometrischen Icon, einer generischen Komponente und einem
-Pfeil zwischen zwei Karten. `tests/unit/interop/drawio-components.spec.ts` prüft, dass der Exporter genau diese Datei
-schreibt.
+`cards-reference.drawio` is the draw.io export (without an embedded document) of a page with an EC2 card, a resource card with two links, a Kubernetes pod, an isometric icon, a generic component and an arrow between two cards. `tests/unit/interop/drawio-components.spec.ts` checks that the exporter writes exactly this file.
 
-Die Datei ist die Vorlage für den Vergleich im draw.io-Editor (#260): Komponenten stehen dort als Bild ihrer Karte, so
-wie die Zeichenfläche sie zeigt. Nach einer bewussten Änderung des Exports mit
-`UPDATE_FIXTURES=1 npx vitest run --config vitest.config.ts tests/unit/interop/drawio-components.spec.ts` neu schreiben
-und erneut in draw.io öffnen, z. B. über
-`https://app.diagrams.net/?splash=0#U<URL der Rohdatei>`.
+The file is the template for the comparison in the draw.io editor (#260): components appear there as an image of their card, as the canvas shows it. After a deliberate change of the export, rewrite it with `UPDATE_FIXTURES=1 npx vitest run --config vitest.config.ts tests/unit/interop/drawio-components.spec.ts` and reopen it in draw.io, e.g. via `https://app.diagrams.net/?splash=0#U<URL of the raw file>`.

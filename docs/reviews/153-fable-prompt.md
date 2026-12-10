@@ -1,22 +1,22 @@
-Du bist der unabhängige kritische Reviewer für Sketchdraw Issue #153 sowie Bestandsfixes #154–#156. Nutzer verlangt tatsächliches Sparring mit Fable 5.2/high. Bitte Code prüfen und einen konkreten kritischen Reviewbericht auf Deutsch ausgeben. Nicht implementieren, nichts schreiben, keine externen Dienste kontaktieren; nur Read/Grep/Glob. Keine Tests behaupten: dir ist kein Ausführungswerkzeug gegeben. Modell/Effort/Laufzeit dokumentiert der aufrufende Codex separat anhand CLI-Ereignissen.
+You are the independent critical reviewer for Sketchdraw issue #153 as well as the inventory fixes #154–#156. The user demands genuine sparring with Fable 5.2/high. Please review the code and output a concrete critical review report in German. Do not implement, do not write anything, do not contact external services; Read/Grep/Glob only. Do not claim any tests: you are not given an execution tool. The calling Codex documents model/effort/runtime separately based on CLI events.
 
-Auftrag: Import/Export SVG, Mermaid und draw.io. SVG/draw.io bereits bestehend. Neu synchroner sicherer Mermaid-Flowchart-Adapter (ausdrücklich KEINE allgemeine Unterstützung aller Mermaid-Typen), vorhandenes Panel um Datei/Textvorschau, Dateibridges erweitert. Bitte kleinste sinnvolle Lösung bewerten; keine riesige komplette Mermaid-Engine verlangen. Flowchart-Subset und klare Fehlermeldungen sind beabsichtigt.
+Assignment: import/export SVG, Mermaid and draw.io. SVG/draw.io already exist. New is a synchronous, safe Mermaid flowchart adapter (explicitly NOT general support for all Mermaid types); the existing panel is extended with a file/text preview; file bridges are extended. Please assess the smallest sensible solution; do not demand a huge complete Mermaid engine. A flowchart subset and clear error messages are intended.
 
-Lese zuerst AGENTS.md/CLAUDE.md bei Bedarf, dann gezielt:
-- src/interop/mermaid.ts (neu), types.ts,index.ts,common.ts,diagnostics.ts,limits.ts
-- src/interop/drawio.ts, insbesondere Envelope-/Seitenwahl und Tabelle; export.ts/SVG nur relevante Pfade
+Read AGENTS.md/CLAUDE.md as needed first, then specifically:
+- src/interop/mermaid.ts (new), types.ts, index.ts, common.ts, diagnostics.ts, limits.ts
+- src/interop/drawio.ts, in particular envelope/page selection and table; export.ts/SVG only relevant paths
 - src/renderer/components/InteropPanel.vue
-- src/platform/browser-bridge.ts, electron/ipc-contract.ts, electron/persistence.ts (Mermaid MIME/Endung/Export und Größen-/Atomicityregeln)
-- tests/unit/interop/mermaid.spec.ts, tests/unit/interop/153-review.spec.ts, tests/unit/platform/mermaid-export.spec.ts, tests/ui/interop.spec.ts, neuer Interop-Schritt tests/electron/desktop.spec.ts.
+- src/platform/browser-bridge.ts, electron/ipc-contract.ts, electron/persistence.ts (Mermaid MIME/extension/export and size/atomicity rules)
+- tests/unit/interop/mermaid.spec.ts, tests/unit/interop/153-review.spec.ts, tests/unit/platform/mermaid-export.spec.ts, tests/ui/interop.spec.ts, new interop step tests/electron/desktop.spec.ts.
 
-Kritische Fragen:
-1. Ist erzeugtes Mermaid syntaktisch auch in echter Mermaid12.3 gültig? Escaping, Unicode, Quotes, Entities, Labels/IDs, Subgraphs, freie Endpunkte, doppelte/dangling IDs, leere Dokumente, Zyklen.
-2. Entsprechen importierte Shapes/Kanten/Texte tatsächlich der Quelle oder geht Inhalt still verloren? Werden nicht unterstützte Anweisungen abgewiesen und Layout/Stile/Bilder/Metadatenverluste klar diagnostiziert? Keine Aktivierung von HTML/JS, externem Netzwerk oder Callback.
-3. Kann ein veralteter/metadatenmanipulierter Envelope nach externer Bearbeitung Inhalte überschreiben? Aktive Seitenprojektion vs vollständiger Zustand. Eigene unveränderte Roundtrips dürfen gesamte Seiten/Bilder/Notizen halten, portable Projektion nicht als verlustfrei bezeichnen.
-4. Sind Ressourcen vor Expansion/Allokation begrenzt (Input, Text, Entities, Node/Kantenprodukt, Tiefen, Tabellen, Kommentare)? Schleifen/regex pathological cases, Prototype-Keys. Guards praktisch, keine gesamte RSS-Garantie behaupten.
-5. UI: Format-/Datei-/Seitenwechsel während asynchronem Read/Snapshot/Download, Dirty-Cancel, falsche Vorschau oder alter Snapshot, Rollen-/Gastschutz. Download .mmd/text/plain tatsächlich freigegeben in Renderer/Preload/Main.
-6. Regression #154: spätere eigene draw.io-Seite soll IDs/Metadaten exakt zurücklesen, aber fremde Änderungen an jeder Seite dürfen nicht durch stale Envelope verloren gehen. #155 Tabelle darf vor Domänenlimit keine riesige Zellmatrix erzeugen. #156 Schriftfarbe getrennt von Konturfarbe.
+Critical questions:
+1. Is generated Mermaid also syntactically valid in real Mermaid 12.3? Escaping, Unicode, quotes, entities, labels/IDs, subgraphs, free endpoints, duplicate/dangling IDs, empty documents, cycles.
+2. Do imported shapes/edges/texts actually correspond to the source, or is content silently lost? Are unsupported instructions rejected and layout/styles/images/metadata losses clearly diagnosed? No activation of HTML/JS, external network or callback.
+3. Can an outdated/metadata-manipulated envelope overwrite contents after external editing? Active page projection vs complete state. Own unchanged round trips may hold entire pages/images/notes; do not describe the portable projection as lossless.
+4. Are resources limited before expansion/allocation (input, text, entities, node/edge product, depths, tables, comments)? Loops/regex pathological cases, prototype keys. Guards must be practical; do not claim an overall RSS guarantee.
+5. UI: format/file/page change during asynchronous read/snapshot/download, dirty cancel, wrong preview or old snapshot, role/guest protection. Is download of .mmd/text/plain actually released in renderer/preload/main?
+6. Regression #154: a later own draw.io page must read back IDs/metadata exactly, but foreign changes on every page must not be lost through a stale envelope. #155: a table must not create a huge cell matrix before the domain limit. #156: font color separate from outline color.
 
-P2P-Dateien aus vorheriger Arbeit sind uncommitted und nicht Teil dieses Reviewauftrags. Nicht breit deren Alt-Diff erneut prüfen. Keine Secrets/.env/Auth-Dateien lesen.
+P2P files from earlier work are uncommitted and are not part of this review assignment. Do not broadly re-check their old diff. Do not read secrets/.env/auth files.
 
-Ausgabe: höchstens 8 materielle Findings, je Priorität, konkrete Datei/Zeile/Fall, Auswirkung, minimaler Fix und sinnvolle Regression. Ungeprüfte Hypothesen separat, keine Vermutungen als Repro. Wenn keine weiteren Findings, klaren begrenzten Scope und Testlücken nennen. Nicht nur Implementiererannahmen wiederholen.
+Output: at most 8 material findings, by priority, each with concrete file/line/case, impact, minimal fix and a sensible regression. Keep unverified hypotheses separate; do not present guesses as reproductions. If there are no further findings, name the clearly limited scope and test gaps. Do not merely repeat the implementer's assumptions.

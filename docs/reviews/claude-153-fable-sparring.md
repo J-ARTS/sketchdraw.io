@@ -1,135 +1,135 @@
-# Fable 5.2 / high — Import und Export #153
+# Fable 5.2 / high — Import and export #153
 
-Tatsächlicher unabhängiger Read-only-Review über Claude Code CLI2.1.321; Sitzung `a2327c2e-97f8-479d-b658-60aea0a73996`, Aufruf `--model claude-fable-5-2 --effort high`. Gemessene Metriken separat in `153-fable-metrics.json`, Auftrag in `153-fable-prompt.md`. Der folgende Originalbericht enthält ausdrücklich Hypothesen; Codex-Gegenprüfung folgt danach. Fable führte keine Tests aus.
+Actual independent read-only review via Claude Code CLI 2.1.321; session `a2327c2e-97f8-479d-b658-60aea0a73996`, call `--model claude-fable-5-2 --effort high`. Measured metrics separately in `153-fable-metrics.json`, brief in `153-fable-prompt.md`. The original report below explicitly contains hypotheses; the Codex cross-check follows afterwards. Fable ran no tests.
 
-## Originalbericht
+## Original report
 
-Der Review erfolgte ausschließlich per Lektüre; ich habe nichts ausgeführt, alle Fälle sind aus dem Code hergeleitet und nicht gemessen. Ergebnis: #154 und #155 halten nach Lektüre, #156 nur bei explizitem `fontColor`. Der Mermaid-Adapter hat zwei Blocker: quadratische Regexe vor den Limits und fehlender Nachweis, dass der Export in echtem Mermaid gültig ist.
+The review was carried out exclusively by reading; I ran nothing, and all cases are derived from the code, not measured. Result: #154 and #155 hold on reading, #156 only with an explicit `fontColor`. The Mermaid adapter has two blockers: quadratic regexes before the limits, and missing evidence that the export is valid in real Mermaid.
 
-- **Stand der Datei:** `src/interop/mermaid.ts` wurde während des Reviews geändert (Subgraph-Membership kam hinzu). Zeilenangaben beziehen sich auf den zweiten Lesestand.
-- **Graphify:** `graphify query` konnte ich nicht ausführen, weil mir nur Read/Grep/Glob zur Verfügung stehen.
+- **State of the file:** `src/interop/mermaid.ts` was changed during the review (subgraph membership was added). Line references refer to the second reading state.
+- **Graphify:** I could not run `graphify query`, because only Read/Grep/Glob were available to me.
 
 ## Findings
 
-### F1 · P1 · Quadratische Regexe laufen vor den Größenlimits (Frage 4)
+### F1 · P1 · Quadratic regexes run before the size limits (question 4)
 
-- **Fall a, `mermaid.ts:307`:** Die Fence-Regex `/^```mermaid\s*\r?\n([\s\S]*)\r?\n```$/i` läuft auf bis zu 96 MiB, bevor das 8-MiB-Limit greift. Eine Eingabe aus der Fence-Zeile, N Zeilenumbrüchen und einem `x` ohne schließende Fence kostet etwa N²/2 Schritte, weil `\s*` und `[\s\S]*` gegeneinander zurücklaufen.
-- **Fall b, `mermaid.ts:34`:** Die HTML-Prüfung `/<\/?[a-z!][^>]*>/i` läuft vor dem Textlimit in Zeile 45. Ein Label `A["<a<a<a…"]` ohne `>` scannt pro `<a` bis zum Ende; `group()` (Zeile 138) übergibt sogar das ganze Statement.
-- **Auswirkung:** `convert()` läuft synchron im Renderer (`InteropPanel.vue:52`). Schon wenige hundert KB frieren die Oberfläche ein, auch beim reinen Einfügen von Text.
-- **Minimaler Fix:**
-  - Fence linear zerlegen: erste Zeile prüfen, `endsWith`, `slice`, `includes`.
-  - In `label()` zuerst die Rohlänge kappen (z. B. `MAX_TEXT_LENGTH * 10` wegen Entities).
-  - Die Tag-Prüfung als `indexOf`-Schleife schreiben, die abbricht, sobald kein `>` mehr folgt.
-- **Regression:** Beide Eingaben mit N = 200.000 müssen unter einer festen Zeitgrenze mit `MERMAID_SYNTAX_UNSUPPORTED` bzw. `LIMIT_EXCEEDED` enden. Der Test in `mermaid.spec.ts:105` nutzt nur `'x'.repeat` und trifft den Fall nicht.
+- **Case a, `mermaid.ts:307`:** The fence regex `/^```mermaid\s*\r?\n([\s\S]*)\r?\n```$/i` runs on up to 96 MiB before the 8 MiB limit takes effect. An input consisting of the fence line, N line breaks and an `x` without a closing fence costs about N²/2 steps, because `\s*` and `[\s\S]*` backtrack against each other.
+- **Case b, `mermaid.ts:34`:** The HTML check `/<\/?[a-z!][^>]*>/i` runs before the text limit in line 45. A label `A["<a<a<a…"]` without `>` scans to the end for every `<a`; `group()` (line 138) even passes the entire statement.
+- **Impact:** `convert()` runs synchronously in the renderer (`InteropPanel.vue:52`). A few hundred KB already freezes the surface, even when text is merely pasted.
+- **Minimal fix:**
+  - Split the fence linearly: check the first line, `endsWith`, `slice`, `includes`.
+  - In `label()`, first cap the raw length (e.g. `MAX_TEXT_LENGTH * 10` because of entities).
+  - Write the tag check as an `indexOf` loop that aborts as soon as no `>` follows any more.
+- **Regression:** Both inputs with N = 200,000 must end under a fixed time limit with `MERMAID_SYNTAX_UNSUPPORTED` or `LIMIT_EXCEEDED` respectively. The test in `mermaid.spec.ts:105` only uses `'x'.repeat` and does not hit this case.
 
-### F2 · P1 · Gültigkeit in echtem Mermaid ist unbelegt; drei Ausgaben sind verdächtig (Frage 1)
+### F2 · P1 · Validity in real Mermaid is unproven; three outputs are suspicious (question 1)
 
-- **Belegt:** `mermaid` steht nicht in `package.json`. Unit-, UI- und Electron-Tests prüfen nur den eigenen Importer oder `/^flowchart\s/m` (`tests/ui/interop.spec.ts:153`, `desktop.spec.ts:131`).
-- **Verdacht a, `mermaid.ts:384–390`:** Textlose Elemente werden zu `n0[""]` bzw. `subgraph n0[""]`. Nach meiner Kenntnis verlangt Mermaids String-Token mindestens ein Zeichen, dann wäre das ganze Diagramm ein Parse-Fehler. Der UI-Roundtrip-Test exportiert genau so ein Rechteck.
-- **Verdacht b, `mermaid.ts:368`:** `:` und `/` bleiben unescaped.
-  - `fa:fa-home` würde Mermaid als Icon rendern.
-  - Bei einer Zeile mit `style` oder `classDef` plus `:` und Entity (z. B. Label `stylesheet https://a.b/c?x=1`) entfernt Mermaids Entity-Vorverarbeitung nach meiner Erinnerung das letzte `;`, der Text wird verfälscht.
-- **Verdacht c:** Zeilenumbrüche werden zu `#10;`; Mermaid rendert das als Leerraum, ohne dass eine Diagnose darauf hinweist.
-- **Minimaler Fix:** Leeren Text als `" "` ausgeben und beim Import zu `''` normalisieren; `:` und `/` aus der Whitelist nehmen; für mehrzeilige Labels eine Warnung ergänzen.
-- **Zeitpunkt:** Jede Änderung an `projection()` macht bereits exportierte v1-Dateien „stale“, weil die Projektion der Verifikationsschlüssel ist. Der Fix gehört daher vor den ersten Release.
-- **Regression:** Einmalig `mermaid.parse()` in der Zielversion als Dev-Test über Fixtures laufen lassen: leerer Text, `fa:fa-x`, `style:x(y)`, Unicode, Selbstkante, Kante auf Subgraph, freier Endpunkt, leeres Dokument.
+- **Proven:** `mermaid` is not listed in `package.json`. Unit, UI and Electron tests only check the own importer or `/^flowchart\s/m` (`tests/ui/interop.spec.ts:153`, `desktop.spec.ts:131`).
+- **Suspicion a, `mermaid.ts:384–390`:** Text-less elements become `n0[""]` or `subgraph n0[""]`. To my knowledge, Mermaid's string token requires at least one character; then the entire diagram would be a parse error. The UI round-trip test exports exactly such a rectangle.
+- **Suspicion b, `mermaid.ts:368`:** `:` and `/` remain unescaped.
+  - `fa:fa-home` would be rendered by Mermaid as an icon.
+  - For a line with `style` or `classDef` plus `:` and an entity (e.g. label `stylesheet https://a.b/c?x=1`), Mermaid's entity preprocessing, to my recollection, removes the last `;`, and the text is distorted.
+- **Suspicion c:** Line breaks become `#10;`; Mermaid renders this as whitespace without any diagnostic pointing to it.
+- **Minimal fix:** Output empty text as `" "` and normalise it to `''` on import; remove `:` and `/` from the whitelist; add a warning for multi-line labels.
+- **Timing:** Every change to `projection()` already makes exported v1 files "stale", because the projection is the verification key. The fix therefore belongs before the first release.
+- **Regression:** Run `mermaid.parse()` once in the target version as a dev test over fixtures: empty text, `fa:fa-x`, `style:x(y)`, Unicode, self-edge, edge to a subgraph, free endpoint, empty document.
 
-### F3 · P2 · Gültiges Mermaid wird still falsch gelesen statt abgewiesen (Frage 2)
+### F3 · P2 · Valid Mermaid is silently misread instead of rejected (question 2)
 
-- **Fall a, `mermaid.ts:154–168`:** Die Label-Form sucht blind das nächste `-->`.
-  - `A --x B --> C` ergibt eine Kante A→C mit Label „x B“; Knoten B verschwindet. Dasselbe gilt für `--o`.
-  - `A -- t --- B --> C` ergibt A→C mit Label „t --- B“.
-  - `A -- t ---> B` ergibt das Label „t -“.
-  - Analog für `==` und `-.`. Der vorhandene Test deckt nur `A---oB` ab.
-- **Fall b, `mermaid.ts:134–138`:** `subgraph Data Layer` bekommt die ID `Data`. Ein zweites `subgraph Data Store` wird als Duplikat abgewiesen; ein später referenzierter Knoten `Data` hängt am Subgraph statt an einem eigenen Knoten.
-- **Auswirkung:** Inhalt und Topologie weichen ohne Diagnose von der Quelle ab; die Treue wird als `supported-subset` gemeldet.
-- **Minimaler Fix:**
-  - Nach `--` oder `==` ein direkt folgendes `x` oder `o` als `UNSUPPORTED` abweisen.
-  - Unquotierten Kantentext mit `--`, `==`, `-.` oder `.-` sowie mit `-`, `=` oder `.` am Rand abweisen.
-  - Bei Subgraph-Titeln mit Leerzeichen eine synthetische, nicht referenzierbare ID vergeben.
-- **Regression:** `errorCode(…, 'MERMAID_SYNTAX_UNSUPPORTED')` für die fünf Kantenfälle; zwei Subgraphs mit gleichem ersten Wort müssen importierbar sein.
+- **Case a, `mermaid.ts:154–168`:** The labelled form blindly searches for the next `-->`.
+  - `A --x B --> C` yields an edge A→C with label "x B"; node B disappears. The same applies to `--o`.
+  - `A -- t --- B --> C` yields A→C with label "t --- B".
+  - `A -- t ---> B` yields the label "t -".
+  - Analogously for `==` and `-.`. The existing test only covers `A---oB`.
+- **Case b, `mermaid.ts:134–138`:** `subgraph Data Layer` receives the ID `Data`. A second `subgraph Data Store` is rejected as a duplicate; a node `Data` referenced later hangs on the subgraph instead of on a node of its own.
+- **Impact:** Content and topology deviate from the source without diagnostics; fidelity is reported as `supported-subset`.
+- **Minimal fix:**
+  - After `--` or `==`, reject a directly following `x` or `o` as `UNSUPPORTED`.
+  - Reject unquoted edge text containing `--`, `==`, `-.` or `.-`, as well as `-`, `=` or `.` at the edges.
+  - For subgraph titles with spaces, assign a synthetic, non-referenceable ID.
+- **Regression:** `errorCode(…, 'MERMAID_SYNTAX_UNSUPPORTED')` for the five edge cases; two subgraphs with the same first word must be importable.
 
-### F4 · P2 · CRLF zerstört den eigenen Roundtrip (Fragen 3 und 6)
+### F4 · P2 · CRLF destroys the own round trip (questions 3 and 6)
 
-- **Fall, `mermaid.ts:350`:** Der Vergleich ist bis auf `trim()` zeichengenau. Nach `git autocrlf` (Standard auf Windows) oder einem Editor mit CRLF enthält `visible` `\r\n`, und der Import meldet `EMBEDDED_MODEL_STALE`.
-- **Auswirkung:** Die Richtung ist sicher und wird diagnostiziert. Trotzdem verliert eine inhaltlich unveränderte eigene Datei nach der Bestätigung andere Seiten, Bilder, Notizen und IDs. Das widerspricht dem Ziel „Git-freundlich“.
-- **Minimaler Fix:** `visible` vor dem Vergleich auf `\n` normalisieren. Das ist verlustfrei, weil die eigene Projektion CR und LF in Labels als `#13;` und `#10;` kodiert.
-- **Regression:** `importMermaid(contents.replace(/\n/g, '\r\n'))` ergibt `own-roundtrip`. Zusätzlich ein Gegentest, dass eine echte Labeländerung mit CRLF weiterhin „stale“ ist.
+- **Case, `mermaid.ts:350`:** The comparison is character-exact apart from `trim()`. After `git autocrlf` (default on Windows) or an editor with CRLF, `visible` contains `\r\n`, and the import reports `EMBEDDED_MODEL_STALE`.
+- **Impact:** The direction is safe and is diagnosed. Nevertheless, an own file whose content is unchanged loses other pages, images, notes and IDs after confirmation. This contradicts the goal "Git-friendly".
+- **Minimal fix:** Normalise `visible` to `\n` before the comparison. This is lossless, because the own projection encodes CR and LF in labels as `#13;` and `#10;`.
+- **Regression:** `importMermaid(contents.replace(/\n/g, '\r\n'))` yields `own-roundtrip`. In addition, a counter-test that a real label change with CRLF is still "stale".
 
-### F5 · P2 · Wiederhergestelltes Mehrseitendokument zeigt die falsche Vorschau und keine Diagnose (Fragen 3 und 5)
+### F5 · P2 · Restored multi-page document shows the wrong preview and no diagnostic (questions 3 and 5)
 
-- **Fall:** Die Vorschau zeigt immer `pages[0]` (`InteropPanel.vue:29`). Verifiziert wird aber nur die Seite aus dem `pageIndex` der Datei. Wer Seite 2 exportiert und wieder importiert, sieht im Textfeld Seite 2 und in der Vorschau Seite 1.
-- **Fehlende Diagnose:** `finish(ctx, options, document)` liefert in diesem Pfad null Diagnosen und `requiresConfirmation=false`.
-- **Auswirkung:** Die Projektion bindet nur Texte und Topologie einer Seite. Alle übrigen Seiten, Assets, Kommentare und Links stammen unverifizierbar aus der Kommentarzeile, werden als „Eigener unveränderter Roundtrip“ ausgewiesen und vor der Übernahme nicht gezeigt. Das Vertrauensmodell entspricht dem Öffnen einer nativen Datei; überschrieben wird nichts, weil der Import ein neues Dokument anlegt.
-- **Minimaler Fix:** Eine Info-Diagnose `EMBEDDED_MODEL_RESTORED` mit Seitenzahl und verifizierter Seite ergänzen und in der Vorschau die verifizierte Seite zeigen.
-- **Regression:** UI-Test: Seite 2 mit Einbettung exportieren, wieder importieren; die Vorschau enthält „Zweite Seite“ und der Bericht nennt zwei Seiten.
+- **Case:** The preview always shows `pages[0]` (`InteropPanel.vue:29`). However, only the page from the file's `pageIndex` is verified. Whoever exports page 2 and imports it again sees page 2 in the text field and page 1 in the preview.
+- **Missing diagnostic:** `finish(ctx, options, document)` returns no diagnostics on this path and `requiresConfirmation=false`.
+- **Impact:** The projection binds only the texts and topology of one page. All other pages, assets, comments and links come unverifiably from the comment line, are presented as "own unchanged round trip" and are not shown before being taken over. The trust model corresponds to opening a native file; nothing is overwritten, because the import creates a new document.
+- **Minimal fix:** Add an info diagnostic `EMBEDDED_MODEL_RESTORED` with the page number and the verified page, and show the verified page in the preview.
+- **Regression:** UI test: export page 2 with embedding, import it again; the preview contains "Zweite Seite" (second page) and the report names two pages.
 
-### F6 · P2 · Die ganze Datei wird ins Textfeld gespiegelt (Frage 5)
+### F6 · P2 · The entire file is mirrored into the text field (question 5)
 
-- **Fall, `InteropPanel.vue:68` und `:129`:** `source` ist an `<textarea :value>` gebunden. Ein eigener Export mit eingebetteten Bildern (Einbettung ist Standard, Assets bis 20 MiB) ist eine einzige Base64-Zeile im zweistelligen MiB-Bereich. `tests/ui/interop.spec.ts:103` schreibt die Spiegelung für kleine Dateien fest.
-- **Auswirkung:** Ich erwarte Layout-Stillstand und hohen Speicherbedarf genau im eigenen Roundtrip; gemessen habe ich das nicht.
-- **Minimaler Fix:** Dateiinhalte nur bis etwa 200 KB spiegeln, darüber Dateiname und Hinweis zeigen; `source` bleibt intern erhalten.
-- **Regression:** UI-Test mit einer `.mmd` von mehreren MiB samt Envelope: Das Textfeld bleibt leer, die Vorschau zeigt den eigenen Roundtrip.
+- **Case, `InteropPanel.vue:68` and `:129`:** `source` is bound to `<textarea :value>`. An own export with embedded images (embedding is the default, assets up to 20 MiB) is a single Base64 line in the two-digit MiB range. `tests/ui/interop.spec.ts:103` fixes the mirroring for small files.
+- **Impact:** I expect layout stalls and high memory consumption exactly in the own round trip; I have not measured this.
+- **Minimal fix:** Mirror file contents only up to about 200 KB; above that, show the file name and a note; `source` remains internally.
+- **Regression:** UI test with a `.mmd` of several MiB including envelope: the text field stays empty, the preview shows the own round trip.
 
-### F7 · P3 · #156 trennt die Schriftfarbe nur bei explizitem `fontColor`
+### F7 · P3 · #156 separates the font colour only with explicit `fontColor`
 
-- **Fall, `drawio.ts:103–107`:** Fehlt `fontColor`, bleibt `textColor` leer, und Renderer wie Tabelle fallen auf die Konturfarbe zurück (`ElementView.vue:23`, `drawio.ts:333`). Eine fremde Zelle mit `strokeColor=#ff0000` ohne `fontColor` bekommt roten Text; draw.io nutzt dort die Standard-Schriftfarbe.
-- **Festgeschrieben:** `153-review.spec.ts:95` verlangt diesen Fallback ausdrücklich. Das ist eine Entscheidung für Codex, kein Versehen.
-- **Minimaler Fix:** Bei fremden Zellen ohne `fontColor` die Standardtinte setzen (eigene Exporte schreiben `fontColor` immer) oder wenigstens `STYLE_APPROXIMATED` melden.
-- **Regression:** Ein Rechteck mit `strokeColor=#ff0000` ohne `fontColor` ergibt `textColor !== '#ff0000'`.
+- **Case, `drawio.ts:103–107`:** If `fontColor` is missing, `textColor` stays empty, and renderers such as the table fall back to the outline colour (`ElementView.vue:23`, `drawio.ts:333`). A foreign cell with `strokeColor=#ff0000` but no `fontColor` receives red text; draw.io uses the default font colour there.
+- **Fixed in place:** `153-review.spec.ts:95` explicitly requires this fallback. That is a decision for Codex, not an oversight.
+- **Minimal fix:** For foreign cells without `fontColor`, set the default ink (own exports always write `fontColor`), or at least report `STYLE_APPROXIMATED`.
+- **Regression:** A rectangle with `strokeColor=#ff0000` and no `fontColor` yields `textColor !== '#ff0000'`.
 
-## Ungeprüfte Hypothesen
+## Unverified hypotheses
 
-- **Keyword-Präfix:** Die IDs `endpoint{n}` (`mermaid.ts:401`) beginnen mit `end`. Ältere Mermaid-Lexer brachen an solchen Präfixen; `free{n}` wäre eine billige Härtung.
-- **Kante Container ↔ Kind:** Eine Kante zwischen einem Subgraph und seinem eigenen Nachfahren kann in Mermaids Layout scheitern.
-- **Projektionsdrift:** Die Änderungen an `export.ts` könnten Envelopes aus v0.1.1 „stale“ machen. Die Richtung wäre sicher, aber eine Fixture-Datei aus v0.1.1 fehlt als Test.
-- **Koordinatenlimit:** Stark verschachtelte große Graphen (6 Gruppen je Ebene, Tiefe 5) könnten `MAX_COORDINATE_ABS` überschreiten und nur ein generisches `INVALID_DOCUMENT` liefern.
-- **Gastrolle:** `requestTransition('import')` habe ich für Gäste und Betrachter nicht nachverfolgt. Die Menüeinträge in `MainMenu.vue:78–79` sind statisch und nicht nach Rolle gesperrt.
+- **Keyword prefix:** The IDs `endpoint{n}` (`mermaid.ts:401`) begin with `end`. Older Mermaid lexers broke at such prefixes; `free{n}` would be a cheap hardening.
+- **Edge container ↔ child:** An edge between a subgraph and its own descendant may fail in Mermaid's layout.
+- **Projection drift:** The changes to `export.ts` could make envelopes from v0.1.1 "stale". The direction would be safe, but a fixture file from v0.1.1 is missing as a test.
+- **Coordinate limit:** Deeply nested large graphs (6 groups per level, depth 5) could exceed `MAX_COORDINATE_ABS` and return only a generic `INVALID_DOCUMENT`.
+- **Guest role:** I did not trace `requestTransition('import')` for guests and viewers. The menu entries in `MainMenu.vue:78–79` are static and not locked by role.
 
-## Nach Lektüre ohne Befund
+## Reviewed without finding
 
-- **#154:** Eine spätere Seite wird über den Envelope der ersten Seite wiederhergestellt (`drawio.ts:214`). Verglichen wird immer die gesamte Datei (`:167`), sodass fremde Änderungen an jeder Seite „stale“ ergeben. Die Tests in `153-review.spec.ts:37–60` decken das ab.
-- **#155:** Text- und Zellprodukt-Limit greifen vor `createTableDocument` (`drawio.ts:323–329`).
-- **Download:** `.mmd` und `text/plain` sind in Browser-Bridge, IPC-Vertrag, Preload, Main und Persistence durchgängig freigegeben und nutzen denselben atomaren Schreibpfad.
-- **Export-Races:** `serial`, Authority- und Revisionsprüfung verwerfen veraltete Snapshots; der Format-Watcher räumt synchron auf.
-- **Sicherheit beim Import:** HTML, Markdown, `click`, `style`, Direktiven und `&` werden abgewiesen. Lookups laufen über `Map` und `Object.hasOwn`. Ein Envelope in Anführungszeichen oder in der Zeilenmitte hat keine Autorität.
+- **#154:** A later page is restored via the envelope of the first page (`drawio.ts:214`). The entire file is compared (`:167`), so foreign changes to any page produce "stale". The tests in `153-review.spec.ts:37–60` cover this.
+- **#155:** The text and cell product limits take effect before `createTableDocument` (`drawio.ts:323–329`).
+- **Download:** `.mmd` and `text/plain` are consistently permitted in the browser bridge, IPC contract, preload, main and persistence and use the same atomic write path.
+- **Export races:** `serial`, authority and revision checks discard outdated snapshots; the format watcher cleans up synchronously.
+- **Security on import:** HTML, Markdown, `click`, `style`, directives and `&` are rejected. Lookups run via `Map` and `Object.hasOwn`. An envelope in quotation marks or in the middle of a line has no authority.
 
-## Testlücken
+## Test gaps
 
-- Kein Lauf gegen einen echten Mermaid-Parser.
-- Keine Zeitgrenzen-Tests für pathologische Eingaben.
-- Kein CRLF-Roundtrip.
-- draw.io: kein Fall für eine fremd hinzugefügte oder komprimiert neu gespeicherte Seite.
-- Mermaid: `<br/>` und YAML-Frontmatter werden abgewiesen. Frontmatter wird dabei irreführend als „Diagrammtyp nicht unterstützt“ gemeldet.
+- No run against a real Mermaid parser.
+- No time-limit tests for pathological inputs.
+- No CRLF round trip.
+- draw.io: no case for a foreign-added or compressed-and-re-saved page.
+- Mermaid: `<br/>` and YAML front matter are rejected. Front matter is misleadingly reported as "diagram type not supported".
 
-P2P-Dateien, SVG-Import und Domänenvalidierung habe ich nicht geprüft. Der Bericht wurde auftragsgemäß nicht unter `docs/reviews/` abgelegt; Ticket-Kommentar und `docs/concerns.md` liegen bei Codex.
+P2P files, SVG import and domain validation were not checked. The report was not filed under `docs/reviews/` as instructed; the ticket comment and `docs/concerns.md` are with Codex.
 
-## Codex-Gegenprüfung und Korrekturen
+## Codex cross-check and corrections
 
-Der Originalbericht bleibt unverändert. Fable las ausschließlich Code; die folgenden Reproduktionen, Änderungen und Tests stammen von Codex und seinen getrennt zuständigen Subagenten. Alle Änderungen sind lokal/uncommitted, Basis `bd610f6`, Branch `codex/149-hyperdht-relay`.
+The original report remains unchanged. Fable read only code; the following reproductions, changes and tests come from Codex and its separately responsible subagents. All changes are local/uncommitted, base `bd610f6`, branch `codex/149-hyperdht-relay`.
 
-| Finding | Entscheidung und tatsächlicher Nachweis |
+| Finding | Decision and actual evidence |
 | --- | --- |
-| F1 | Angenommen. Fence-Verarbeitung und Tagprüfung linear; 500.000 Rohlabelzeichen vor Scans, anschließend 50.000 decodierte Zeichen. Pathologische 200.000-Wiederholungen in separatem abbrechbarem Prozess: 0,31 ms Fence, 11,32 ms HTML-Präfix, 16,32 ms Rohlabel im dokumentierten Lauf. Regression begrenzt Prozess auf 5 s und einzelne Konvertierung auf 1,5 s. Keine Garantie für beliebige Hardware/RSS. |
-| F2 | Teilweise bestätigt durch tatsächlichen Mermaid12.3-Parser. Leeres `n0[""]` und leere Gruppen waren ungültig; `stylesheet https://…` und `style:x(y)` verloren Entity-Semikola. Leerlabel nun einzelnes Leerzeichen, Doppelpunkte/Slashes kodiert; eigener Import normalisiert den Leer-Platzhalter. Mehrzeilige Texte erhalten konkreten Layout-Hinweis. 19 offizielle Parser-/Datenmodellfälle bestehen nun; Labeltexte geprüft. Das allgemeine Fehlen eines Parserlaufs trifft auf Codex nicht zu: acht Fälle liefen bereits parallel zu Fable, es fehlten aber diese Randfälle. |
-| F3 | Angenommen. Kleine Vorherfälle verschluckten tatsächlich B; nicht unterstützte dekorierte/lange/plain-labelled Pfeile werden jetzt explizit abgewiesen. Vollständig zitierte Labels bleiben möglich. Mehrwort-Gruppentitel erhalten synthetische, vom ersten Titelwort unabhängige IDs, gegen echte Mermaid-Semantik geprüft. |
-| F4 | Angenommen. Nur strukturelle CRLF werden beim eigenen Projektionsvergleich zu LF normalisiert; Label-CR/LF sind numerisch kodiert. Eigener CRLF-Roundtrip und bearbeitete Gegenprobe bestanden. |
-| F5 | Angenommen als Transparenz-/Vorschaufehler, nicht als zusätzliche Dokumentautorität. Wiederherstellung liefert `source.pageId` plus `EMBEDDED_MODEL_RESTORED` mit Seitenzahl, verifizierter Seite und Herkunft übriger Inhalte. UI zeigt diese Seite. Seite-2-Export/Rückimport mit zwei Seiten tatsächlich getestet. |
-| F6 | Unbegrenzte Textarea-Spiegelung im alten Code bestätigt; behaupteter Stillstand wurde nicht gemessen. Dateien über 200 KiB bleiben intern, ohne Textarea im DOM. Tatsächlicher UI-Test mit >3-MiB-Mermaid-Datei und echtem PNG bestätigt vollständigen Bildinhalt in Vorschau und nach Übernahme; explizite neue Codeeingabe verwirft nur die Vorschau. |
-| F7 | Als #157 separat erfasst und bestätigt: vier neue Vorherfälle rot. Default-Schriftfarbe unabhängig vom Rahmen, `#000000` als begrenzte Light-Theme-Annahme; fehlende/unaufgelöste Themeinformation wird diagnostiziert. Explizite Farben und unveränderte eigene Roundtrips bleiben erhalten. 77 bestehende/ergänzte SVG-/draw.io-Tests bestanden. Primärquelle: [draw.io Styles](https://github.com/jgraph/drawio/wiki/Styles). |
+| F1 | Accepted. Fence processing and tag check made linear; 500,000 raw label characters before scans, then 50,000 decoded characters. Pathological 200,000-repetition inputs in a separate abortable process: 0.31 ms fence, 11.32 ms HTML prefix, 16.32 ms raw label in the documented run. Regression limits the process to 5 s and an individual conversion to 1.5 s. No guarantee for arbitrary hardware/RSS. |
+| F2 | Partly confirmed by the actual Mermaid 12.3 parser. Empty `n0[""]` and empty groups were invalid; `stylesheet https://…` and `style:x(y)` lost entity semicolons. Empty label is now a single space, colons/slashes encoded; own import normalises the empty placeholder. Multi-line texts receive a concrete layout note. 19 official parser/data-model cases now pass; label texts checked. The general absence of a parser run does not apply to Codex: eight cases already ran in parallel with Fable, but these edge cases were missing. |
+| F3 | Accepted. Small preceding cases did indeed swallow B; unsupported decorated/long/plain-labelled arrows are now explicitly rejected. Fully quoted labels remain possible. Multi-word group titles receive synthetic IDs independent of the first title word, checked against real Mermaid semantics. |
+| F4 | Accepted. Only structural CRLF is normalised to LF in the own projection comparison; label CR/LF are encoded numerically. Own CRLF round trip and an edited counter-check passed. |
+| F5 | Accepted as a transparency/preview error, not as additional document authority. Restoration provides `source.pageId` plus `EMBEDDED_MODEL_RESTORED` with the page number, the verified page and the origin of the other content. The UI shows this page. Page-2 export/re-import with two pages actually tested. |
+| F6 | Unbounded textarea mirroring in the old code confirmed; the claimed stall was not measured. Files over 200 KiB remain internal, without a textarea in the DOM. Actual UI test with a >3 MiB Mermaid file and a real PNG confirmed full image content in the preview and after takeover; an explicit new code input discards only the preview. |
+| F7 | Recorded separately and confirmed as #157: four new pre-cases red. Default font colour independent of the frame, `#000000` as a limited light-theme assumption; missing/unresolved theme information is diagnosed. Explicit colours and unchanged own round trips are preserved. 77 existing/added SVG/draw.io tests passed. Primary source: [draw.io Styles](https://github.com/jgraph/drawio/wiki/Styles). |
 
-Zusätzlich korrigierte Codex vor dem abschließenden Bericht die tatsächliche Mermaid-Gruppenzuordnung bereits referenzierter Knoten sowie Label-only-Knoten und -Connectoren. Gültige hierarchische Mitgliedschaften wurden gegen Mermaid12.3 geprüft; zyklische und übertiefe Container werden ausdrücklich abgewiesen.
+In addition, before the final report Codex corrected the actual Mermaid group assignment of already referenced nodes as well as label-only nodes and connectors. Valid hierarchical memberships were checked against Mermaid 12.3; cyclic and too-deep containers are explicitly rejected.
 
-### Grenzen und widerlegte Hypothesen
+### Limits and refuted hypotheses
 
-Leere Dokumente und `endpoint`-Präfixe bestehen im tatsächlichen Mermaid12.3-Parser; dafür wurden keine spekulativen Produktänderungen gemacht. Container-Kind-Verbindungen bestehen beim Parsen, aber es gibt keinen neuen vollständigen Pixel-/Layoutnachweis des Mermaid-Renderers. Icon-Trigger wurden anhand der tatsächlichen Renderer-Vorverarbeitung und ihrer RegExp vor HTML-Entity-Decoding geprüft; das ersetzt keinen Font-/Pixelnachweis. Multiline-Text bleibt im Parser erhalten, Fremdrenderer-Umbruch ist ausdrücklich nicht als identisch zugesagt.
+Empty documents and `endpoint` prefixes pass in the actual Mermaid 12.3 parser; no speculative product changes were made for them. Container-to-child connections pass parsing, but there is no new complete pixel/layout proof for the Mermaid renderer. Icon triggers were checked against the actual renderer pre-processing and its RegExp before HTML entity decoding; this does not replace a font/pixel proof. Multi-line text is preserved in the parser; a line wrap by a foreign renderer is explicitly not promised as identical.
 
-SVG und draw.io bleiben begrenzte Adapter. Die bestehenden externen Fixtures und neuen Regressionen wurden ausgeführt; eine erneute interaktive Abnahme sämtlicher Dateien in der draw.io-Webanwendung ist nicht Teil dieses Durchlaufs. Windows/Linux, Installer und Release dieser lokalen Revision wurden nicht ausgeführt. Gastschutz wird durch bestehende Autoritätsprüfungen und die vollständige Unit-/Electron-Abnahme abgesichert; der reine Adapter vergibt keine Schreibfähigkeit.
+SVG and draw.io remain limited adapters. The existing external fixtures and new regressions were executed; a renewed interactive acceptance of all files in the draw.io web application is not part of this run. Windows/Linux, installer and release of this local revision were not executed. Guest protection is secured by the existing authority checks and the complete unit/Electron acceptance; the pure adapter grants no write capability.
 
-### Artefakte
+### Artefacts
 
-- `153-fable-metrics.json`: tatsächliches Modell, Sitzung, Dauer und Usage; keine erfundenen Implementierungsmetriken.
-- `153-mermaid-reference-check.mjs`, `153-mermaid-reference.json`, `fixtures/153-mermaid/`: 19 reproduzierbare offizielle Parser-/Datenmodellfälle, synthetische Testinhalte.
-- `fixtures/153-mermaid/fable-f2-before.json`: tatsächliche F2-Vorherresultate.
-- `153-mermaid-adversarial.json`: gemessener begrenzter adversarial Lauf.
-- `153-local-validation.json`: endgültige Hashstände, Befehle, Ergebnisse und verbleibende Grenzen nach Review.
+- `153-fable-metrics.json`: actual model, session, duration and usage; no invented implementation metrics.
+- `153-mermaid-reference-check.mjs`, `153-mermaid-reference.json`, `fixtures/153-mermaid/`: 19 reproducible official parser/data-model cases, synthetic test content.
+- `fixtures/153-mermaid/fable-f2-before.json`: actual F2 prior results.
+- `153-mermaid-adversarial.json`: measured limited adversarial run.
+- `153-local-validation.json`: final hash states, commands, results and remaining limits after the review.

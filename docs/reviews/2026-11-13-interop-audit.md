@@ -1,63 +1,63 @@
-# Abnahme #153–#157 und Folgefehler #180 am 13.11.2026
+# Acceptance of #153–#157 and follow-up defect #180 on 13.11.2026
 
-Verantwortung: Codex-Root koordiniert Zielbranch, GitHub und Abschluss; delegierter Codex-Prüfer `interop_audit` führt Gegenprüfung und vorübergehende Implementierung aus. Tatsächliches externes Sparring: Claude Code 2.1.323, `claude-fable-5-2`, Effort `high`, ausschließlich Read/Glob/Grep. Fable hat keine Tests ausgeführt. Keine Commits, Pushes oder Ticketabschlüsse durch diesen Prüfer.
+Responsibility: Codex root coordinates the target branch, GitHub and closure; the delegated Codex reviewer `interop_audit` performs the cross-check and temporary implementation. Actual external sparring: Claude Code 2.1.323, `claude-fable-5-2`, effort `high`, read/glob/grep only. Fable ran no tests. No commits, pushes or ticket closures by this reviewer.
 
-Geprüfte Basis: `main` bei `8df300656e28f6a7fb19ae9f6185ae236725fc9c`. Vorhandene parallele Änderungen anderer Prüfer erhalten. Die bisherigen Interop-Korrekturen aus `bdfbb20` sind Vorfahren dieses Stands; die anfänglichen Kernquellen und Regressionen entsprachen den Prüfsummen in `153-local-validation.json`. Graphify wurde zuerst gezielt abgefragt; die Treffer lieferten zu wenig spezifischen Kontext, daher folgte Quellprüfung.
+Checked basis: `main` at `8df300656e28f6a7fb19ae9f6185ae236725fc9c`. Existing parallel changes by other reviewers were preserved. The earlier interop corrections from `bdfbb20` are ancestors of this state; the initial core sources and regressions corresponded to the checksums in `153-local-validation.json`. Graphify was queried first in a targeted way; the hits gave too little specific context, so source review followed.
 
-## Kriterienentscheidung
+## Criteria decision
 
-| Ticket | Befund / Abnahme | Noch erforderlicher Schritt |
+| Ticket | Finding / acceptance | Step still required |
 | --- | --- | --- |
-| #153 | SVG, draw.io und Mermaid-Flowchart im bestehenden Panel erreichbar; echte Downloads, Vorschau/Bestätigung, Abbruch, Seitenauswahl und zugängliche Bedienung durch 13 aktuelle UI-Tests bestätigt. Bestehende Konvertierungs-, Sicherheits-, Ressourcen- und Plattformregressionen bestanden. Tatsächliches Fable-Sparring erzeugte drei bestätigte Tabellenbefunde, jetzt korrigiert. | Root integriert die neuen Korrekturen und nimmt die Gesamtprüfung ab. |
-| #154 | Eigenes Modell wird auch bei späterer Seite aus Seite 1 gelesen, gegen den sichtbaren Baum sämtlicher Seiten geprüft und erst danach auf die Auswahl begrenzt. Manipulationen auf beiden Seiten verwerfen Metadaten. Neue v1/v2-Prüfungen erhalten dieses Verhalten. | Root-Abgleich nach Integration. |
-| #155 | Bestehende Zellproduktgrenze greift vor der Factory. Neuer Randfall: Sparse-Label mit 49.997 Zeichen erzeugt durch Padding 50.015 Zeichen; nun vor Factory mit `LIMIT_EXCEEDED` abgewiesen. Regression überwacht tatsächliche Factory-Aufrufe. | Neue lokale Änderung integrieren. |
-| #156 | Schriftfarbe unabhängig vom Rand; neue Normalisierung deckt `#rgb`, `#rgba`, `#rrggbbaa`, `rgb()` und `rgba()` ab. Zellvertrag bleibt sechsstelliges opakes Hex. Alpha/Transparenz und Bruchteile werden ausdrücklich angenähert. | Neue lokale Änderung integrieren. |
-| #157 | Fehlende/unaufgelöste Schriftfarbe erhält unabhängiges Schwarz mit Theme-Hinweis; explizite Farben und unveränderte eigene Modelle bleiben erhalten. Shapes/Text/Tabellen und unveränderter eigener Roundtrip geprüft. | Root-Abgleich; kein zusätzlicher Produktfix nötig. |
-| #180 | Exportfehler unabhängig reproduziert und minimal korrigiert: Zellschrift/-füllung statt äußerem Tabellenstil; getrennte Kontur bleibt erhalten. Alte v1-Dateien bleiben verifizierbar, neue v2-Dateien verwenden neue Projektion. | Integration und Root-Abnahme; unabhängige Nachprüfung abgeschlossen. |
+| #153 | SVG, draw.io and Mermaid flowchart reachable in the existing panel; real downloads, preview/confirmation, cancellation, page selection and accessible operation confirmed by 13 current UI tests. Existing conversion, security, resource and platform regressions passed. The actual Fable sparring produced three confirmed table findings, now corrected. | Root integrates the new corrections and performs the overall acceptance. |
+| #154 | Own model is also read from page 1 for a later page, checked against the visible tree of all pages and only then limited to the selection. Manipulations on both pages discard metadata. New v1/v2 checks retain this behavior. | Root reconciliation after integration. |
+| #155 | Existing cell product limit applies before the factory. New edge case: sparse label with 49,997 characters becomes 50,015 characters through padding; now rejected before the factory with `LIMIT_EXCEEDED`. Regression monitors actual factory calls. | Integrate the new local change. |
+| #156 | Font color independent of the border; new normalization covers `#rgb`, `#rgba`, `#rrggbbaa`, `rgb()` and `rgba()`. The cell contract remains six-digit opaque hex. Alpha/transparency and fractions are explicitly approximated. | Integrate the new local change. |
+| #157 | Missing/unresolved font color receives independent black with a theme note; explicit colors and unchanged own models are preserved. Shapes/text/tables and unchanged own roundtrip checked. | Root reconciliation; no additional product fix needed. |
+| #180 | Export defect reproduced and minimally corrected independently: cell font/fill instead of outer table style; separate outline is preserved. Old v1 files remain verifiable, new v2 files use the new projection. | Integration and root acceptance; independent re-check completed. |
 
-Der in den Tickets genannte ältere CI-Blocker ist veraltet: Der über GitHub ausgelesene aktuelle Lauf [43388981883](https://github.com/J-ARTS/de.sketchdraw.io/actions/runs/43388981883) auf `8df3006` hat fünf erfolgreiche Jobs, einschließlich Windows/Linux/macOS, UI/Electron/Verzeichnispaket und P2P. Diese CI bestätigt die Basis, nicht die neuen lokalen Änderungen dieses Audits.
+The older CI blocker named in the tickets is outdated: the current run [43388981883](https://github.com/J-ARTS/de.sketchdraw.io/actions/runs/43388981883) read out via GitHub on `8df3006` has five successful jobs, including Windows/Linux/macOS, UI/Electron/directory package and P2P. This CI confirms the basis, not the new local changes of this audit.
 
-## Fable-Befunde und unabhängige Gegenprüfung
+## Fable findings and independent cross-check
 
-Originalbericht: `2026-11-13-interop-fable.md`; tatsächliche Metriken: `2026-11-13-interop-fable.json`. Sitzung `f9c4893e-d23e-4684-8a7b-76dd039d34c1`, tatsächliches Modell aus Assistant-Ereignissen `claude-fable-5-2`, Resultat `success`, `is_error: false`, 44 Turns, 474.973 Sekunden. CLI meldet 5.8534772 USD Listenpreis; das ist kein Zahlungsbeleg. Ein gemeinsamer Reviewlauf, keine mehrfache vollständige Zuweisung des Aufwands an jedes Ticket.
+Original report: `2026-11-13-interop-fable.md`; actual metrics: `2026-11-13-interop-fable.json`. Session `f9c4893e-d23e-4684-8a7b-76dd039d34c1`, actual model from assistant events `claude-fable-5-2`, result `success`, `is_error: false`, 44 turns, 474.973 seconds. The CLI reports 5.8534772 USD list price; this is not a payment record. One joint review run, not a multiple full allocation of the effort to each ticket.
 
-- **F1, P2 bestätigt (#156):** Unterstützte fremde Farbschreibweisen wurden unverändert an den engeren Zellvertrag weitergereicht und verursachten `INVALID_DOCUMENT` für die ganze Datei. Zehn Farbregressionen scheiterten vor der Änderung. Normalisierung liegt nun unmittelbar vor der Zuweisung an Zellstile; transparente Tinte/Füllung verwendet Schwarz/Weiß mit Diagnose, Teilalpha erhält den Farbton opak mit Diagnose.
-- **F2, P2 bestätigt (#180):** Die Standardtabelle projizierte äußere Kontur `#cbd5e1` als Schrift, während Zellen `#242424` verwenden. Fünf von acht neuen Exportfällen schlugen vor dem Fix fehl. Erste sichtbare Zelle liefert nun Schrift/Füllung; Mischfarben lösen `STYLE_APPROXIMATED` auf `table.colors` aus. Die exakt formatierte Tabelle bleibt in Metadaten. Das bestehende flache native Tabellenmodell wird nicht erweitert.
-- **F3, P3 bestätigt (#155):** Padding-Tabs konnten das Textbudget erst nach Allokation überschreiten. Die zusätzliche Budgetrechnung berücksichtigt `sum(columnCount - row.length)` vor `createTableDocument`. Der Repro scheiterte vor der Korrektur, danach bestanden; kein Factory-Aufruf im abgelehnten Fall.
-- **F4, P3 geprüft, kein weiterer Blocker (#157):** Viele fehlende Schriftfarben verbrauchen das begrenzte Diagnosebudget. `DiagnosticCollector.finalize()` fügt bei Kürzung ausdrücklich `DIAGNOSTICS_TRUNCATED` als Warnung hinzu. Es entsteht keine Behauptung verlustfreier Konvertierung und kein stilles Übergehen von Bestätigung. Eine andere Priorisierung wäre eine optionale UX-Verbesserung, kein unbehobener Datenfehler.
-- Weitere Reviewhypothesen (Mermaid-Pfeilvarianten, bewusst begrenzte Syntax, große Metadaten) wurden nicht als bestätigte Fehler übernommen. Keine allgemeine Mermaid-Kompatibilität oder identische Fremd-Layouts behauptet.
+- **F1, P2 confirmed (#156):** Supported foreign color notations were passed unchanged to the narrower cell contract and caused `INVALID_DOCUMENT` for the whole file. Ten color regressions failed before the change. Normalization now lies immediately before the assignment to cell styles; transparent ink/fill uses black/white with a diagnosis, partial alpha keeps the hue opaque with a diagnosis.
+- **F2, P2 confirmed (#180):** The default table projected the outer contour `#cbd5e1` as font, while cells use `#242424`. Five of eight new export cases failed before the fix. The first visible cell now supplies font/fill; mixed colors trigger `STYLE_APPROXIMATED` for `table.colors`. The exactly formatted table remains in metadata. The existing flat native table model is not extended.
+- **F3, P3 confirmed (#155):** Padding tabs could exceed the text budget only after allocation. The additional budget calculation takes `sum(columnCount - row.length)` into account before `createTableDocument`. The repro failed before the correction and passed afterwards; no factory call in the rejected case.
+- **F4, P3 checked, no further blocker (#157):** Many missing font colors consume the limited diagnosis budget. `DiagnosticCollector.finalize()` explicitly adds `DIAGNOSTICS_TRUNCATED` as a warning on truncation. No claim of lossless conversion arises and no silent bypassing of confirmation. A different prioritization would be an optional UX improvement, not an unfixed data error.
+- Further review hypotheses (Mermaid arrow variants, deliberately limited syntax, large metadata) were not adopted as confirmed defects. No general Mermaid compatibility or identical foreign layouts are claimed.
 
-## Projektionsvertrag #180
+## Projection contract #180
 
-Die Envelope-Struktur bleibt `format=sketchdraw-interop`, `version=1`, `encoding=base64-json`; ausschließlich neue draw.io-Exporte erhöhen `projection` auf `drawio-v2`. SVG/Mermaid bleiben bei ihren bestehenden Projektionen. `decodeEnvelopeWithProjection` akzeptiert nur die bekannten Format-/Versionskombinationen.
+The envelope structure remains `format=sketchdraw-interop`, `version=1`, `encoding=base64-json`; only new draw.io exports raise `projection` to `drawio-v2`. SVG/Mermaid remain with their existing projections. `decodeEnvelopeWithProjection` accepts only the known format/version combinations.
 
-`drawio-v1` wird ausschließlich mit der alten äußeren Tabellenfarbe rekonstruiert; `drawio-v2` ausschließlich mit der neuen Zellfarbe. `drawioProjectionForValidation` ist ein interner Prüfpfad, keine Option für normale Exporte. Beide vergleichen den vollständigen sichtbaren XML-Baum. Es gibt kein blindes Vertrauen in Metadaten, keinen allgemeinen Versionsfallback und keinen Versuch, externe sichtbare Änderungen durch alte Metadaten zu überschreiben.
+`drawio-v1` is reconstructed exclusively with the old outer table color; `drawio-v2` exclusively with the new cell color. `drawioProjectionForValidation` is an internal check path, not an option for normal exports. Both compare the complete visible XML tree. There is no blind trust in metadata, no general version fallback and no attempt to overwrite external visible changes with old metadata.
 
-Die Fixture `tests/unit/interop/fixtures/table-colors-v1.drawio` wurde vor der Exportänderung mit dem unveränderten v1-Exporter erzeugt. Sie enthält Tabellenzellfarben, eigene IDs/Metadaten und zwei Seiten. Regressionen prüfen v1-Restore, v2-Restore, Seitenmanipulationen, falsche/ unbekannte Version, Farbänderung bei stale Envelope, portablen Rückimport und Mischfarben.
+The fixture `tests/unit/interop/fixtures/table-colors-v1.drawio` was created before the export change with the unchanged v1 exporter. It contains table cell colors, own IDs/metadata and two pages. Regressions check v1 restore, v2 restore, page manipulations, wrong/unknown version, color change with stale envelope, portable reimport and mixed colors.
 
-## Tatsächliche Prüfungen
+## Actual checks
 
-Umgebung macOS 14.6.1 arm64, Node 22.16.0. Tests durch Codex, nicht durch Fable. Die Logs liegen lokal unter `/tmp`; Quellhashes und Ergebniszusammenfassung in `2026-11-13-interop-validation.json`.
+Environment macOS 14.6.1 arm64, Node 22.16.0. Tests run by Codex, not by Fable. The logs are stored locally under `/tmp`; source hashes and result summary in `2026-11-13-interop-validation.json`.
 
-| Prüfung | Ergebnis |
+| Check | Result |
 | --- | --- |
-| Anfängliche Interop-/Mermaid-Plattform-Units | 10 Dateien / 138 Tests bestanden. |
-| Neue Importregressionen vor Fix | 11 fehlgeschlagen, 18 bestanden; erwartetes Rot. |
-| Interop nach F1/F3-Korrektur | 10 Dateien / 149 Tests bestanden. |
-| Neue #180-Regressionen vor Fix | 5 fehlgeschlagen, 3 bestanden; erwartetes Rot. |
-| `npm run test:unit -- tests/unit/interop tests/unit/platform/mermaid-export.spec.ts` nach allen Produktfixes | 11 Dateien / 159 Tests bestanden einschließlich beider Nachreview-Regressionen; `/tmp/sketchdraw-interop-final-unit.log`. |
-| Interop-UI nach Kernfixes, vor den beiden kleinen Diagnosekorrekturen | 13/13 bestanden, 23.8 Sekunden; isolierte temporäre Playwright-Konfiguration auf Port 5187, gleiche Tests/Browser/Assertions, `/tmp/sketchdraw-interop-final-ui.log`. |
-| `npm run typecheck` | Fehlgeschlagen durch parallel bearbeitete MCP-Typabweichung `src/mcp/server.ts:39`, `DocumentConnection` gegenüber `AgentClient`; an Root übergeben. Interop-Änderungen ohne dabei gemeldete Typfehler. Root hat anschließend den korrigierten Gesamt-Typecheck und 48/48 MCP-Tests erfolgreich bestätigt; der frühere Fehlversuch bleibt als Verlauf erhalten. |
-| `git diff --check` für eigene Bereiche | Bestanden. |
+| Initial interop/Mermaid platform units | 10 files / 138 tests passed. |
+| New import regressions before fix | 11 failed, 18 passed; expected red. |
+| Interop after F1/F3 correction | 10 files / 149 tests passed. |
+| New #180 regressions before fix | 5 failed, 3 passed; expected red. |
+| `npm run test:unit -- tests/unit/interop tests/unit/platform/mermaid-export.spec.ts` after all product fixes | 11 files / 159 tests passed including both post-review regressions; `/tmp/sketchdraw-interop-final-unit.log`. |
+| Interop UI after core fixes, before the two small diagnosis corrections | 13/13 passed, 23.8 seconds; isolated temporary Playwright configuration on port 5187, same tests/browser/assertions, `/tmp/sketchdraw-interop-final-ui.log`. |
+| `npm run typecheck` | Failed due to a parallel MCP type deviation at `src/mcp/server.ts:39`, `DocumentConnection` versus `AgentClient`; handed over to Root. Interop changes without type errors reported there. Root has subsequently confirmed the corrected overall typecheck and 48/48 MCP tests successfully; the earlier failed attempt remains as history. |
+| `git diff --check` for own areas | Passed. |
 
-Windows/Linux, Installer, Veröffentlichung und allgemeine Fremdprogramm-Layouttreue wurden für diese neuen lokalen Änderungen hier nicht erneut ausgeführt. Vorhandene historische 19 Mermaid-Referenzparserfälle sind frühere Nachweise, kein neuer Lauf. Root übernimmt abschließende Gesamtprüfung und Integration.
+Windows/Linux, installers, publication and general foreign-program layout fidelity were not run again here for these new local changes. The existing historical 19 Mermaid reference parser cases are earlier evidence, not a new run. Root takes over the final overall check and integration.
 
-## Unabhängiger Folgereview und letzte Korrekturen
+## Independent follow-up review and final corrections
 
-Tatsächlicher Folgelauf `0741b543-de19-44b1-bfc6-99048bffebdf`, Modell `claude-fable-5-2`, 45 Turns, 386.089 Sekunden, `success`, `is_error: false`. Originalbericht und unveränderte CLI-Metriken: `2026-11-13-interop-fable-followup.md` / `.json`; gemeldeter Listenpreis 4.0630112 USD. Dieser gemeinsame Lauf umfasst #145/#155/#156/#180 und wird ebenfalls einmal gezählt.
+Actual follow-up run `0741b543-de19-44b1-bfc6-99048bffebdf`, model `claude-fable-5-2`, 45 turns, 386.089 seconds, `success`, `is_error: false`. Original report and unchanged CLI metrics: `2026-11-13-interop-fable-followup.md` / `.json`; reported list price 4.0630112 USD. This joint run covers #145/#155/#156/#180 and is likewise counted once.
 
-Fable fand keine Blockade in Budget, Farbnormalisierung oder Versionsprüfung. Zwei kleine bestätigte Exportdiagnosefehler wurden danach korrigiert: Gleichfarbige Hexwerte unterschiedlicher Großschreibung erzeugen keine Mischfarbenwarnung mehr; beim portablen Export nennt die Warnung den tatsächlichen Verlust (`effect: omitted`), ohne eingebettete Metadaten zu versprechen. Zwei gezielte Regressionen und die vollständige Interop-/Plattform-Unitsuite bestehen nun mit 159 Tests. Die ursprüngliche v1-Projektion bleibt unverändert. Kein dritter Fable-Lauf für diese begrenzten Nachkorrekturen behauptet. Die UI wurde vor diesen beiden Diagnosekorrekturen geprüft; Root übernimmt den abschließenden Gesamtstand.
+Fable found no blocker in budget, color normalization or version checking. Two small confirmed export diagnosis defects were then corrected: equal-colored hex values differing only in capitalization no longer produce a mixed-color warning; in the portable export the warning names the actual loss (`effect: omitted`) without promising embedded metadata. Two targeted regressions and the complete interop/platform unit suite now pass with 159 tests. The original v1 projection remains unchanged. No third Fable run is claimed for these limited follow-up corrections. The UI was checked before these two diagnosis corrections; Root takes over the final overall state.
 
-## Übergabe
+## Handover
 
-Eigene Produktdateien: `src/interop/common.ts`, `src/interop/drawio.ts`, `src/interop/export.ts`; Regressionen `tests/unit/interop/153-review.spec.ts`, `tests/unit/interop/table-export.spec.ts`, `tests/unit/interop/fixtures/table-colors-v1.drawio`. Fachliches Ergebnisupdate in #180, Kommentar 6848065693. Der getrennte Graphify-Auftrag #145 ist in `2026-11-13-graphify-audit.md` dokumentiert. Unveröffentlichte Änderungen sind noch kein Ticketabschluss.
+Own product files: `src/interop/common.ts`, `src/interop/drawio.ts`, `src/interop/export.ts`; regressions `tests/unit/interop/153-review.spec.ts`, `tests/unit/interop/table-export.spec.ts`, `tests/unit/interop/fixtures/table-colors-v1.drawio`. Factual result update in #180, comment 6848065693. The separate Graphify assignment #145 is documented in `2026-11-13-graphify-audit.md`. Unpublished changes are not yet a ticket closure.

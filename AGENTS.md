@@ -1,187 +1,187 @@
 # de.sketchdraw.io
 
-Projekt für sketchdraw.io (deutsche Version).
+Project for sketchdraw.io (German version).
 
-## Vision und Projektziel
+## Vision and project goal
 
-Diese Vision ist das verbindliche Zielbild für Produkt-, Architektur- und Implementierungsentscheidungen. Sie beschreibt die angestrebten Fähigkeiten, nicht den bereits umgesetzten Funktionsumfang.
+This vision is the binding target picture for product, architecture and implementation decisions. It describes the intended capabilities, not the functionality already implemented.
 
-Ein offener, plattformübergreifender Visual Workspace, in dem Menschen und autonome KI-Agenten gemeinsam Ideen, Softwarearchitekturen und Cloud-Infrastrukturen entwerfen, visualisieren, diskutieren und kontinuierlich weiterentwickeln – intuitiv wie Excalidraw, strukturiert wie Code und kollaborativ über dezentrale P2P-Verbindungen.
+An open, cross-platform visual workspace in which humans and autonomous AI agents jointly design, visualize, discuss and continuously further develop ideas, software architectures and cloud infrastructures – as intuitive as Excalidraw, as structured as code, and collaborative via decentralized P2P connections.
 
-Leitgedanke: *Everything you can draw, an agent can understand. Everything an agent can create, a human can edit.*
+Guiding idea: *Everything you can draw, an agent can understand. Everything an agent can create, a human can edit.*
 
-### Was wir bauen
+### What we are building
 
-Eine Desktop-Anwendung für Windows, Linux und macOS auf Basis von **Electron, Vue 3 und TypeScript**. Sechs Kernfähigkeiten:
+A desktop application for Windows, Linux and macOS based on **Electron, Vue 3 and TypeScript**. Six core capabilities:
 
-1. **Infinite Whiteboard** – Freies Zeichnen, Texte, Bilder, Shapes, Verbindungen und Container; intuitive Bedienung ähnlich Excalidraw.
-2. **Architecture & Cloud Diagrams** – Strukturierte Architekturdiagramme mit AWS-, Azure-, GCP- und generischen Komponenten. Eigene Component Sets, Widgets, Metadaten und Dokumentationslinks sind erweiterbar.
-3. **Diagram as Code** – Jedes Diagramm hat eine menschenlesbare, editierbare Syntax ähnlich Mermaid. Canvas und Quelltext sind bidirektional synchronisiert und Git-freundlich.
-4. **Agent-Native Integration** – Externe Agenten wie Claude Code, OpenAI Codex und Google Antigravity können über MCP und Skills Diagramme verstehen, erstellen, analysieren, verändern und pflegen.
-5. **Strict P2P Collaboration** – Gemeinsame Echtzeitbearbeitung über verschlüsselte Peer-to-Peer-Verbindungen, ohne zentrale Dokumentenspeicherung, Signaling- oder Relay-Server. Direkte Internetverbindungen sind unter diesen Bedingungen nicht in allen Netzwerken garantiert.
-6. **Open Interoperability** – Import und Export von draw.io-Diagrammen, SVG und weiteren offenen Formaten, mit möglichst verlustarmer Konvertierung.
+1. **Infinite whiteboard** – free drawing, text, images, shapes, connections and containers; intuitive operation similar to Excalidraw.
+2. **Architecture & cloud diagrams** – structured architecture diagrams with AWS, Azure, GCP and generic components. Own component sets, widgets, metadata and documentation links are extensible.
+3. **Diagram as code** – every diagram has a human-readable, editable syntax similar to Mermaid. Canvas and source text are bidirectionally synchronized and Git-friendly.
+4. **Agent-native integration** – external agents such as Claude Code, OpenAI Codex and Google Antigravity can understand, create, analyze, change and maintain diagrams via MCP and skills.
+5. **Strict P2P collaboration** – shared real-time editing via encrypted peer-to-peer connections, without central document storage, signaling or relay servers. Direct internet connections are not guaranteed in all networks under these conditions.
+6. **Open interoperability** – import and export of draw.io diagrams, SVG and other open formats, with conversion that is as lossless as possible.
 
-Für lokale Desktop-Dokumente ist der Agentenzugriff eine automatisch verwaltete Produktfähigkeit: Es gibt keinen Freigabe-Tab. Ein einmalig eingerichteter lokaler MCP-Client erhält Lese- und Schreibzugriff auf das aktuell geöffnete lokale Dokument; Dokumentwechsel und Neustart rotieren die private Verbindung automatisch. Browser- und P2P-Gastdokumente erhalten ohne eigene Dokumentautorität keinen lokalen MCP-Zugriff.
+For local desktop documents, agent access is an automatically managed product capability: there is no share tab. A locally set-up MCP client receives read and write access to the currently open local document; document changes and restarts rotate the private connection automatically. Browser and P2P guest documents receive no local MCP access without their own document authority.
 
-Entscheidungen und Implementierungen müssen sich an dieser Vision messen lassen (z. B. keine zentralen Server für Dokumente oder Signaling; Diagramme immer auch als Text lesbar und editierbar).
+Decisions and implementations must be measured against this vision (e.g. no central servers for documents or signaling; diagrams always also readable and editable as text).
 
-## Projektstand
+## Project status
 
-- Architektur, Sprints, gemeinsame Verträge, Build-/Testkonfiguration und installierbare Abhängigkeiten sind vorhanden. Die sechs Produktbereiche sowie die drei nativen Installer sind implementiert und auf den Zielplattformen geprüft. Release v0.1.1 ist mit drei geprüften Installern veröffentlicht; konkrete Nachweise und der Aufgabenstatus werden in GitHub gepflegt. Der aktuelle bestätigte Stand steht in GitHub und `agent-state/work-ledger.json`.
-- Stack: Electron, Vue 3, TypeScript. Bestehende Skripte: `npm run dev:browser`, `npm run dev:electron`, `npm run typecheck`, `npm run test:unit`, `npm run test:ui`, `npm run test:electron`, `npm run build`, `npm run package`. Vor Ausführung Voraussetzungen/Dateieinstiege prüfen; fehlende Implementierung bleibt eine benannte Integrationslücke.
-- Build-Lifecycle-Prüfungen laufen separat über `node --test tests/unit/*.test.mjs`; Python-Graphify-Prüfungen über `python3 -m unittest discover -s tools/tests -v`. Ein existierender Testbefehl ist kein bestandener Test.
+- Architecture, sprints, shared contracts, build / test configuration and installable dependencies are in place. The six product areas and the three native installers are implemented and verified on the target platforms. Release v0.1.1 is published with three verified installers; concrete evidence and the task status are maintained in GitHub. The currently confirmed state is in GitHub and `agent-state/work-ledger.json`.
+- Stack: Electron, Vue 3, TypeScript. Existing scripts: `npm run dev:browser`, `npm run dev:electron`, `npm run typecheck`, `npm run test:unit`, `npm run test:ui`, `npm run test:electron`, `npm run build`, `npm run package`. Before running, check prerequisites / file entry points; a missing implementation remains a named integration gap.
+- Build lifecycle checks run separately via `node --test tests/unit/*.test.mjs`; Python Graphify checks via `python3 -m unittest discover -s tools/tests -v`. An existing test command is not a passed test.
 
-## Konventionen
+## Conventions
 
-- Antworten und Kommunikation auf Deutsch; Code, Bezeichner und Commit-Messages auf Englisch.
-- Bestehenden Code-Stil und Namensgebung beibehalten.
-- Änderungen auf die jeweilige Aufgabe beschränken und vorhandene Änderungen des Nutzers erhalten.
-- Für Codeänderungen die passenden vorhandenen Prüfungen ausführen und nicht ausführbare Prüfungen offen benennen.
+- Answers and communication in German; code, identifiers and commit messages in English.
+- Keep the existing code style and naming.
+- Limit changes to the respective task and preserve the user's existing changes.
+- For code changes run the matching existing checks and name checks that cannot be run as open items.
 
-## Verantwortlichkeiten und Scrum-Zusammenarbeit
+## Responsibilities and Scrum collaboration
 
-### Design System: verbindliche Nutzung und Pflege
+### Design system: binding use and maintenance
 
-Alle UI-Komponenten des Renderers liegen im Design System unter `src/renderer/design-system/`, geordnet nach Atomic Design. Die ausführliche Anleitung steht in `docs/design-system/README.md`, das Verzeichnis aller Komponenten mit Props, Events, Slots und Methoden in `docs/design-system/manifest.md` (wird erzeugt, nicht von Hand bearbeiten).
+All UI components of the renderer are located in the design system under `src/renderer/design-system/`, ordered according to Atomic Design. The detailed guide is in `docs/design-system/README.md`, the directory of all components with props, events, slots and methods in `docs/design-system/manifest.md` (generated, do not edit by hand).
 
-| Ebene | Ordner | Inhalt | Darf verwenden |
+| Level | Folder | Content | May use |
 | --- | --- | --- | --- |
-| Atoms | `atoms/` | Kleinste Bausteine aus HTML und Tokens: `AppButton`, `AppIconButton`, `AppTextField`, `AppTextarea`, `AppFieldLabel`, `AppKbd`, `AppSwitch`, `AppIcon`, `ConnectorMarkerIcon` | Tokens, andere Atoms |
-| Molecules | `molecules/` | Wenige Atoms mit einer Aufgabe, ohne Anwendungszustand: `AppSelect`, `AppDatePicker`, `ColorPicker`, `ColorPalette`, `TaskCard`, Canvas-Teile | Atoms |
-| Organisms | `organisms/` | Eigenständige Abschnitte der Oberfläche mit Zugriff auf den Store: Leisten, Menüs, Panels, Dialoge, Zeichenfläche | Atoms, Molecules, andere Organisms |
-| Templates | `templates/` | Anordnung von Organisms ohne eigenen Inhalt: `WorkspaceLayout`, `WorkspacePanels` | alles darunter |
-| Pages | `pages/` | Template mit echtem Anwendungszustand: `WorkspacePage` | alles darunter |
+| Atoms | `atoms/` | Smallest building blocks from HTML and tokens: `AppButton`, `AppIconButton`, `AppTextField`, `AppTextarea`, `AppFieldLabel`, `AppKbd`, `AppSwitch`, `AppIcon`, `ConnectorMarkerIcon` | Tokens, other atoms |
+| Molecules | `molecules/` | A few atoms with one task, without application state: `AppSelect`, `AppDatePicker`, `ColorPicker`, `ColorPalette`, `TaskCard`, canvas parts | Atoms |
+| Organisms | `organisms/` | Self-contained sections of the interface with access to the store: bars, menus, panels, dialogs, drawing surface | Atoms, molecules, other organisms |
+| Templates | `templates/` | Arrangement of organisms without own content: `WorkspaceLayout`, `WorkspacePanels` | everything below |
+| Pages | `pages/` | Template with real application state: `WorkspacePage` | everything below |
 
-- **Vor jeder UI-Arbeit zuerst nachsehen:** `docs/design-system/manifest.md` lesen oder Storybook starten (`npm run storybook`, Port 6006). Vorhandene Komponenten verwenden und erweitern; keine zweite Schaltfläche, kein zweites Eingabefeld, kein zweiter Dialog neben den vorhandenen.
-- **Grundbausteine statt rohem HTML:** Textschaltflächen mit `AppButton` (`intent`: `neutral`, `primary`, `danger`), Symbolschaltflächen mit `AppIconButton` (`icon`, `label` als zugänglicher Name), einzeilige Eingaben mit `AppTextField`, mehrzeilige mit `AppTextarea`, Beschriftungen mit `AppFieldLabel`, Tastenhinweise mit `AppKbd`, sofort wirkende Ein/Aus-Einstellungen mit `AppSwitch`. Handgeschriebene `class="sd-btn"`-, `sd-icon-btn`-, `sd-input`- und `sd-textarea`-Elemente sind Altbestand: Ihre Zahl ist im Test festgeschrieben und darf nur sinken.
-- **Neue Komponente anlegen:** Ebene nach der Tabelle wählen; Datei `<Name>.vue` in den Ordner der Ebene; erste Zeile `<!-- @component Ein bis zwei Sätze: was sie ist und wann man sie verwendet. -->`; Props, Events und Slots mit `/** … */` beschreiben; in `src/renderer/design-system/index.ts` eintragen; `<Name>.stories.ts` daneben mit den wichtigen Zuständen; `npm run design-system:manifest` ausführen und das Ergebnis mit einchecken.
-- **Varianten typisiert:** Aussehensvarianten eines Atoms stehen als `cva`-Tabelle in einer `*.variants.ts` daneben (Beispiel `atoms/button.variants.ts`) und sind als Prop typisiert. Keine frei zusammengesetzten Klassennamen, keine neuen Einzelklassen für eine weitere Farbe oder Größe.
-- **Tokens statt fester Werte:** Farben, Abstände, Radien, Schrift und Höhen kommen aus `src/renderer/styles/tokens.css`; gemeinsame Klassen aus `src/renderer/styles/base.css`. Ein fehlender Wert wird als Token ergänzt, nicht in der Komponente fest eingetragen.
-- **Abhängigkeitsrichtung:** Eine Ebene importiert nur aus den Ebenen davor. Atoms und Molecules lesen den Store nicht (`use-whiteboard`, `@/renderer/state/…`); wer den Store braucht, ist ein Organism. Importe über den Alias, z. B. `@/renderer/design-system/atoms/AppButton.vue`.
-- **Prüfung:** `tests/unit/renderer/design-system.spec.ts` prüft Ebenen, Index, Beschreibung, Abhängigkeitsrichtung, Stories, aktuelles Manifest und den Altbestand roher Grundelemente. Schlägt der Test fehl, wird die Komponente angepasst, nicht die Regel. `npm run build:storybook` muss durchlaufen.
-- **Änderungen an bestehenden Komponenten:** Story und Manifest im selben Commit nachziehen. Wird eine Komponente verschoben oder umbenannt, die Pfade in dieser Datei, in `CLAUDE.md` und in `docs/design-system/README.md` mitpflegen.
+- **Always look first before any UI work:** read `docs/design-system/manifest.md` or start Storybook (`npm run storybook`, port 6006). Use and extend existing components; no second button, no second input field, no second dialog next to the existing ones.
+- **Base building blocks instead of raw HTML:** text buttons with `AppButton` (`intent`: `neutral`, `primary`, `danger`), icon buttons with `AppIconButton` (`icon`, `label` as the accessible name), single-line inputs with `AppTextField`, multi-line with `AppTextarea`, labels with `AppFieldLabel`, keyboard hints with `AppKbd`, immediately effective on/off settings with `AppSwitch`. Hand-written `class="sd-btn"`, `sd-icon-btn`, `sd-input` and `sd-textarea` elements are legacy: their number is fixed in a test and may only decrease.
+- **Create a new component:** choose the level according to the table; file `<Name>.vue` in the folder of the level; first line `<!-- @component One to two sentences: what it is and when to use it. -->`; describe props, events and slots with `/** … */`; register in `src/renderer/design-system/index.ts`; `<Name>.stories.ts` next to it with the important states; run `npm run design-system:manifest` and check in the result.
+- **Typed variants:** appearance variants of an atom are in a `cva` table in a `*.variants.ts` next to it (example `atoms/button.variants.ts`) and are typed as a prop. No freely composed class names, no new individual classes for another color or size.
+- **Tokens instead of fixed values:** colors, spacing, radii, typography and heights come from `src/renderer/styles/tokens.css`; shared classes from `src/renderer/styles/base.css`. A missing value is added as a token, not hard-coded in the component.
+- **Dependency direction:** a level imports only from the levels above it. Atoms and molecules do not read the store (`use-whiteboard`, `@/renderer/state/…`); whoever needs the store is an organism. Imports via the alias, e.g. `@/renderer/design-system/atoms/AppButton.vue`.
+- **Check:** `tests/unit/renderer/design-system.spec.ts` checks levels, index, description, dependency direction, stories, the current manifest and the legacy stock of raw base elements. If the test fails, the component is adapted, not the rule. `npm run build:storybook` must run through.
+- **Changes to existing components:** adjust story and manifest in the same commit. If a component is moved or renamed, maintain the paths in this file, in `CLAUDE.md` and in `docs/design-system/README.md`.
 
-### Verbindliche Wiederverwendung von UI-Komponenten
+### Binding reuse of UI components
 
-- **Auswahl-Dropdowns immer als Custom-Komponente:** Für neue und geänderte Auswahlfelder `src/renderer/design-system/molecules/AppSelect.vue` verwenden. Keine nativen `<select>`- oder `<datalist>`-Menüs im Renderer und keine zweite Select-Implementierung anlegen. Bestehende Custom-Aktionsmenüs mit `menu`/`menuitem` bleiben Aktionsmenüs; sie sind keine Formularauswahl.
-- **AppSelect-Vertrag:** `modelValue` ist ein String; `options` enthält `{ value, label, disabled? }`, `label` ist die zugängliche Feldbeschriftung. Änderungen über `update:modelValue` verarbeiten. Platzhalter mit `placeholder`, kompakte Eigenschaftenfelder mit `compact`; freie Texteingabe mit Vorschlägen über `editable` und bei Bedarf `maxlength`. Zahlen, `null` und Fachtypen am Aufrufer ausdrücklich umwandeln. Modellwert und angezeigter Text dürfen nicht verwechselt werden.
-- **Gemeinsame Popover-Positionierung:** `src/renderer/design-system/composables/use-anchored-popover.ts` verwenden. Dropdowns müssen im aktiven Light-/Dark-Theme, in scrollenden Seitenleisten und innerhalb modaler Dialoge sichtbar und bedienbar bleiben. Tastatur (Pfeile, Enter, Escape, Tab), Fokus, deaktivierte Optionen und kleine Viewports bei Änderungen mitprüfen. Keine versteckten nativen Auswahlfelder als Testumgehung; Browser-Tests klicken Combobox und Option.
-- **Gemeinsame App-Dialoge:** `src/renderer/design-system/organisms/AppDialog.vue` wird einmal in `src/renderer/design-system/pages/WorkspacePage.vue` eingebunden und über `store.state.dialog` gesteuert. Hilfe, ungespeicherte Änderungen und Speicherkonflikte dort wiederverwenden bzw. erweitern, nicht als parallele Dialogkopie implementieren. Der Zustandsvertrag liegt in `src/renderer/state/contract.ts`, die Aktionen in `src/renderer/state/whiteboard.ts`.
-- **Spezialisierte Formulardialoge:** Einstellungen liegen in `src/renderer/design-system/organisms/SettingsDialog.vue`, die Verwaltung der Plugin-Profile in `src/renderer/design-system/organisms/ProfileDialog.vue`, Web-Einbettungen in `src/renderer/design-system/organisms/WebEmbedDialog.vue`, Ressourcenkarten in `src/renderer/design-system/organisms/ResourceCardEditor.vue`, Aufgabenformulare in `src/renderer/design-system/organisms/TaskBoard.vue`. Diese bestehenden Komponenten für ihren jeweiligen Zweck verwenden. `AppDialog.vue` ist kein allgemeiner Slot-Wrapper für beliebige Formulare. Modale Dialoge behalten `<dialog>.showModal()`, beschriftete Überschrift, Fokusführung und Fokusrückgabe; dafür auch `src/renderer/lib/focus.ts` nutzen.
-- **Weitere gemeinsame Eingaben:** Farben mit `src/renderer/design-system/molecules/ColorPicker.vue`, Kalender mit `src/renderer/design-system/molecules/AppDatePicker.vue`, Symbole mit `src/renderer/design-system/atoms/AppIcon.vue`. Gestaltung über die Tokens in `src/renderer/styles/tokens.css` und gemeinsame Klassen in `src/renderer/styles/base.css`; keine kopierten Einzellösungen oder fest dunklen Menüs im hellen Theme.
+- **Selection dropdowns always as a custom component:** for new and changed selection fields use `src/renderer/design-system/molecules/AppSelect.vue`. No native `<select>` or `<datalist>` menus in the renderer and no second select implementation. Existing custom action menus with `menu`/`menuitem` remain action menus; they are not a form selection.
+- **AppSelect contract:** `modelValue` is a string; `options` contains `{ value, label, disabled? }`, `label` is the accessible field label. Handle changes via `update:modelValue`. Placeholders with `placeholder`, compact property fields with `compact`; free text input with suggestions via `editable` and, if needed, `maxlength`. Convert numbers, `null` and domain types explicitly at the caller. Model value and displayed text must not be confused.
+- **Shared popover positioning:** use `src/renderer/design-system/composables/use-anchored-popover.ts`. Dropdowns must remain visible and operable in the active light / dark theme, in scrolling side bars and inside modal dialogs. Check keyboard (arrows, Enter, Escape, Tab), focus, disabled options and small viewports on changes. No hidden native selection fields as a test workaround; browser tests click the combobox and option.
+- **Shared app dialogs:** `src/renderer/design-system/organisms/AppDialog.vue` is included once in `src/renderer/design-system/pages/WorkspacePage.vue` and controlled via `store.state.dialog`. Reuse or extend help, unsaved changes and save conflicts there; do not implement a parallel dialog copy. The state contract is in `src/renderer/state/contract.ts`, the actions in `src/renderer/state/whiteboard.ts`.
+- **Specialized form dialogs:** settings are in `src/renderer/design-system/organisms/SettingsDialog.vue`, management of plugin profiles in `src/renderer/design-system/organisms/ProfileDialog.vue`, web embeddings in `src/renderer/design-system/organisms/WebEmbedDialog.vue`, resource cards in `src/renderer/design-system/organisms/ResourceCardEditor.vue`, task forms in `src/renderer/design-system/organisms/TaskBoard.vue`. Use these existing components for their respective purpose. `AppDialog.vue` is not a general slot wrapper for arbitrary forms. Modal dialogs keep `<dialog>.showModal()`, a labeled heading, focus management and focus return; also use `src/renderer/lib/focus.ts` for this.
+- **Further shared inputs:** colors with `src/renderer/design-system/molecules/ColorPicker.vue`, calendar with `src/renderer/design-system/molecules/AppDatePicker.vue`, symbols with `src/renderer/design-system/atoms/AppIcon.vue`. Styling via the tokens in `src/renderer/styles/tokens.css` and shared classes in `src/renderer/styles/base.css`; no copied one-off solutions or permanently dark menus in the light theme.
 
-Die Zusammenarbeit von Claude Code, Google Antigravity und OpenAI Codex folgt dieser verbindlichen Rollenverteilung:
+The collaboration of Claude Code, Google Antigravity and OpenAI Codex follows this binding division of roles:
 
-| Agent | Verantwortungsbereich | Zugehörige Fachlabels |
+| Agent | Area of responsibility | Associated specialist labels |
 | --- | --- | --- |
-| **OpenAI Codex** | Architektur, Scrum-Koordination der Zusammenarbeit aller drei Agenten und Gesamtverantwortung für Testing | `architecture`, `testing` |
-| **Claude Code** | Frontend-Design und Frontend-Implementierung: UI/UX, Vue-Komponenten, Styling, Interaktionen, Accessibility und zugehörige Frontend-Tests gemäß `CLAUDE.md` | `ui` |
-| **Google Antigravity** | Entwurf und Implementierung von Geschäfts- und Anwendungslogik, APIs und Integrationsschnittstellen, Identity and Access Management sowie Infrastruktur, CI/CD und Deployment innerhalb der vereinbarten Architektur | `logic`, `interface`, `iam`, `devops` |
+| **OpenAI Codex** | Architecture, Scrum coordination of the collaboration of all three agents and overall responsibility for testing | `architecture`, `testing` |
+| **Claude Code** | Frontend design and frontend implementation: UI / UX, Vue components, styling, interactions, accessibility and associated frontend tests according to `CLAUDE.md` | `ui` |
+| **Google Antigravity** | Design and implementation of business and application logic, APIs and integration interfaces, identity and access management as well as infrastructure, CI / CD and deployment within the agreed architecture | `logic`, `interface`, `iam`, `devops` |
 
-### Verantwortung von Codex
+### Responsibility of Codex
 
-- **Architektur:** Systemstruktur, Modulgrenzen, übergreifende technische Entscheidungen und Architekturprüfungen verantworten. Schnittstellenverträge gemeinsam mit Antigravity und Claude Code abstimmen; die Implementierung der Schnittstellen liegt bei Antigravity, ihre Frontend-Anbindung bei Claude Code. Entscheidungen und Auswirkungen auf die Produktvision im Issue dokumentieren.
-- **Scrum-Koordination:** Die Zusammenarbeit von Claude Code, Antigravity und Codex organisieren. Auf Grundlage der Nutzerziele und Prioritäten das Backlog strukturieren, Sprintziele und Arbeitspakete planen, Zuständigkeiten und Abhängigkeiten klären, Fortschritt und Blockaden verfolgen sowie Reviews und Retrospektiven koordinieren. Akzeptanzkriterien und die Definition of Done im jeweiligen Issue festhalten.
-- **Testing:** Teststrategie, angemessene Testabdeckung, Integrationstests, End-to-End-Tests und Regressionstests verantworten. Bereichsspezifische Tests der implementierenden Agenten koordinieren und ihre Nachweise prüfen. Testergebnisse, verbleibende Prüflücken und den geprüften Stand in GitHub dokumentieren; der Ticketabschluss richtet sich nach den unten definierten Abschlussbedingungen.
+- **Architecture:** own the system structure, module boundaries, cross-cutting technical decisions and architecture reviews. Coordinate interface contracts jointly with Antigravity and Claude Code; the implementation of the interfaces lies with Antigravity, their frontend connection with Claude Code. Document decisions and effects on the product vision in the issue.
+- **Scrum coordination:** organize the collaboration of Claude Code, Antigravity and Codex. Based on the user goals and priorities, structure the backlog, plan sprint goals and work packages, clarify responsibilities and dependencies, track progress and blockers, and coordinate reviews and retrospectives. Record acceptance criteria and the definition of done in the respective issue.
+- **Testing:** own the test strategy, adequate test coverage, integration tests, end-to-end tests and regression tests. Coordinate the area-specific tests of the implementing agents and check their evidence. Document test results, remaining test gaps and the checked state in GitHub; the closing of the ticket follows the closing conditions defined below.
 
-### Zusammenarbeit und Übergaben
+### Coordination and handovers
 
-- Codex koordiniert den Gesamtstatus; jede Aufgabe erhält im Issue einen verantwortlichen Agenten, einen abgegrenzten Umfang, Akzeptanzkriterien und passende Fachlabels. Bereichsübergreifende Aufgaben in verknüpfte Teilaufgaben mit klarer Zuständigkeit aufteilen.
-- Claude Code und Antigravity implementieren ihre Bereiche und liefern die dazugehörigen Tests und Prüfnachweise. Codex trägt die Gesamtverantwortung für Testing; das entbindet die implementierenden Agenten nicht von der Prüfung ihrer eigenen Änderungen.
-- Claude Code trifft UI/UX- und Gestaltungsentscheidungen innerhalb der vereinbarten Architektur eigenständig und dokumentiert sie im Issue; Auswirkungen auf gemeinsame Verträge oder Architekturgrenzen werden mit Codex und den betroffenen Agenten abgestimmt.
-- Vor Änderungen an gemeinsamen Dateien, Schnittstellen oder Architekturgrenzen Zuständigkeit und Auswirkungen im Issue abstimmen. Parallele Arbeit auf getrennte Bereiche begrenzen und fremde Änderungen erhalten.
-- Bei Übergaben erledigte Änderungen, Datei-/Branch-/Commit-/PR-Referenzen, Testergebnisse, offene Punkte, Blocker und den nächsten konkreten Schritt im Issue kommentieren. Der übernehmende Agent liest den aktuellen Stand vor der Fortsetzung.
-- Codex führt die Ergebnisse zusammen, prüft die Architekturkonformität und die Testnachweise gegen die Akzeptanzkriterien und hält den Gesamtstatus aktuell. Offene Befunde werden dem zuständigen Agenten als verknüpfte Aufgabe zurückgegeben.
-- Für die laufende Umsetzung hat der Nutzer am 17.10.2026 Codex ausdrücklich zur vorübergehenden Übernahme offener Implementierung und Release-Korrekturen autorisiert, solange externe Kontingente die anderen Agenten begrenzen. Die reguläre Rollenverteilung bleibt bestehen. Zuständiger Agent und tatsächlich ausführendes Tool werden getrennt in Issue und Arbeitsledger erfasst. Auf zusätzlichen Nutzerwunsch wurden auch Claude-Modelle über Antigravity verwendet; erneute Limits werden als solche dokumentiert.
+- Codex coordinates the overall status; every task receives in the issue a responsible agent, a delimited scope, acceptance criteria and matching specialist labels. Split cross-area tasks into linked subtasks with clear responsibility.
+- Claude Code and Antigravity implement their areas and deliver the associated tests and test evidence. Codex carries the overall responsibility for testing; this does not release the implementing agents from checking their own changes.
+- Claude Code makes UI / UX and design decisions independently within the agreed architecture and documents them in the issue; effects on shared contracts or architecture boundaries are coordinated with Codex and the affected agents.
+- Before changes to shared files, interfaces or architecture boundaries, coordinate responsibility and effects in the issue. Limit parallel work to separate areas and preserve foreign changes.
+- On handovers, comment in the issue on completed changes, file / branch / commit / PR references, test results, open items, blockers and the next concrete step. The taking-over agent reads the current state before continuing.
+- Codex reconciles the results, checks architecture conformance and the test evidence against the acceptance criteria and keeps the overall status current. Open findings are returned to the responsible agent as a linked task.
+- For the ongoing implementation, on 17.10.2026 the user expressly authorized Codex to temporarily take over open implementation and release corrections, as long as external quotas limit the other agents. The regular division of roles remains in place. The responsible agent and the tool actually executing are recorded separately in the issue and work ledger. At the user's additional request, Claude models were also used via Antigravity; renewed limits are documented as such.
 
-### Bedenken und Architektur-Research
+### Concerns and architecture research
 
-- Claude Code und Antigravity sollen Architekturentwürfe und ihre Aufgaben kritisch prüfen und konkrete Bedenken früh äußern: betroffene Anforderung, Fehlerfall, Auswirkung, Alternative und vorgeschlagene Prüfung. Ein fehlender Einwand ist keine bestätigte Freigabe.
-- Codex nimmt jeden materiellen Einwand mit Quellen-/Ticketreferenz in `docs/concerns.md` auf, untersucht ihn im Architektur-Research und dokumentiert Entscheidung, Begründung, Verantwortlichen und erforderlichen Prüfnachweis. Offene oder verworfene Einwände bleiben nachvollziehbar.
-- Vor paralleler Implementierung gemeinsame Verträge abgleichen. Externe Berichte in `docs/reviews/` referenzieren; interne Codex-Reviews nicht als Beiträge von Claude Code oder Antigravity ausgeben. Tatsächlich verwendetes Werkzeug, Modell und Modus erfassen.
+- Claude Code and Antigravity should critically review architecture drafts and their tasks and voice concrete concerns early: requirement concerned, error case, impact, alternative and proposed check. A missing objection is not a confirmed approval.
+- Codex takes every material objection with source / ticket reference into `docs/concerns.md`, examines it in architecture research and documents decision, rationale, responsible party and the required test evidence. Open or rejected objections remain traceable.
+- Before parallel implementation, reconcile shared contracts. Reference external reports in `docs/reviews/`; do not present internal Codex reviews as contributions of Claude Code or Antigravity. Record the actually used tool, model and mode.
 
-## Verbindlicher GitHub-Issue-Workflow
+## Binding GitHub issue workflow
 
 Repository: `J-ARTS/de.sketchdraw.io`
 
 Tickets: https://github.com/J-ARTS/de.sketchdraw.io/issues
 
-- Jede Aufgabe und jeder Bug muss als GitHub-Issue erfasst sein. Vor Beginn der Umsetzung nach einem passenden bestehenden Issue suchen und dieses weiterführen; andernfalls ein Issue anlegen. Einzelne Arbeitsschritte derselben Aufgabe gehören in dessen Checkliste und Kommentare.
-- Auch außerhalb des aktuellen Umfangs entdeckte Bugs als eigene Issues mit dem Ursprungsticket verlinken. Ihre Erfassung erweitert nicht automatisch den Umsetzungsumfang.
-- Ein Issue enthält Ziel bzw. Fehlerbeschreibung, Umfang, überprüfbare Akzeptanzkriterien und passende Labels. Bugs zusätzlich mit Reproduktionsschritten, erwartetem und tatsächlichem Verhalten sowie relevanter Umgebung dokumentieren.
-- Das Issue bei Arbeitsbeginn, wesentlichen Fortschritten, Entscheidungen, Blockaden, Testergebnissen, Übergaben und Abschluss kommentieren. Kommentare sollen konkrete Ergebnisse und nächste Schritte enthalten.
-- Branches, Commits und Pull Requests dem Issue zuordnen. Bei neuen Branches das Muster `codex/<issue-nummer>-<kurzbeschreibung>` verwenden; Issue-Referenzen in Commit-Messages und PR-Beschreibungen aufnehmen.
-- Ist GitHub vorübergehend nicht erreichbar, fehlende Issue-Anlagen und Updates lokal festhalten und die Synchronisation als ausstehend melden. Nach Wiederherstellung zuerst nach bereits angelegten Einträgen suchen, dann nachtragen; einen unbestätigten Schreibvorgang nicht blind wiederholen.
+- Every task and every bug must be recorded as a GitHub issue. Before starting implementation, search for a matching existing issue and continue it; otherwise create an issue. Individual work steps of the same task belong in its checklist and comments.
+- Bugs discovered outside the current scope are recorded as their own issues linked to the originating ticket. Recording them does not automatically extend the implementation scope.
+- An issue contains goal or bug description, scope, verifiable acceptance criteria and matching labels. Additionally document bugs with reproduction steps, expected and actual behavior, and relevant environment.
+- Comment on the issue at work start, significant progress, decisions, blockers, test results, handovers and closure. Comments should contain concrete results and next steps.
+- Associate branches, commits and pull requests with the issue. For new branches use the pattern `codex/<issue-number>-<short-description>`; include issue references in commit messages and PR descriptions.
+- If GitHub is temporarily unreachable, record missing issue creations and updates locally and report the synchronization as pending. After restoration, first search for already created entries, then add the missing ones; do not blindly repeat an unconfirmed write.
 
-### Fachlabels
+### Specialist labels
 
-Jedes Ticket erhält mindestens eines der folgenden Labels; bei mehreren betroffenen Bereichen mehrere vergeben. Vorhandene Labels wiederverwenden und fehlende anlegen. Unabhängige Labels anderer Beteiligter erhalten.
+Every ticket receives at least one of the following labels; with several affected areas, assign several. Reuse existing labels and create missing ones. Keep independent labels of other participants.
 
-| Label | Verwendung |
+| Label | Use |
 | --- | --- |
-| `ui` | Visuelle Gestaltung, Layout, Komponenten und Nutzerinteraktion |
-| `architecture` | Systemstruktur, Modulgrenzen und technische Grundentscheidungen |
-| `logic` | Geschäftslogik, Berechnungen und Anwendungsverhalten |
-| `interface` | APIs, Datenverträge und Integrationsschnittstellen |
-| `devops` | Infrastruktur, Konfiguration, CI/CD und Deployment |
-| `testing` | Tests, Testinfrastruktur, Abdeckung und Qualitätssicherung |
-| `iam` | Identity and Access Management: Anmeldung, Identitäten, Rollen und Berechtigungen |
+| `ui` | Visual design, layout, components and user interaction |
+| `architecture` | System structure, module boundaries and basic technical decisions |
+| `logic` | Business logic, calculations and application behavior |
+| `interface` | APIs, data contracts and integration interfaces |
+| `devops` | Infrastructure, configuration, CI / CD and deployment |
+| `testing` | Tests, test infrastructure, coverage and quality assurance |
+| `iam` | Identity and access management: sign-in, identities, roles and permissions |
 
-Für Bugs zusätzlich `bug`, für neue Funktionen `enhancement` und für Dokumentationsaufgaben `documentation` verwenden. `testing` beschreibt einen betroffenen Aufgabenbereich; die Pflicht zur Prüfung und Ergebnisdokumentation gilt für alle Tickets.
+For bugs additionally use `bug`, for new features `enhancement` and for documentation tasks `documentation`. `testing` describes an affected task area; the obligation to check and document results applies to all tickets.
 
-### Aktuellen Arbeitsstand pflegen
+### Maintaining the current work status
 
-GitHub ist die maßgebliche, dauerhafte Quelle für den Aufgabenstatus. Chatverlauf oder lokaler Agentenspeicher allein reichen nicht aus.
+GitHub is the authoritative, lasting source for the task status. Chat history or the local agent memory alone are not sufficient.
 
-- Im Issue-Text einen Abschnitt `Aktueller Arbeitsstand` pflegen: Status, verantwortlicher Agent oder Bearbeiter, zuletzt bestätigtes Ergebnis, offene Checkliste, Blocker und Abhängigkeiten, relevante Datei-/Branch-/Commit-/PR-/Artefaktreferenzen sowie ein konkreter nächster Schritt. Lokale, noch nicht veröffentlichte Änderungen ausdrücklich kennzeichnen.
-- Bei jeder wesentlichen Änderung sowohl diesen Überblick aktualisieren als auch einen neuen Kommentar für die Historie hinterlassen. Frühere Ergebnisse nicht rückwirkend umschreiben; Korrekturen nachvollziehbar ergänzen.
-- Vor Wiederaufnahme oder Übergabe Issue-Text, Status, Labels, aktuelle Kommentare und verknüpfte Änderungen lesen. Den tatsächlichen Datei- und Git-Stand abgleichen, bevor auf früheren Ergebnissen aufgebaut wird.
-- Vor dem Aktualisieren des Issue-Texts den neuesten Stand lesen und Beiträge anderer Beteiligter erhalten. Bei widersprüchlichem Stand erst abgleichen, nicht mit einem älteren Snapshot überschreiben.
-- Bei paralleler Arbeit Zuständigkeiten, betroffene Ressourcen und Teilaufgaben im Issue dokumentieren. Delegierte Arbeit vor dem Start mit Rolle, begrenztem Umfang und erwartetem Ergebnis erfassen; aktive, blockierte und abgeschlossene Teilaufgaben unterscheiden. Ergebnisse erst nach Prüfung als bestätigt übernehmen.
-- Eine verantwortliche Instanz koordiniert den Gesamtstatus und den Abschluss des Issues. Subagenten melden ihre Teilaufgaben zurück und schließen das gemeinsame Ticket nicht selbstständig.
-- Vor dem Beenden einer Sitzung oder einer Übergabe muss das Issue ohne den bisherigen Chat fortsetzbar sein. Offene Arbeit, ausstehende Synchronisation, fehlgeschlagene Prüfungen und der nächste Schritt dürfen nicht nur im Chat stehen.
+- In the issue text maintain a section `Aktueller Arbeitsstand` (Current work status): status, responsible agent or editor, last confirmed result, open checklist, blockers and dependencies, relevant file / branch / commit / PR / artifact references and a concrete next step. Explicitly mark local, not yet published changes.
+- With every significant change, update this overview and also leave a new comment for the history. Do not retroactively rewrite earlier results; document corrections in a traceable way.
+- Before resuming or handing over, read the issue text, status, labels, current comments and linked changes. Reconcile the actual file and Git state before building on earlier results.
+- Before updating the issue text, read the latest state and preserve the contributions of other participants. On conflicting state, reconcile first; do not overwrite with an older snapshot.
+- In parallel work, document responsibilities, affected resources and subtasks in the issue. Record delegated work before starting with role, limited scope and expected result; distinguish active, blocked and completed subtasks. Accept results as confirmed only after checking.
+- A responsible instance coordinates the overall status and the closing of the issue. Subagents report their subtasks back and do not close the shared ticket on their own.
+- Before ending a session or a handover, the issue must be continuable without the previous chat. Open work, pending synchronization, failed checks and the next step must not exist only in the chat.
 
-| Arbeitsstatus | GitHub-Zustand und Statuslabel |
+| Work status | GitHub state and status label |
 | --- | --- |
-| Geplant | Offen, ohne aktives Statuslabel |
-| In Arbeit | Offen, `status: in-progress` |
-| Blockiert | Offen, `status: blocked`; Ursache und Bedingung zur Fortsetzung dokumentieren |
-| Review / Integration ausstehend | Offen, `status: review` |
-| Erledigt | Geschlossen als abgeschlossen; aktive Statuslabels entfernen |
+| Planned | Open, without an active status label |
+| In progress | Open, `status: in-progress` |
+| Blocked | Open, `status: blocked`; document cause and condition for continuation |
+| Review / integration pending | Open, `status: review` |
+| Done | Closed as completed; remove active status labels |
 
-Es gilt höchstens eines der drei Statuslabels gleichzeitig. Bei Statuswechseln nur die bisherigen Statuslabels entfernen, nicht die Fachlabels. Eine Blockade oder das Ende einer Sitzung ist kein Abschluss. Ein Issue erst schließen, wenn die Akzeptanzkriterien erfüllt, die erforderlichen Prüfungen dokumentiert und Repository-Änderungen im Zielbranch integriert sind. Diese Abschlussbedingung erteilt für sich genommen keine Erlaubnis zum Committen, Pushen oder Mergen. Bei Rückfällen wieder öffnen oder einen verknüpften Folgefehler erfassen. Verworfene Aufgaben oder Duplikate mit Begründung schließen, ohne sie als erfolgreich umgesetzt auszugeben.
+At most one of the three status labels may be set at a time. On status changes, remove only the previous status labels, not the specialist labels. A blockage or the end of a session is not a closure. Close an issue only when the acceptance criteria are met, the required checks are documented and repository changes are integrated into the target branch. This closing condition does not by itself grant permission to commit, push or merge. On regressions, reopen or record a linked follow-up error. Close discarded tasks or duplicates with a reason, without presenting them as successfully implemented.
 
-### Abschlussreife Tickets direkt in GitHub schließen
+### Closing ready tickets directly in GitHub
 
-- Nach wesentlichen Fortschritten, bestätigten Prüfungen und der Integration sowie vor Sitzungsende die offenen GitHub-Issues des bearbeiteten Projektumfangs aktiv auf Abschlussreife prüfen.
-- Sind Akzeptanzkriterien erfüllt, erforderliche Prüfungen dokumentiert und Änderungen im Zielbranch integriert, das Ticket ohne weitere Aufforderung **direkt in GitHub als abgeschlossen schließen** (`state: closed`, `state_reason: completed` bzw. `gh issue close --reason completed`). Der tatsächliche GitHub-Zustand ist maßgeblich; eine lokale Markierung oder Chatnachricht ersetzt den Abschluss nicht.
-- Vor dem Schließen den neuesten Issue-Stand lesen, den Abschnitt `Aktueller Arbeitsstand` aktualisieren und einen Abschlusskommentar mit Ergebnis, Testnachweisen und Commit-/PR-/Artefaktreferenzen hinterlassen. Aktive Statuslabels entfernen, Fachlabels erhalten und den bestätigten Abschluss im Arbeitsledger und Graphify nachführen. Codex koordiniert gemeinsame Tickets; Subagenten melden ihre Abnahme zurück.
-- Fehlen Abschlussbedingungen, das Ticket offen halten und den konkreten fehlenden Nachweis, Blocker oder nächsten Schritt dokumentieren. Veraltete Statusangaben nach dem Abgleich berichtigen.
+- After significant progress, confirmed checks and integration, and before the end of a session, actively check the open GitHub issues of the processed project scope for closing readiness.
+- If the acceptance criteria are met, the required checks are documented and changes are integrated into the target branch, **close the ticket directly in GitHub as completed** without further request (`state: closed`, `state_reason: completed` or `gh issue close --reason completed`). The actual GitHub state is authoritative; a local marker or chat message does not replace the closure.
+- Before closing, read the latest issue state, update the section `Aktueller Arbeitsstand`, and leave a closing comment with result, test evidence and commit / PR / artifact references. Remove active status labels, keep specialist labels, and carry the confirmed closure into the work ledger and Graphify. Codex coordinates shared tickets; subagents report their acceptance back.
+- If closing conditions are missing, keep the ticket open and document the concrete missing evidence, blocker or next step. Correct outdated status information after reconciliation.
 
-### Fortschritt und Testergebnisse als Kommentare
+### Progress and test results as comments
 
-Jeder Testbericht nennt die geprüfte Änderung bzw. Revision, die Prüfung oder den ausgeführten Befehl, die relevante Umgebung, das tatsächliche Ergebnis und verfügbare Belege. Bestandene, fehlgeschlagene und nicht ausgeführte Prüfungen getrennt ausweisen. Nicht ausgeführte Prüfungen mit Grund und verbleibender Prüflücke dokumentieren; ein gestarteter oder geplanter Test ist kein bestandener Test. Nach relevanten Änderungen betroffene Prüfungen erneut ausführen; frühere Ergebnisse gelten nur für ihren geprüften Stand. Für reine Dokumentationsänderungen passende Inhalts- und Formatprüfungen festhalten.
+Every test report names the checked change or revision, the check or the executed command, the relevant environment, the actual result and available evidence. Report passed, failed and not executed checks separately. Document not executed checks with the reason and the remaining test gap; a started or planned test is not a passed test. After relevant changes, re-run the affected checks; earlier results apply only to their checked state. For pure documentation changes, record the matching content and format checks.
 
-Folgende Kommentarstruktur als Vorlage verwenden; nicht zutreffende Punkte kurz kennzeichnen:
+The following comment structure is to be used as a template; mark non-applicable points briefly:
 
 ```markdown
 ## Update
 - Status:
-- Fortschritt / Entscheidungen:
-- Betroffene Änderungen / Referenzen:
+- Progress / decisions:
+- Affected changes / references:
 
-## Prüfungen
-- Geprüfter Stand und Umgebung:
-- Prüfung / Befehl:
-- Ergebnis: bestanden | fehlgeschlagen | nicht ausgeführt (Grund)
-- Beleg / Artefakt:
+## Checks
+- Checked state and environment:
+- Check / command:
+- Result: passed | failed | not executed (reason)
+- Evidence / artifact:
 
-## Fortsetzung
-- Offene Punkte / Blocker:
-- Nächster konkreter Schritt:
+## Continuation
+- Open items / blockers:
+- Next concrete step:
 ```
 
-Keine Zugangsdaten oder vertraulichen Inhalte in Issues, Kommentare oder Testausgaben übernehmen. Ungeprüfte Annahmen klar von bestätigten Ergebnissen trennen.
+Do not include credentials or confidential content in issues, comments or test output. Clearly separate unverified assumptions from confirmed results.
 
 ## EvoCodeGraph Skill Routing
 
@@ -196,18 +196,18 @@ Keep official benchmark claims guarded unless official prediction artifacts and 
 
 ## graphify
 
-Die folgenden Regeln gelten, wenn ein Wissensgraph unter `graphify-out/` vorhanden ist. Befehle setzen ein verfügbares `graphify`-CLI voraus.
+The following rules apply when a knowledge graph under `graphify-out/` exists. Commands require an available `graphify` CLI.
 
-- Wenn `graphify-out/graph.json` existiert, bei Fragen zur Codebasis zuerst `graphify query "<question>"` verwenden.
-- Für Beziehungen `graphify path "<A>" "<B>"` und für einzelne Konzepte `graphify explain "<concept>"` verwenden.
-- Wenn `graphify-out/wiki/index.md` existiert, diese Datei zur übergreifenden Navigation verwenden.
-- `graphify-out/GRAPH_REPORT.md` nur für übergreifende Architekturprüfungen lesen oder wenn die gezielten Abfragen nicht genügend Kontext liefern.
-- Nach Codeänderungen bei eingerichtetem Graphify `python3 tools/graphify-update.py` ausführen. Der Wrapper führt `graphify update` isoliert aus, trennt die Ledgerprojektion und verhindert ungeprüften Verlust fremder Knoten. Kein pauschales `--force`; tatsächlich gelöschte Quellsymbole vor einem gezielten Bestandsabgleich dokumentieren (siehe `docs/graphify-traceability.md`).
-- Fehlt der Graph oder das CLI, die relevanten Projektdateien direkt untersuchen und die Einschränkung bei Bedarf benennen.
+- If `graphify-out/graph.json` exists, use `graphify query "<question>"` first for questions about the codebase.
+- For relationships use `graphify path "<A>" "<B>"` and for individual concepts `graphify explain "<concept>"`.
+- If `graphify-out/wiki/index.md` exists, use this file for cross-cutting navigation.
+- Read `graphify-out/GRAPH_REPORT.md` only for cross-cutting architecture reviews or when the targeted queries do not provide enough context.
+- After code changes, if Graphify is set up, run `python3 tools/graphify-update.py`. The wrapper runs `graphify update` in isolation, separates the ledger projection and prevents unchecked loss of foreign nodes. No blanket `--force`; document actually deleted source symbols before a targeted inventory reconciliation (see `docs/graphify-traceability.md`).
+- If the graph or the CLI is missing, examine the relevant project files directly and name the limitation where needed.
 
-### Tickets, Werkzeuge und Arbeitsaufwand verknüpfen
+### Linking tickets, tools and work effort
 
-- `agent-state/work-ledger.json` enthält die nachvollziehbare Zuordnung von GitHub-Tickets zu verantwortlichen Werkzeugen/Agenten, konkreten Runs, Ergebnissen, Bedenken und Aufwand. GitHub bleibt die maßgebliche Quelle für den Aufgabenstatus; den lokalen Stand mit den bestätigten Ticketänderungen abgleichen.
-- Geplante Story Points und beobachteten Ist-Aufwand getrennt führen. Zeiten, Tokens und Kosten nur aus tatsächlichen Messungen übernehmen; unbekannte Werte bleiben `null`. Ein mehrere Tickets betreffender Run wird insgesamt nur einmal gezählt, nicht jedem Ticket vollständig zugeschlagen.
-- Nach Änderungen am Ledger und nach `python3 tools/graphify-update.py` die Verknüpfungen mit `python3 tools/graphify-links.py` wiederherstellen und mit `python3 tools/graphify-links.py --check` prüfen. Graph-Schreibvorgänge nacheinander ausführen.
-- Übergaben müssen Ticket, Run-ID, Werkzeug/Modell, Status, Artefakte, Testergebnisse und nächsten Schritt verbinden. Einen geplanten oder gestarteten Run niemals als erfolgreich abgeschlossen ausgeben. Details und Abfragen: `docs/graphify-traceability.md`.
+- `agent-state/work-ledger.json` contains the traceable assignment of GitHub tickets to responsible tools / agents, concrete runs, results, concerns and effort. GitHub remains the authoritative source for the task status; reconcile the local state with the confirmed ticket changes.
+- Keep planned story points and observed actual effort separately. Take times, tokens and costs only from actual measurements; unknown values remain `null`. A run affecting several tickets is counted only once in total, not fully attributed to each ticket.
+- After changes to the ledger and after `python3 tools/graphify-update.py`, restore the links with `python3 tools/graphify-links.py` and check them with `python3 tools/graphify-links.py --check`. Run graph write operations one after another.
+- Handovers must connect ticket, run ID, tool / model, status, artifacts, test results and next step. Never report a planned or started run as successfully completed. Details and queries: `docs/graphify-traceability.md`.

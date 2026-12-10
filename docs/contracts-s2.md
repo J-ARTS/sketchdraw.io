@@ -1,14 +1,14 @@
-# S2-Vertragsvorschlag: Diagram as Code und Komponentenkatalog
+# S2 contract proposal: Diagram as Code and component catalog
 
-Stand: 17.10.2026. Architekturarbeit zu [#6](https://github.com/J-ARTS/de.sketchdraw.io/issues/6), Umsetzung zu [#11](https://github.com/J-ARTS/de.sketchdraw.io/issues/11). **Von Codex für den begrenzten Codec-/Katalog-Auftrag freigegeben; noch keine implementierte oder getestete Fähigkeit.** Antigravity implementiert Codec und Katalog, Claude Code die Bedienung; Codex bestätigt gemeinsame Verträge und prüft die Ergebnisse.
+Status: 17.10.2026. Architecture work for [#6](https://github.com/J-ARTS/de.sketchdraw.io/issues/6), implementation for [#11](https://github.com/J-ARTS/de.sketchdraw.io/issues/11). **Approved by Codex for the limited codec / catalog task; not yet an implemented or tested capability.** Antigravity implements codec and catalog, Claude Code the operation; Codex confirms shared contracts and checks the results.
 
-Die verbindlichen Anforderungen stammen aus [Vision und Rollen](../AGENTS.md), [S1 v2](contracts.md), [Domänentypen](../src/domain/types.ts), [Architektur](architecture.md) und [UI-Research](design-research.md). Insbesondere müssen IDs, Geometrie, Reihenfolge, zugängliche Beschriftungen, Ressourcen und Metadaten erhalten bleiben. Ein ungültiger oder überholter Codeentwurf darf das gültige Dokument nicht überschreiben. Die nachfolgenden Syntax-, Katalog- und Grenzwertentscheidungen sind für den begrenzten Auftrag vereinbart; vorhandene S1-TypeScript-Typen werden durch dieses Dokument nicht verändert. Antigravity meldet konkrete Implementierungsbedenken vor abweichendem Verhalten.
+The binding requirements come from [Vision and roles](../AGENTS.md), [S1 v2](contracts.md), [domain types](../src/domain/types.ts), [architecture](architecture.md) and [UI research](design-research.md). In particular, IDs, geometry, order, accessible labels, resources and metadata must be preserved. An invalid or outdated code draft must not overwrite the valid document. The following syntax, catalog and limit decisions are agreed for the limited task; existing S1 TypeScript types are not changed by this document. Antigravity reports concrete implementation concerns before deviating behavior.
 
-## 1. Format und öffentliche API
+## 1. Format and public API
 
-Das native Format heißt **Sketchdraw Script v1**, Dateiendung `.sketchdraw.txt`. Es verwendet lesbare Deklarationen mit strikten JSON-Eigenschaften. Es ist von der Lesbarkeit einfacher Diagrammsprachen inspiriert, aber **keine Mermaid-Syntax und kein Mermaid-Import**. Es gibt weder automatische Neuanordnung noch implizite neue IDs. Jede gültige Szene bleibt im Canvas bearbeitbar.
+The native format is called **Sketchdraw Script v1**, file extension `.sketchdraw.txt`. It uses readable declarations with strict JSON properties. It is inspired by the readability of simple diagram languages, but is **not Mermaid syntax and not a Mermaid import**. There is neither automatic rearrangement nor implicit new IDs. Every valid scene remains editable in the canvas.
 
-Die bereits vereinbarten Exporte bleiben bestehen:
+The already agreed exports remain in place:
 
 ```ts
 // src/codec/index.ts
@@ -16,14 +16,14 @@ export function parseDiagram(source: string, contextDocument?: SketchDocument): 
 export function formatDiagram(document: SketchDocument): string;
 ```
 
-- `parseDiagram` ist rein: keine Dateizugriffe, Netzwerkzugriffe, Registrierung von Sets, Controller-Änderungen oder Mutation des Kontexts. Fehlerhafte Eingaben liefern `ok: false`; erwartbare Eingabefehler werfen nicht. Ein Erfolg enthält ein vollständig domänenvalidiertes, vom Kontext abgetrenntes Dokument.
-- `formatDiagram` validiert sein Dokument und wirft bei ungültigen JS-Eingaben `DomainValidationError`. Es schreibt immer ein **vollständiges, eigenständig lesbares Dokument** einschließlich eingebetteter Assets und vollständiger Sets. Kontextreferenzen sind eine ausdrücklich gewählte Schreibweise beim Bearbeiten, kein versteckter Standardexport.
-- Verlustfrei bedeutet Gleichheit der persistenten Dokumentsemantik nach kanonischer Domänenserialisierung. Kommentare, Einrückungen, die ursprüngliche Schreibweise von Zahlen und optionale Abkürzungen werden beim Formatieren nicht erhalten. Arrays, optionale Felder und alle gültigen persistenten Werte werden erhalten.
-- Es gilt `serializeDocument(parseDiagram(formatDiagram(doc)).document) === serializeDocument(doc)` für jedes aktuell domänenvalide Schema-1-Dokument. Außerdem ist erneutes Formatieren bytegleich. Der Codec darf keine zusätzlichen Provider-, Widget-, Unicode- oder Iconregeln als stillschweigende Schemaänderung einführen. Engere Regeln für neu importierte Katalogdaten gelten ausschließlich an diesem ausdrücklich gewählten Eingang; eine allgemeine Verschärfung des Dokumentmodells braucht eine eigene Versions-/Migrationsentscheidung.
+- `parseDiagram` is pure: no file access, no network access, no registration of sets, no controller changes and no mutation of the context. Faulty inputs return `ok: false`; expected input errors do not throw. A success contains a fully domain-validated document, detached from the context.
+- `formatDiagram` validates its document and throws `DomainValidationError` for invalid JS inputs. It always writes a **complete, self-contained readable document** including embedded assets and complete sets. Context references are an explicitly chosen notation when editing, not a hidden default export.
+- Lossless means equality of the persistent document semantics after canonical domain serialization. Comments, indentation, the original notation of numbers and optional abbreviations are not preserved when formatting. Arrays, optional fields and all valid persistent values are preserved.
+- `serializeDocument(parseDiagram(formatDiagram(doc)).document) === serializeDocument(doc)` holds for every currently domain-valid schema-1 document. In addition, reformatting is byte-identical. The codec must not introduce additional provider, widget, Unicode or icon rules as a silent schema change. Stricter rules for newly imported catalog data apply only at this explicitly chosen entry point; a general tightening of the document model requires its own version / migration decision.
 
-## 2. Zeilengrammatik
+## 2. Line grammar
 
-Eine Deklaration steht auf genau einer physischen Zeile. Zeilenumbrüche in Texten oder SVG werden als JSON-Escape `\n` geschrieben. Leere Zeilen und vollständige Kommentarzeilen mit `#` sind erlaubt. Inline-Kommentare, mehrzeilige JSON-Blöcke, JSON5, Kommas zwischen Deklarationen und Semikolons sind nicht erlaubt.
+One declaration stands on exactly one physical line. Line breaks in texts or SVG are written as the JSON escape `\n`. Empty lines and complete comment lines with `#` are allowed. Inline comments, multi-line JSON blocks, JSON5, commas between declarations and semicolons are not allowed.
 
 ```text
 script        = header, document, { declaration | blank | comment } ;
@@ -40,65 +40,65 @@ set-ref       = "set-ref", WS, json-string-id, WS, json-object ;
 drop          = "drop", WS, ("asset" | "set"), WS, json-string-id ;
 ```
 
-Diese Darstellung ist eine Grammatikskizze; `WS` sind ein oder mehrere Leerzeichen oder Tabs, IDs sind normale JSON-Strings. Führende und nachgestellte horizontale Leerzeichen sind erlaubt. Header und Dokumentdeklaration sind die ersten beiden **nicht leeren und nicht kommentierten** Zeilen und jeweils genau einmal vorhanden. Weitere Deklarationen dürfen Ressourcen vor oder nach ihrer Verwendung nennen; die Referenzprüfung erfolgt nach vollständigem Lesen. CRLF wird akzeptiert, Ausgabe ist LF. Ein einzelnes UTF-8-BOM am Anfang wird akzeptiert und nicht ausgegeben.
+This representation is a grammar sketch; `WS` is one or more spaces or tabs, IDs are normal JSON strings. Leading and trailing horizontal whitespace is allowed. Header and document declaration are the first two **non-empty and non-commented** lines and each appears exactly once. Further declarations may name resources before or after their use; the reference check takes place after complete reading. CRLF is accepted, output is LF. A single UTF-8 BOM at the start is accepted and not output.
 
-### Abbildung auf das Dokument
+### Mapping to the document
 
-| Deklaration | Abbildung und Einschränkung |
+| Declaration | Mapping and restriction |
 | --- | --- |
-| `sketchdraw 1` | Formatversion 1 und `schemaVersion: 1`; andere Versionen sind Fehler, keine automatische Migration. |
-| `document {...}` | Felder `id`, `title`, `metadata`. `title` ist erforderlich, fehlende `metadata` bedeutet `{}`. `id` ist ohne Kontext erforderlich; bei ausgelassener ID wird ausdrücklich die Kontext-ID verwendet. Eine angegebene ID muss bei vorhandenem Kontext übereinstimmen. `schemaVersion`, `elements`, `assets` und `componentSets` sind hier nicht erlaubt. |
-| `<kind> "id" {...}` | Ein Element. Die äußeren Werte liefern `kind` und `id`; diese Schlüssel sind im JSON-Objekt verboten. Alle übrigen `SketchElement`-Felder sind darstellbar. Die Reihenfolge der Elementdeklarationen ist die vollständige Z-Reihenfolge von hinten nach vorn. |
-| `asset "id" {...}` | Ein `SketchAsset` unter demselben Record-Schlüssel; das JSON enthält `mimeType`, `dataUrl`, `name`, aber kein zweites `id`. |
-| `set "id" {...}` | Ein `ComponentSet`; JSON enthält `name`, `version`, `components`, aber kein zweites `id`. Die Reihenfolge von `set`/`set-ref` ist die vollständige Set-Reihenfolge. Reihenfolge der Komponenten, Aliase, Widgets und Optionen bleibt erhalten. |
-| `asset-ref "id"` | Kopiert exakt dieses Asset aus dem Kontext. Ohne Kontext oder bei fehlender ID ein Fehler. Es wird nichts nachgeladen. |
-| `set-ref "id" {"version":"1.0.0"}` | Kopiert exakt das Kontext-Set mit dieser ID und Version. Einziger erlaubter JSON-Schlüssel ist `version`; fehlende oder abweichende Version ist ein Fehler. |
-| `drop asset "id"` / `drop set "id"` | Bestätigt die Entfernung einer vorhandenen Kontextressource. Ohne passende Kontextressource ein Fehler. Der Marker wird nicht persistiert. Weiterbestehende Referenzen machen das Gesamtdokument ungültig. |
+| `sketchdraw 1` | Format version 1 and `schemaVersion: 1`; other versions are errors, no automatic migration. |
+| `document {...}` | Fields `id`, `title`, `metadata`. `title` is required; missing `metadata` means `{}`. `id` is required without context; if the ID is omitted, the context ID is explicitly used. A specified ID must match when a context exists. `schemaVersion`, `elements`, `assets` and `componentSets` are not allowed here. |
+| `<kind> "id" {...}` | One element. The outer values supply `kind` and `id`; these keys are forbidden in the JSON object. All other `SketchElement` fields can be represented. The order of the element declarations is the complete z-order from back to front. |
+| `asset "id" {...}` | One `SketchAsset` under the same record key; the JSON contains `mimeType`, `dataUrl`, `name`, but no second `id`. |
+| `set "id" {...}` | One `ComponentSet`; JSON contains `name`, `version`, `components`, but no second `id`. The order of `set` / `set-ref` is the complete set order. The order of components, aliases, widgets and options is preserved. |
+| `asset-ref "id"` | Copies exactly this asset from the context. Without context or with a missing ID an error. Nothing is loaded. |
+| `set-ref "id" {"version":"1.0.0"}` | Copies exactly the context set with this ID and version. The only permitted JSON key is `version`; a missing or deviating version is an error. |
+| `drop asset "id"` / `drop set "id"` | Confirms the removal of an existing context resource. Without a matching context resource an error. The marker is not persisted. Remaining references make the overall document invalid. |
 
-IDs sind innerhalb der jeweiligen Domänen-Namespaces eindeutig. Zwei Elementdeklarationen mit derselben ID oder mehrere Deklarationen derselben Ressource — auch `asset` zusammen mit `asset-ref` oder `drop` — sind Fehler. Element-, Asset- und Set-IDs dürfen untereinander gleich heißen, sofern der bestehende Domänenvertrag diese getrennten Namespaces zulässt. Der Codec erfindet kein zusätzliches globales ID-Verbot.
+IDs are unique within the respective domain namespaces. Two element declarations with the same ID, or several declarations of the same resource — including `asset` together with `asset-ref` or `drop` — are errors. Element, asset and set IDs may be identical to one another, insofar as the existing domain contract allows these separate namespaces. The codec does not invent an additional global ID prohibition.
 
-### Kleine, versionierte Abkürzungen
+### Compact, versioned abbreviations
 
-`x`, `y`, `width` und `height` sind bei jedem Element erforderlich. Es gibt kein stilles Layout. Fehlende `rotation` bedeutet `0`. Eine fehlende oder partielle `style` wird ausschließlich um fehlende **Pflichtfelder** ergänzt:
+`x`, `y`, `width` and `height` are required for every element. There is no silent layout. A missing `rotation` means `0`. A missing or partial `style` is supplemented only by missing **mandatory fields**:
 
 ```json
 {"stroke":"#1f2937","fill":"transparent","strokeWidth":2,"opacity":1,"fontSize":16,"textAlign":"left","strokeDash":"solid"}
 ```
 
-Dies ist der vorgeschlagene feste Default von Script v1, unabhängig von UI-Voreinstellungen oder einer später veränderten Element-Factory. Ein fehlendes optionales `fontFamily` wird nicht als neues Feld eingefügt; die Domäne interpretiert es wie vereinbart als `sans`. Alle anderen optionalen Felder bleiben bei Weglassen abwesend. `null` ist in vollständigen Dokumentdeklarationen **keine Patch-Operation** und nur zulässig, falls der persistente Feldtyp es ausdrücklich erlaubt; die gegenwärtigen optionalen Elementfelder erlauben es nicht. Der Formatter schreibt vollständige Pflichtfelder und deshalb keine von UI-Einstellungen abhängigen Abkürzungen.
+This is the proposed fixed default of Script v1, independent of UI presets or a later changed element factory. A missing optional `fontFamily` is not inserted as a new field; the domain interprets it as agreed as `sans`. All other optional fields remain absent when omitted. `null` is **not a patch operation** in complete document declarations and is only permitted if the persistent field type explicitly allows it; the current optional element fields do not allow it. The formatter writes complete mandatory fields and therefore no abbreviations dependent on UI settings.
 
-Ergänzung #176 (13.11.2026): Eine `connector`-Zeile darf Lage und Verlauf weglassen, wenn `from` und `to` Elemente derselben Seite nennen: `connector "request" {"from":{"elementId":"web"},"to":{"elementId":"api"}}`. Der Parser berechnet dann `x`, `y`, `width`, `height`, zwei `points` und fehlende `anchor` aus den einander zugewandten Seitenmitten und setzt `connectorRouting: "elbowed"`, sofern nichts angegeben ist. Zeilen mit `points` werden unverändert übernommen; die kanonische Ausgabe enthält stets die vollständige Geometrie.
+Supplement #176 (13.11.2026): a `connector` line may omit position and routing if `from` and `to` name elements on the same page: `connector "request" {"from":{"elementId":"web"},"to":{"elementId":"api"}}`. The parser then computes `x`, `y`, `width`, `height`, two `points` and missing `anchor` from the mutually facing side midpoints and sets `connectorRouting: "elbowed"`, unless something else is specified. Lines with `points` are taken over unchanged; the canonical output always contains the complete geometry.
 
-### Ressourcen und ausdrückliches Löschen
+### Resources and explicit deletion
 
-Bei vorhandenem Kontext muss **jede** dort enthaltene Asset- und Set-ID im Script entweder vollständig deklariert, ausdrücklich referenziert oder ausdrücklich mit `drop` entfernt werden. Bloßes Weglassen liefert `RESOURCE_OMITTED`, auch bei derzeit ungenutzten Assets. Neue Ressourcen dürfen ergänzt werden. Dadurch verursacht ein verkürzter Entwurf keinen unbemerkten Ressourcenverlust und eine normale Elementlöschung keine automatische Assetbereinigung.
+When a context exists, **every** asset and set ID contained there must in the script be either fully declared, explicitly referenced or explicitly removed with `drop`. Mere omission yields `RESOURCE_OMITTED`, even for currently unused assets. New resources may be added. As a result, a shortened draft causes no unnoticed resource loss, and a normal element deletion causes no automatic asset cleanup.
 
-Ein identischer ID-Verweis mit geändertem Assetinhalt ist über eine vollständige `asset`-Deklaration eine ausdrückliche Ressourcenänderung. Vollständige Set-Deklarationen sind ebenfalls ausdrückliche Änderungen; der Codec erhält die aktuellen Domänenregeln, während der unten beschriebene Katalogimport zusätzlich vor ungewolltem Überschreiben schützt. Der Parser erzeugt einen vollständigen Kandidaten; seine Anwendung als `replace` ist eine normale validierte Controller-Transaktion mit Undo. Es gibt keine Löschung externer Dateien oder eine Bereinigung anderer History-Stände.
+An identical ID reference with changed asset content is an explicit resource change via a complete `asset` declaration. Complete set declarations are likewise explicit changes; the codec keeps the current domain rules, while the catalog import described below additionally protects against unwanted overwriting. The parser produces a complete candidate; its application as `replace` is a normal validated controller transaction with undo. There is no deletion of external files and no cleanup of other history states.
 
-Ohne Kontext ist das Script eine vollständige neue Momentaufnahme: nur deklarierte Ressourcen existieren. `asset-ref`, `set-ref` und `drop` verlangen Kontext und sind deshalb hier Fehler. Ein Kontext ist kein Registry-Fallback: eine im Script verwendete, aber nicht deklarierte Ressource wird nicht automatisch übernommen. Auch eingebaute Komponenten müssen durch ein `set` oder `set-ref` ausdrücklich verfügbar sein.
+Without context the script is a complete new snapshot: only declared resources exist. `asset-ref`, `set-ref` and `drop` require context and are therefore errors here. A context is not a registry fallback: a resource used in the script but not declared is not automatically taken over. Built-in components too must be explicitly available through a `set` or `set-ref`.
 
-## 3. Determinismus, Diagnostik und Grenzen
+## 3. Determinism, diagnostics and limits
 
-Der Formatter schreibt Header, Dokument, Assets nach ID sortiert, Sets in persistierter Arrayreihenfolge und schließlich Elemente in Z-Reihenfolge. Zwischen diesen Gruppen steht genau eine Leerzeile; nach dem letzten Inhalt folgt genau ein LF. JSON-Tails sind kompakt auf einer Zeile, ihre Objektschlüssel rekursiv sortiert; Arrayreihenfolge und Stringwerte bleiben erhalten. Die Domänenserialisierung mit zwei Leerzeichen bleibt unverändert — Script ist ein anderes Format. Zahlen folgen derselben verlustfreien JavaScript-JSON-Darstellung; `-0` wird `0`, keine geometrische Rundung. Kommentare werden nicht erzeugt.
+The formatter writes header, document, assets sorted by ID, sets in persisted array order and finally elements in z-order. Exactly one blank line stands between these groups; after the last content follows exactly one LF. JSON tails are compact on one line, their object keys recursively sorted; array order and string values are preserved. The domain serialization with two spaces remains unchanged — Script is a different format. Numbers follow the same lossless JavaScript JSON representation; `-0` becomes `0`, no geometric rounding. Comments are not generated.
 
-Der Parser erhält beim Lesen eine Zuordnung von JSON-Pfaden zu Quellbereichen. `ParseDiagnostic.line/column` sind einsbasiert; Spalten und optionale Endspalten zählen UTF-16-Codeeinheiten, Endpositionen sind exklusiv. Das passt zu JavaScript-Editoroffsets und muss mit Emoji vor einer Fehlerstelle getestet werden. Semantische Fehler zeigen möglichst auf das betroffene JSON-Feld, sonst auf die zugehörige Deklaration; fehlende globale Pflichtangaben zeigen auf das Header-/Dokumentende. Kontextfehler werden an der Referenz oder bei ausgelassenen Ressourcen an der Dokumentdeklaration angezeigt. `issuePath` verwendet den Domänenpfad, `elementId` nur bei Elementbezug.
+The parser receives, while reading, an assignment of JSON paths to source ranges. `ParseDiagnostic.line/column` are one-based; columns and optional end columns count UTF-16 code units, end positions are exclusive. This matches JavaScript editor offsets and must be tested with emoji before an error position. Semantic errors point, where possible, to the affected JSON field, otherwise to the associated declaration; missing global mandatory information points to the end of the header / document. Context errors are displayed at the reference or, for omitted resources, at the document declaration. `issuePath` uses the domain path, `elementId` only for element references.
 
-Vorgeschlagene stabile Codes: `FORMAT_VERSION`, `EXPECTED_HEADER`, `EXPECTED_DOCUMENT`, `UNKNOWN_DECLARATION`, `JSON_SYNTAX`, `DUPLICATE_JSON_KEY`, `DUPLICATE_DECLARATION`, `UNKNOWN_FIELD`, `CONTEXT_REQUIRED`, `CONTEXT_ID_MISMATCH`, `RESOURCE_MISSING`, `RESOURCE_OMITTED`, `RESOURCE_VERSION_CONFLICT`, `LIMIT_EXCEEDED` und die spezifischen Domänenvalidierungscodes. Keine maschinenabhängigen Rohmeldungen eines JSON-Parsers als einziges Fehlerformat. Ein fehlgeschlagener Parse liefert nie ein teilweise gültiges Dokument.
+Proposed stable codes: `FORMAT_VERSION`, `EXPECTED_HEADER`, `EXPECTED_DOCUMENT`, `UNKNOWN_DECLARATION`, `JSON_SYNTAX`, `DUPLICATE_JSON_KEY`, `DUPLICATE_DECLARATION`, `UNKNOWN_FIELD`, `CONTEXT_REQUIRED`, `CONTEXT_ID_MISMATCH`, `RESOURCE_MISSING`, `RESOURCE_OMITTED`, `RESOURCE_VERSION_CONFLICT`, `LIMIT_EXCEEDED` and the specific domain validation codes. No machine-dependent raw messages of a JSON parser as the only error format. A failed parse never returns a partially valid document.
 
-Erforderliche Schutzmaßnahmen:
+Required protective measures:
 
-- Vor Zerlegung maximal **32 MiB UTF-8** für das vollständige Script prüfen; auch das erzeugte kanonische Dokument unterliegt der bestehenden 32-MiB-Grenze. Kein Umgehen durch Referenzen auf große Kontextressourcen. `formatDiagram` weist einen übergroßen Script-Output ausdrücklich zurück.
-- Vorgeschlagen zusätzlich JSON-Verschachtelungstiefe 64 und 100 ausgegebene Diagnosen; die feste Schema-1-Struktur liegt darunter. Kein zusätzlicher Zeilenzahlgrenzwert darf den Roundtrip eines gültigen Dokuments mit vielen Ressourcen ausschließen. Nach der Fehlerobergrenze erscheint ein abschließender Hinweis, dass weitere Fehler existieren können. S1-Limits für Elemente, Text, Punkte, Assets und Container gelten unverändert. Die Grenzen sind Sicherheitsgrenzen, keine Leistungszusage.
-- Die JSON-Erkennung muss doppelte Objektschlüssel **vor** einem überschreibenden `JSON.parse` erkennen und Quellbereiche erfassen. Ein begrenzter JSON-Tokenizer mit anschließendem Parser ist ausreichend; `eval`, `Function`, dynamische Imports und ausführbare Ausdrücke sind verboten. Ein einfaches Regex-Aufteilen kompletter JSON-Tails ist nicht ausreichend.
-- Verbotene Schlüssel `__proto__`, `constructor`, `prototype` auf jeder Objektebene, unbekannte Schemafelder, nichtendliche Zahlen sowie ungültige Referenzen werden entsprechend der bestehenden Domäne abgewiesen. Records mit sicheren eigenen Schlüsseln aufbauen; keine unkontrollierte Objektzusammenführung. Vorhandene zulässige Strings bleiben vollständig erhalten, einschließlich einzeln vorkommender UTF-16-Surrogate, die der Formatter als JSON-Escape schreibt; keine neue Unicode-Normalisierung oder Ablehnung.
-- Assets bleiben eingebettete und geprüfte PNG-/JPEG-/WebP-Daten; keine impliziten URL-Abrufe. Links folgen der vorhandenen Domänenvalidierung. Texte und Metadaten bleiben Text, keine HTML-Inhalte. Eingebettete Set-Icons werden verlustfrei gespeichert und erhalten vor Darstellung eine getrennte Prüfung in eine sichere Baumdarstellung; die Darstellungsgrenze ist kein stiller Datenfilter des Codecs.
-- Keine DOM-/Canvas-/Node-Abhängigkeit im Codec. Eine Worker-Ausführung im Renderer ist optional; sie ändert keine API oder Fehlersemantik. Vor Weitergabe an Controller wird der vollständige Kandidat domänenvalidiert.
+- Before decomposition check a maximum of **32 MiB UTF-8** for the complete script; the generated canonical document is also subject to the existing 32 MiB limit. No circumvention by references to large context resources. `formatDiagram` explicitly rejects an oversized script output.
+- Additionally proposed: JSON nesting depth 64 and 100 emitted diagnostics; the fixed schema-1 structure lies below this. No additional line-count limit may exclude the round trip of a valid document with many resources. After the error ceiling a closing note appears that further errors may exist. The S1 limits for elements, text, points, assets and containers apply unchanged. The limits are safety limits, not a performance guarantee.
+- The JSON detection must recognize duplicate object keys **before** an overwriting `JSON.parse` and capture source ranges. A limited JSON tokenizer followed by a parser is sufficient; `eval`, `Function`, dynamic imports and executable expressions are forbidden. A simple regex split of complete JSON tails is not sufficient.
+- Forbidden keys `__proto__`, `constructor`, `prototype` on every object level, unknown schema fields, non-finite numbers and invalid references are rejected according to the existing domain. Build records with safe own keys; no uncontrolled object merging. Existing permitted strings are preserved completely, including individually occurring UTF-16 surrogates that the formatter writes as a JSON escape; no new Unicode normalization or rejection.
+- Assets remain embedded and checked PNG / JPEG / WebP data; no implicit URL retrieval. Links follow the existing domain validation. Texts and metadata remain text, not HTML content. Embedded set icons are stored losslessly and, before display, receive a separate check into a safe tree representation; the display limit is not a silent data filter of the codec.
+- No DOM / canvas / Node dependency in the codec. A worker execution in the renderer is optional; it does not change any API or error semantics. Before passing to the controller, the complete candidate is domain-validated.
 
-`CodeDraft.baseRevision` wird **nicht** durch den Parser geprüft: Der Renderer bewahrt Entwurf, Parse-Ergebnis und Basisrevision auf und übergibt bei Anwendung `expectedRevision: baseRevision` sowie `source: 'code'`. Ein Revisionskonflikt behält den Entwurf und den aktuellen Canvas. Auch ein erfolgreicher Parse erlaubt kein stilles Rebase. Im Kontextmodus muss der Renderer zum Parsen denselben Dokument-Snapshot verwenden, auf dem der Entwurf basiert, nicht unbemerkt den neuesten Stand.
+`CodeDraft.baseRevision` is **not** checked by the parser: the renderer keeps the draft, the parse result and the base revision, and on application passes `expectedRevision: baseRevision` and `source: 'code'`. A revision conflict keeps the draft and the current canvas. Even a successful parse permits no silent rebase. In context mode the renderer must use for parsing the same document snapshot on which the draft is based, not unnoticed the newest state.
 
-## 4. Katalog-API als vorgeschlagene Ergänzung
+## 4. Catalog API as a proposed supplement
 
-Die folgenden Typen/Exporte sind **neu vorgeschlagen** und werden erst nach Abstimmung implementiert. Vorhandene `ComponentSet`, `ComponentDefinition`, `SketchElement` und `DocumentCommand` bleiben die persistente Grundlage.
+The following types / exports are **newly proposed** and will only be implemented after coordination. Existing `ComponentSet`, `ComponentDefinition`, `SketchElement` and `DocumentCommand` remain the persistent basis.
 
 ```ts
 // src/catalog/index.ts
@@ -132,24 +132,24 @@ export function prepareComponentSetImport(
 ): DocumentCommand | null;
 ```
 
-Alle Funktionen sind rein. Fehler sind `DomainValidationError` mit Pfad und stabilem Code. Ergebnisse sind abgetrennte Werte; eine Mutation eines Resultats verändert weder den Eingang noch den eingebauten Katalog. `builtInComponentSets` wird zur Laufzeit tief eingefroren, auch wenn aus Kompatibilitätsgründen zunächst der vereinbarte Array-Typ exportiert wird. Kein Verbraucher darf es mutieren.
+All functions are pure. Errors are `DomainValidationError` with path and stable code. Results are detached values; mutating a result changes neither the input nor the built-in catalog. `builtInComponentSets` is deeply frozen at runtime, even if the agreed array type is initially exported for compatibility reasons. No consumer may mutate it.
 
-### Instanziierung und Import
+### Instantiation and import
 
-1. `instantiateComponent` validiert Dokument, Set, gewählten Typ, freie Element-ID, Position und optionalen Container. `type` muss genau einer Definition des angegebenen Sets entsprechen; Namen und Aliase sind Suchhilfen, keine IDs. Die IDs erzeugt der Aufrufer, damit Tests und Agentenaufrufe deterministisch bleiben.
-2. Das neue Element hat `kind: 'component'`, `componentType: request.type`, `x/y: at`, die Defaultgröße der Definition und Rotation 0. `text` ist der Komponentenname; `label` ist die ausdrückliche Anforderung oder ebenfalls der Name. Es übernimmt erlaubte Dokumentations-URL und Definition-Metadaten, danach zulässige Request-Metadaten. Der komplette Stil entsteht aus den oben explizit festgelegten v1-Pflichtdefaults und dem partiellen Definitionsstil. Optionaler `parentId` wird ohne Geometrieumrechnung gesetzt; er muss auf einen Container zeigen. Keine automatisch erzeugten Kinder, externen Ressourcen oder Netzwerkanfragen.
-3. Fehlt das Set im Dokument, lautet `command` ein Batch aus `set-component-sets` mit bisherigen Sets plus dem neuen Set, dann `add` mit genau diesem Element. Dieser Batch ist eine Undo-Einheit. Ist ein identisches Set vorhanden, genügt `add`. Das Ergebnis wird vor Rückgabe auf dem Eingangsdokument mit der Domäne validiert; der Aufrufer dispatcht es mit seiner erwarteten Revision. Das separat zurückgegebene `element` entspricht genau dem Commandinhalt.
-4. `prepareComponentSetImport` erzeugt `set-component-sets` mit einem am Ende ergänzten validierten Set, bei bereits identischem Set `null`. Es ändert den Controller nicht. `parseComponentSet` akzeptiert ausschließlich ein JSON-Objekt für ein vollständiges `ComponentSet`, maximal 2 MiB UTF-8, mit demselben Schutz vor doppelten/verbotenen Schlüsseln und unbekannten Feldern.
-5. Identität beim **Katalogimport/Instanziieren** ist Set-ID plus exakte Version und Inhalt. Gleiche ID/Version mit anderem Inhalt ist `SET_CONTENT_CONFLICT`; gleiche ID mit anderer Version ist beim Import/Instanziieren `SET_VERSION_CONFLICT`, auch wenn der Name gleich ist. Keine automatische Aktualisierung verwendeter Definitionen. Eine spätere ausdrückliche Migration braucht ein separat beschriebenes, atomar validiertes Verfahren. Für S2 kann der Nutzer ein anderes Set unter neuer ID und neuen Typnamen importieren. Eine vollständige Set-Deklaration im Codeeditor wird dagegen als ausdrückliche Dokumentänderung nach den vorhandenen Domänenregeln behandelt; der Codec erzwingt keine nachträgliche Versionspflicht für bereits gültige Dokumente.
-6. Komponententypen sind im gesamten Dokument eindeutig, unabhängig von Set-ID. Eine Kollision zwischen zwei Sets ist `COMPONENT_TYPE_COLLISION`, kein „letztes Set gewinnt“. Ein Set darf auch ohne Instanzen im Dokument bestehen. Entfernen eines verwendeten Sets ist ein Validierungsfehler.
+1. `instantiateComponent` validates document, set, selected type, free element ID, position and optional container. `type` must match exactly one definition of the specified set; names and aliases are search aids, not IDs. The IDs are generated by the caller so that tests and agent calls remain deterministic.
+2. The new element has `kind: 'component'`, `componentType: request.type`, `x/y: at`, the default size of the definition and rotation 0. `text` is the component name; `label` is the explicit requirement or likewise the name. It takes over the permitted documentation URL and definition metadata, then permissible request metadata. The complete style arises from the v1 mandatory defaults explicitly fixed above and the partial definition style. An optional `parentId` is set without geometric conversion; it must point to a container. No automatically created children, external resources or network requests.
+3. If the set is missing in the document, `command` is a batch of `set-component-sets` with the previous sets plus the new set, followed by `add` with exactly this element. This batch is one undo unit. If an identical set is present, `add` suffices. The result is validated against the input document by the domain before being returned; the caller dispatches it with its expected revision. The separately returned `element` corresponds exactly to the command content.
+4. `prepareComponentSetImport` produces `set-component-sets` with a validated set appended at the end; if the set is already identical, `null`. It does not change the controller. `parseComponentSet` accepts exclusively a JSON object for a complete `ComponentSet`, at most 2 MiB UTF-8, with the same protection against duplicate / forbidden keys and unknown fields.
+5. Identity during **catalog import / instantiation** is set ID plus exact version and content. The same ID / version with different content is `SET_CONTENT_CONFLICT`; the same ID with a different version is `SET_VERSION_CONFLICT` on import / instantiation, even if the name is the same. No automatic update of used definitions. A later explicit migration requires a separately described, atomically validated procedure. For S2 the user can import a different set under a new ID and new type names. A complete set declaration in the code editor, however, is treated as an explicit document change under the existing domain rules; the codec does not enforce a subsequent version requirement for already valid documents.
+6. Component types are unique throughout the document, regardless of set ID. A collision between two sets is `COMPONENT_TYPE_COLLISION`, not "the last set wins". A set may exist in the document without instances. Removing a used set is a validation error.
 
-### Identität, Umfang und Widgets
+### Identity, scope and widgets
 
-Die folgenden Regeln betreffen **neue Katalogimporte und Instanziierungen**, nicht die allgemeine Validität eines vorhandenen Dokuments oder dessen Code-Roundtrip. Set-ID und Typ verwenden die bestehenden ASCII-ID-Zeichen und maximal 128 Zeichen. Ein Typ beginnt mit dem Provider plus Punkt: `aws.`, `azure.`, `gcp.`, `generic.` oder `custom.`; eigene Typen verwenden zusätzlich einen stabilen Organisations-/Set-Namespace, z. B. `custom.acme.queue`. Version ist ein nichtleerer, maximal 64 Zeichen langer opaker Bezeichner ohne Steuerzeichen; es gibt keinen Semver-Vergleich und kein „latest“. Startsets verwenden zur Verständlichkeit `1.0.0`.
+The following rules concern **new catalog imports and instantiations**, not the general validity of an existing document or its code round trip. Set ID and type use the existing ASCII ID characters and a maximum of 128 characters. A type begins with the provider plus a dot: `aws.`, `azure.`, `gcp.`, `generic.` or `custom.`; custom types additionally use a stable organization / set namespace, e.g. `custom.acme.queue`. Version is a non-empty, at most 64 characters long, opaque identifier without control characters; there is no semver comparison and no "latest". Starter sets use `1.0.0` for clarity.
 
-Vorgeschlagene zusätzliche Grenzen: maximal 128 Sets je Dokument, 2.000 Definitionen insgesamt, 200 Aliase pro Definition, 32 Widgets je Definition, 100 Optionen je Select-Widget. Strings unterliegen den bestehenden Textlimits und dem Dokumentgesamtlimit. Widgets haben innerhalb ihrer Definition eindeutige Schlüssel nach `[A-Za-z][A-Za-z0-9_-]{0,63}`, eine nichtleere Beschriftung und genau einen bekannten `kind`. `select` verlangt eine nichtleere Liste eindeutiger Optionen; andere Widgetarten verbieten `options`.
+Proposed additional limits: at most 128 sets per document, 2,000 definitions in total, 200 aliases per definition, 32 widgets per definition, 100 options per select widget. Strings are subject to the existing text limits and the overall document limit. Widgets have unique keys within their definition matching `[A-Za-z][A-Za-z0-9_-]{0,63}`, a non-empty label and exactly one known `kind`. `select` requires a non-empty list of unique options; other widget types forbid `options`.
 
-Widgetwerte liegen in `SketchElement.metadata`, ohne neues persistentes Schema:
+Widget values are stored in `SketchElement.metadata`, without a new persistent schema:
 
 ```text
 widget:<componentType>:<widgetKey>
@@ -157,40 +157,40 @@ widget:aws.compute.instance:region
 widget:custom.acme.queue:capacity
 ```
 
-Ein Widgetwert ist immer ein String. `text` erlaubt normalen Text, `number` eine kanonische endliche JSON-Zahl als String (`String(Number(value)) === value`, `-0` deshalb nicht kanonisch), `select` exakt eine deklarierte Option. Fehlende Werte sind zulässig; es gibt keine impliziten Pflichtfelder oder versteckten Widgetdefaults. Die UI schreibt Zahlen erst nach erfolgreicher Prüfung und behält ungültige Eingaben als lokalen Entwurf.
+A widget value is always a string. `text` allows normal text, `number` a canonical finite JSON number as a string (`String(Number(value)) === value`, so `-0` is not canonical), `select` exactly one declared option. Missing values are permissible; there are no implicit mandatory fields or hidden widget defaults. The UI writes numbers only after successful validation and keeps invalid input as a local draft.
 
-Der neue Katalog-/Widget-Editor nutzt den Präfix `widget:` für eigene Werte. Beim neuen Instanziieren und beim Editieren eines bekannten Widgets werden dessen Namespace und Wert geprüft. **Bestehende beliebige Metadatenschlüssel/-strings bleiben jedoch gültig und verlustfrei**, auch wenn sie zufällig diesen Präfix verwenden oder nicht mehr zu einer Definition passen. Die UI zeigt solche Werte als freie Metadaten bzw. meldet eine Widgetzuordnung, ohne sie zu löschen. Eine Definitionsänderung darf bestehende Widgetwerte nicht still verwerfen oder umdeuten. Der Codec normalisiert keine Metadatenstrings zu Zahlen und erzwingt keine nachträgliche Namespace-Reservierung im allgemeinen Schema 1.
+The new catalog / widget editor uses the prefix `widget:` for its own values. When instantiating new and when editing a known widget, its namespace and value are checked. **Existing arbitrary metadata keys / strings, however, remain valid and lossless**, even if they happen to use this prefix or no longer match a definition. The UI shows such values as free metadata or reports a widget assignment without deleting them. A definition change may not silently discard or reinterpret existing widget values. The codec does not normalize metadata strings to numbers and does not enforce a subsequent namespace reservation in the general schema 1.
 
-### Sicherer Iconvertrag
+### Secure icon contract
 
-`iconSvg` ist ein optionales dekoratives Symbol; zugänglicher Name und Beschreibung kommen aus den normalen Textfeldern. Vorgeschlagen wird für S2 eine bewusst kleine, vollständig prüfbare SVG-Teilmenge: `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`. Maximal 64 KiB UTF-8, 256 Elemente, Tiefe 16 und 10.000 numerische Pfad-/Punktwerte pro Symbol. Der Wurzelknoten hat einen `viewBox` aus vier endlichen Zahlen mit positiver Breite/Höhe; Koordinatenbeträge und Dimensionen bleiben jeweils höchstens 1.000.000. Verschachtelte `svg`-Elemente sind nicht erlaubt.
+`iconSvg` is an optional decorative symbol; the accessible name and description come from the normal text fields. For S2 a deliberately small, fully checkable SVG subset is proposed: `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`. At most 64 KiB UTF-8, 256 elements, depth 16 and 10,000 numeric path / point values per symbol. The root node has a `viewBox` of four finite numbers with positive width / height; coordinate magnitudes and dimensions each remain at most 1,000,000. Nested `svg` elements are not allowed.
 
-Erlaubte Attribute werden pro Tag positiv aufgezählt: notwendige Geometrie, `viewBox`, `fill`, `stroke`, `stroke-width`, `opacity`, `fill-rule`, `stroke-linecap`, `stroke-linejoin` sowie am Wurzelelement `xmlns` mit dem Standard-SVG-Namespace. Farben sind `none`, `currentColor` oder Hexfarben; `url(...)` ist ausgeschlossen. Geometrie- und Pfadwerte werden mit begrenztem Parser geprüft. Für v1 keine Transforms, CSS, IDs oder Referenzen. Weitere SVG-Funktionen werden erst mit einer erweiterten positiven Policy zugelassen.
+Permitted attributes are enumerated positively per tag: necessary geometry, `viewBox`, `fill`, `stroke`, `stroke-width`, `opacity`, `fill-rule`, `stroke-linecap`, `stroke-linejoin` and on the root element `xmlns` with the standard SVG namespace. Colors are `none`, `currentColor` or hex colors; `url(...)` is excluded. Geometry and path values are checked with a limited parser. For v1 no transforms, CSS, IDs or references. Further SVG functions are only permitted with an extended positive policy.
 
-Konkret sind Geometrieattribute `path: d`, `rect: x/y/width/height/rx/ry`, `circle: cx/cy/r`, `ellipse: cx/cy/rx/ry`, `line: x1/y1/x2/y2`, `polyline/polygon: points`; `g` hat keine Geometrieattribute. `svg` erhält ausschließlich `viewBox`, optional `xmlns` und die erlaubten Präsentationsattribute. Dimensionen/Radien sind nicht negativ, `opacity` liegt bei 0–1, `stroke-width` bei 0–1.000. `fill-rule` ist `nonzero|evenodd`, `stroke-linecap` ist `butt|round|square`, `stroke-linejoin` ist `miter|round|bevel`. Hexfarben haben 3, 4, 6 oder 8 Hexziffern. Pfade unterstützen zunächst nur `M/L/H/V/C/Q/Z` und ihre relativen Kleinbuchstabenvarianten, mit SVG-konformer Argumentanzahl; unbekannte Befehle sind Fehler. Normale numerische SVG-Werte einschließlich Exponenten sind zulässig, Einheiten und Prozentwerte nicht. Die Regel ist absichtlich enger als allgemeines SVG.
+Concretely, geometry attributes are `path: d`, `rect: x/y/width/height/rx/ry`, `circle: cx/cy/r`, `ellipse: cx/cy/rx/ry`, `line: x1/y1/x2/y2`, `polyline/polygon: points`; `g` has no geometry attributes. `svg` receives exclusively `viewBox`, optional `xmlns` and the permitted presentation attributes. Dimensions / radii are not negative, `opacity` lies in 0–1, `stroke-width` in 0–1,000. `fill-rule` is `nonzero|evenodd`, `stroke-linecap` is `butt|round|square`, `stroke-linejoin` is `miter|round|bevel`. Hex colors have 3, 4, 6 or 8 hex digits. Paths support initially only `M/L/H/V/C/Q/Z` and their relative lowercase variants, with SVG-conformant argument counts; unknown commands are errors. Normal numeric SVG values including exponents are permitted, units and percentage values not. The rule is deliberately narrower than general SVG.
 
-DOCTYPE/Entities, Processing Instructions, unbekannte Namespace-Präfixe, Script, `foreignObject`, Eventhandler, `style`, `href`/`xlink:href`, Bilder, Animation, Filter, externe Referenzen und Fonts sind Fehler. Ein XML-Parser darf keine DTD oder externen Entitäten auflösen. Keine Regex-Sanitization als Sicherheitsgrenze. Zulässige XML-Zeichenreferenzen sind nur die fünf eingebauten Entities und gültige numerische Zeichenreferenzen; sie dürfen keine verbotenen Attributwerte einschleusen. SVG-Text und -Geometrie werden nicht durch ausführbare Ausdrücke ausgewertet.
+DOCTYPE / entities, processing instructions, unknown namespace prefixes, script, `foreignObject`, event handlers, `style`, `href` / `xlink:href`, images, animation, filters, external references and fonts are errors. An XML parser may not resolve any DTD or external entities. No regex sanitization as a security boundary. The only permitted XML character references are the five built-in entities and valid numeric character references; they may not inject forbidden attribute values. SVG text and geometry are not evaluated by any executable expressions.
 
-Die Iconprüfung erzeugt entweder eine separat validierte, begrenzte Baumdarstellung oder einen erklärten Fehler; sie verändert den gespeicherten String nicht. Der Renderer erstellt nur aus dieser Baumdarstellung eigene SVG-Knoten; kein ungeprüftes `v-html` oder Dokument-Markup. Ein fehlendes oder von dieser Darstellungsmenge nicht unterstütztes vorhandenes Icon erhält ein eigenes generisches Symbol. Sein ursprünglicher `iconSvg`-String bleibt im Dokument und im Codec erhalten, soweit er nach der bestehenden Domäne gültig ist. Beim ausdrücklich neuen Katalogimport darf ein ungeeignetes Icon den Import mit konkreter Meldung ablehnen; es wird nicht kommentarlos entfernt. DOM-freie Prüfung muss ebenso in Node/Agentenadaptern verfügbar sein. Eine allgemeine Verschärfung des persistenten Schemas ist damit nicht beschlossen.
+The icon check produces either a separately validated, limited tree representation or a declared error; it does not change the stored string. The renderer creates its own SVG nodes only from this tree representation; no unchecked `v-html` or document markup. A missing icon, or an existing icon not supported by this representation set, receives its own generic symbol. Its original `iconSvg` string remains in the document and in the codec, insofar as it is valid according to the existing domain. On the explicitly new catalog import an unsuitable icon may reject the import with a concrete message; it is not removed silently. A DOM-free check must likewise be available in Node / agent adapters. A general tightening of the persistent schema is thereby not decided.
 
-### Kleiner, ehrlich bezeichneter Startkatalog
+### Small, honestly labeled starter catalog
 
-Vorgeschlagene Sets: `sketchdraw.generic`, `sketchdraw.aws`, `sketchdraw.azure`, `sketchdraw.gcp`, jeweils `1.0.0`. Alle Symbole sind eigene einfache Darstellungen mit dokumentierter Projektprovenienz; keine Behauptung offizieller Hersteller-Icons oder vollständiger Serviceabdeckung.
+Proposed sets: `sketchdraw.generic`, `sketchdraw.aws`, `sketchdraw.azure`, `sketchdraw.gcp`, each `1.0.0`. All symbols are own simple representations with documented project provenance; no claim of official manufacturer icons or complete service coverage.
 
-| Provider | Begrenzte Beispieltypen | Suchaliase als Beispiele |
+| Provider | Limited example types | Search aliases as examples |
 | --- | --- | --- |
-| generic | `generic.service`, `generic.database`, `generic.queue`, `generic.user`, `generic.network` | API, Datenbank, Warteschlange, Nutzer, Netzwerk |
+| generic | `generic.service`, `generic.database`, `generic.queue`, `generic.user`, `generic.network` | API, database, queue, user, network |
 | aws | `aws.compute.instance`, `aws.storage.object`, `aws.database.relational` | Compute, EC2, S3, RDS |
 | azure | `azure.compute.vm`, `azure.storage.blob`, `azure.database.sql` | Virtual Machine, Blob, SQL |
 | gcp | `gcp.compute.instance`, `gcp.storage.object`, `gcp.database.sql` | Compute Engine, Cloud Storage, Cloud SQL |
 
-Herstellerbezüge benennen Beispielrollen im Diagramm; die Kataloganzeige nennt den Provider und den begrenzten Umfang. Dokumentationslinks werden erst nach Quellenprüfung ergänzt. Suchtreffer müssen Name, Provider, Kategorie und Aliase berücksichtigen; eine leere Suche zeigt alle vorhandenen Komponenten, ein Nulltreffer bietet eine erklärende Anzeige und Rücksetzen. Suche ändert das Dokument nicht. Die konkrete Such-/Filter-UI entscheidet Claude Code innerhalb dieser Semantik.
+Manufacturer references name example roles in the diagram; the catalog display names the provider and the limited scope. Documentation links are added only after source verification. Search hits must consider name, provider, category and aliases; an empty search shows all available components, a zero-hit result offers an explanatory display and a reset. Search does not change the document. The concrete search / filter UI is decided by Claude Code within this semantics.
 
-## 5. Beispielskripte
+## 5. Example scripts
 
-Diese Beispiele sind Soll-Fixtures, **noch keine bestandenen Parsertests**. Sie nutzen die oben festgelegten Defaults. Nach Formatierung werden die ergänzten Pflichtfelder ausdrücklich sichtbar.
+These examples are target fixtures, **not yet passed parser tests**. They use the defaults fixed above. After formatting, the supplemented mandatory fields are explicitly visible.
 
-### Zwei Elemente und eine gebundene Verbindung
+### Two elements and one bound connection
 
 ```text
 sketchdraw 1
@@ -201,7 +201,7 @@ rectangle "api" {"x":320,"y":80,"width":140,"height":70,"text":"API","descriptio
 connector "request" {"x":180,"y":115,"width":140,"height":0,"points":[{"x":0,"y":0},{"x":140,"y":0}],"from":{"elementId":"web","anchor":{"x":1,"y":0.5}},"to":{"elementId":"api","anchor":{"x":0,"y":0.5}},"text":"HTTPS"}
 ```
 
-### Eigenes Set, Widget und persistente Stiländerung
+### Own set, widget and persistent style change
 
 ```text
 sketchdraw 1
@@ -212,9 +212,9 @@ set "acme.core" {"name":"Acme-Komponenten","version":"1.0.0","components":[{"typ
 component "jobs" {"x":80,"y":80,"width":160,"height":80,"componentType":"custom.acme.queue","text":"Jobs","label":"Job-Warteschlange","style":{"fill":"#e0f2fe","strokeDash":"dashed"},"metadata":{"widget:custom.acme.queue:capacity":"100","team":"Platform"}}
 ```
 
-### Kurzer Entwurf mit ausdrücklich übernommenen Ressourcen
+### Short draft with explicitly adopted resources
 
-Dieser Entwurf benötigt einen Snapshot von `demo.assets`, der das gültige Asset `logo` und das Set `sketchdraw.generic` in Version `1.0.0` enthält. Weitere Kontextressourcen müssten ebenfalls deklariert werden.
+This draft requires a snapshot of `demo.assets` that contains the valid asset `logo` and the set `sketchdraw.generic` in version `1.0.0`. Further context resources would likewise have to be declared.
 
 ```text
 sketchdraw 1
@@ -226,9 +226,9 @@ image "brand" {"x":40,"y":40,"width":120,"height":80,"assetId":"logo","label":"P
 component "service" {"x":240,"y":40,"width":160,"height":80,"componentType":"generic.service","text":"Dienst"}
 ```
 
-### Ausdrückliche Ressourcenentfernung
+### Explicit removal of resources
 
-Mit demselben Kontext entfernt dieser Entwurf die Ressourcen und ersetzt die bisherige Elementliste durch ein Textelement. Es darf kein verbleibendes Bild oder Component-Element die entfernten Ressourcen referenzieren.
+With the same context this draft removes the resources and replaces the existing element list with a text element. No remaining image or component element may reference the removed resources.
 
 ```text
 sketchdraw 1
@@ -238,47 +238,47 @@ drop set "sketchdraw.generic"
 text "note" {"x":40,"y":40,"width":260,"height":60,"text":"Ressourcen ausdrücklich entfernt."}
 ```
 
-## 6. Abnahme und offene Abstimmung
+## 6. Acceptance and open coordination
 
-Die folgenden Fälle sind von Codex unabhängig zu prüfen; sie sind keine bereits ausgeführten Tests.
+The following cases are to be checked independently by Codex; they are not tests already executed.
 
-| ID | Fall | Erwartung |
+| ID | Case | Expectation |
 | --- | --- | --- |
-| S2-C01 | Alle neun Elementarten, vollständige und optionale Stile, label/description, Container, rotierte Ziele, Connector-Anker, Assetbytes, freie Metadaten, Sets/Widgets/Aliase/Icons | Standalone-Format/Parse erhält die kanonische Domänenserialisierung exakt; Element-, Set- und Widgetreihenfolge bleibt bestehen. |
-| S2-C02 | Dezimalzahlen mit hoher Präzision, `-0`, Unicode, Quotes, Backslashes und Text mit Zeilenumbrüchen | Keine Geometrie-Rundung; Strings unverändert; wiederholtes Formatieren bytegleich. |
-| S2-C03 | Kommentare, CRLF, BOM, Defaultstil und nachgelagerte Ressourcendeklarationen | Gültig nach definierter Grammatik; kanonischer Output ist LF und ohne Kommentare/BOM. |
-| S2-C04 | Unbekannte Version/Felder, doppelte IDs/JSON-Schlüssel, ungültige Referenzen und Zyklen | Strukturierte Fehler an nachprüfbarer Zeile/UTF-16-Spalte; kein Teilmodell und keine Kontextmutation. |
-| S2-C05 | Asset-/Set-Referenz ohne Kontext, falsche Setversion, falsche Dokument-ID | Expliziter Kontext-/Versionsfehler, kein Download und kein Fallback auf Built-ins. |
-| S2-C06 | Kontextasset/-set weglassen, ausdrücklich entfernen, beim Entfernen weiter referenzieren | Weglassen scheitert; gültiges `drop` funktioniert; verbleibende Referenz scheitert. Formatierter neuer Snapshot braucht danach keine Tombstones. |
-| S2-C07 | Größen-/Tiefengrenzen, extrem viele Fehler, verbotene Schlüssel und bösartiges SVG | Begrenzte Verarbeitung, eindeutige Eingabefehler nach geltender Domäne, keine Ausführung oder Netzwerkanfrage. Nicht unterstützte vorhandene Icons bleiben als Daten erhalten und werden über ein generisches Symbol dargestellt. Grenzen auch für durch Kontext vergrößerte Dokumente prüfen. |
-| S2-C08 | Komponente aus fehlendem Set instanziieren, danach erneut aus demselben Set | Erstes Command enthält Setübernahme plus Element; zweites keine Setduplikate; jeweils eine Undo-Einheit. Eingänge/Katalog bleiben unverändert. |
-| S2-C09 | Gleiche Set-ID/Version mit anderem Inhalt, andere Version, doppelte Typen, unbekannter Typ/Container, doppelte Element-ID | Eindeutige Konflikte, keine teilweise Katalog- oder Dokumentänderung. |
-| S2-C10 | Text-/Number-/Select-Widgets, Fremdnamespace, ungültige Zahlen und unbekannte Optionen | Widgeteditor/Neuanlage prüfen neue Werte. Vorhandene beliebige Metadatenstrings bleiben im Codec erhalten; keine stillschweigende Umwandlung, Ablehnung des ganzen Dokuments oder Entfernung. |
-| S2-C11 | Canvas ändern → Code öffnen/ändern/anwenden → erneut Canvas bearbeiten | Kein Neulayout; IDs, zugängliche Eigenschaften, Ressourcen und Stiländerungen bleiben editierbar. |
-| S2-C12 | Codeentwurf erstellen → Agent/Peer verändert aktuelle Revision → alten Entwurf anwenden | Revisionskonflikt; beide Stände zugänglich, Canvas unverändert, Entwurf erhalten. Kontextreferenzen basieren weiterhin auf dem alten Snapshot. |
-| S2-C13 | Panel schließen/öffnen, Fehler korrigieren, Native Undo im Textfeld, Tastatur-/Pointer-Katalogeinfügen, Nulltreffer | Kein Entwurfsverlust, zugängliche Fehlernavigation, kein versehentliches Dokument-Undo beim Tippen, Einfügen ohne Drag möglich. |
-| S2-C14 | Aktuell gültige Bestandsdokumente mit nicht namespaced Komponententypen, beliebigen `widget:`-Metadaten, einzelnen UTF-16-Surrogaten und Icons außerhalb der neuen Darstellungsmenge | Standalone-Format/Parse bleibt semantisch verlustfrei. Keine neue Domainrestriktion; unsicher darstellbare Icons werden ausschließlich visuell ersetzt. |
+| S2-C01 | All nine element kinds, complete and optional styles, label / description, container, rotated targets, connector anchors, asset bytes, free metadata, sets / widgets / aliases / icons | Standalone format / parse preserves the canonical domain serialization exactly; element, set and widget order remains. |
+| S2-C02 | Decimal numbers with high precision, `-0`, Unicode, quotes, backslashes and text with line breaks | No geometry rounding; strings unchanged; repeated formatting byte-identical. |
+| S2-C03 | Comments, CRLF, BOM, default style and downstream resource declarations | Valid according to the defined grammar; canonical output is LF and without comments / BOM. |
+| S2-C04 | Unknown version / fields, duplicate IDs / JSON keys, invalid references and cycles | Structured errors at a verifiable line / UTF-16 column; no partial model and no context mutation. |
+| S2-C05 | Asset / set reference without context, wrong set version, wrong document ID | Explicit context / version error, no download and no fallback to built-ins. |
+| S2-C06 | Omit a context asset / set, remove it explicitly, keep referencing it on removal | Omission fails; valid `drop` works; remaining reference fails. Formatted new snapshot then needs no tombstones. |
+| S2-C07 | Size / depth limits, extremely many errors, forbidden keys and malicious SVG | Limited processing, unambiguous input errors according to the applicable domain, no execution or network request. Unsupported existing icons remain as data and are displayed via a generic symbol. Check limits also for documents enlarged by context. |
+| S2-C08 | Instantiate a component from a missing set, then again from the same set | First command contains the set adoption plus the element; second has no set duplicates; in each case one undo unit. Inputs / catalog remain unchanged. |
+| S2-C09 | Same set ID / version with different content, different version, duplicate types, unknown type / container, duplicate element ID | Unambiguous conflicts, no partial catalog or document change. |
+| S2-C10 | Text / number / select widgets, foreign namespace, invalid numbers and unknown options | Widget editor / new creation check new values. Existing arbitrary metadata strings remain preserved in the codec; no silent conversion, rejection of the whole document or removal. |
+| S2-C11 | Change canvas → open / change / apply code → edit canvas again | No re-layout; IDs, accessible properties, resources and style changes remain editable. |
+| S2-C12 | Create code draft → agent / peer changes the current revision → apply old draft | Revision conflict; both states accessible, canvas unchanged, draft preserved. Context references still based on the old snapshot. |
+| S2-C13 | Close / open panel, correct errors, native undo in the text field, keyboard / pointer catalog insertion, zero hits | No draft loss, accessible error navigation, no accidental document undo while typing, insertion possible without drag. |
+| S2-C14 | Currently valid existing documents with non-namespaced component types, arbitrary `widget:` metadata, individual UTF-16 surrogates and icons outside the new representation set | Standalone format / parse remains semantically lossless. No new domain restriction; insecurely displayable icons are replaced only visually. |
 
-Vor Implementierungsstart zu bestätigen: (1) die exakten Script-v1-Defaults, (2) die engere Policy allein für neue Katalogimporte/Instanziierungen sowie die separate sichere Icon-Baumdarstellung mit Fallback, (3) die ausdrücklichen `drop`-Regeln bei Kontextressourcen. Offene Architekturfrage für später: Soll eine neue Schemaversion allgemein strengere Provider-/Widget-/Iconregeln erhalten, und wie würden vorhandene Dokumente migriert? **Für S2 wird keine solche Schemaänderung vorausgesetzt.** Dies sind routinemäßige Architekturentscheidungen von Codex mit Rückmeldung der Implementierenden; daraus entsteht keine neue Nutzerfreigabe. Eine breitere Mermaid-Syntax, automatisch migrierte Katalogversionen und größere offizielle Cloud-Iconbibliotheken sind keine zugesagten S2-Eigenschaften.
+Before the start of implementation, confirm: (1) the exact Script v1 defaults, (2) the stricter policy solely for new catalog imports / instantiations as well as the separate safe icon tree representation with fallback, (3) the explicit `drop` rules for context resources. Open architecture question for later: should a new schema version generally receive stricter provider / widget / icon rules, and how would existing documents be migrated? **For S2 no such schema change is presupposed.** These are routine architecture decisions by Codex with feedback to the implementers; no new user approval results from them. A broader Mermaid syntax, automatically migrated catalog versions and larger official cloud icon libraries are not promised S2 properties.
 
-## Prüfung dieses Entwurfs
+## Review of this draft
 
-Erstellt aus den oben verknüpften lokalen Verträgen und Research-Ergebnissen. Graphify wurde vor der gezielten Quellprüfung abgefragt; sein Index enthielt noch Vertragsüberschriften des älteren v1-Stands, deshalb wurde der tatsächliche S1-v2-Text als maßgeblich gelesen. Tatsächlich bestanden: fünf lokale Dokumentverweise vorhanden, vier Beispielskripte mit insgesamt 13 syntaktisch gültigen JSON-Tails, keine nachgestellten Leerzeichen. Dies war eine statische Python-Prüfung des Dokuments, kein Nachweis eines implementierten Codecs. Produkt-, Codec-, Katalog- und UI-Tests sind bis zur Implementierung nicht ausgeführt. Root pflegt GitHub, Ledger und Graphprojektion nach Übernahme dieses Entwurfs.
+Created from the local contracts and research results linked above. Graphify was queried before the targeted source review; its index still contained contract headings of the older v1 state, therefore the actual S1 v2 text was read as authoritative. Actually passed: five local document references present, four example scripts with a total of 13 syntactically valid JSON tails, no trailing spaces. This was a static Python check of the document, not evidence of an implemented codec. Product, codec, catalog and UI tests have not been executed until implementation. Root maintains GitHub, ledger and graph projection after adoption of this draft.
 
-## Freigabe für Codec/Katalog durch Codex
+## Approval for codec / catalog by Codex
 
-Die versionierten Scriptdefaults, ausdrücklichen Ressourcenreferenzen/-löschungen und Instanziierungsverträge sind angenommen. Keine nachträgliche Verschärfung der gültigen Schema1-Bestandsdaten durch den Codec. Neue Katalogimporte dürfen engere Regeln erhalten; die UI muss unverarbeitbare dekorative Icons durch ein generisches Symbol ersetzen. Dafür wird eine DOM-freie positiv validierte Baumdarstellung verwendet. `jsonc-parser@3.3.1` kann strict JSON inklusive Quellpositionen bereitstellen; Kommentare/Trailing Commas deaktivieren und doppelte Keys zusätzlich im Baum prüfen. `saxes@6.0.0` kann XML-Struktur lesen; DOCTYPE/PI/unerlaubte Entities/Namespaces explizit zurückweisen, keine externe Auflösung. Bibliotheksparse allein ist keine SVG-Freigabe. Primärquellen: [Microsoft JSON-Parser](https://github.com/microsoft/node-jsonc-parser), [Saxes](https://github.com/lddubeau/saxes).
+The versioned script defaults, explicit resource references / deletions and instantiation contracts are accepted. No subsequent tightening of the valid schema-1 existing data by the codec. New catalog imports may receive stricter rules; the UI must replace unprocessable decorative icons with a generic symbol. For this, a DOM-free, positively validated tree representation is used. `jsonc-parser@3.3.1` can provide strict JSON including source positions; disable comments / trailing commas and additionally check duplicate keys in the tree. `saxes@6.0.0` can read XML structure; explicitly reject DOCTYPE / PI / disallowed entities / namespaces, no external resolution. Library parsing alone is not an SVG approval. Primary sources: [Microsoft JSON parser](https://github.com/microsoft/node-jsonc-parser), [Saxes](https://github.com/lddubeau/saxes).
 
 
-## Ergänzender öffentlicher Iconvertrag
+## Supplementary public icon contract
 
-Der tatsächlich gelieferte Einstieg `src/catalog/index.ts` exportiert zusätzlich die folgenden sicheren Darstellungsfunktionen; Codex bestätigt diese API für Renderer/Interop, ohne das obige Iconprofil zu erweitern:
+The actual delivered entry point `src/catalog/index.ts` additionally exports the following safe display functions; Codex confirms this API for renderer / interop without extending the icon profile above:
 
 - `parseSafeIconSvg(svg: string): { ok: true; tree: SafeSvgRootNode } | { ok: false; code: string; message: string }`.
-- `validateSafeIconSvg(svg: unknown, path?: string): SafeSvgRootNode`, Fehler als DomainValidationError.
+- `validateSafeIconSvg(svg: unknown, path?: string): SafeSvgRootNode`, errors as DomainValidationError.
 - `resolveCatalogIcon(iconSvg?: string): { tree: SafeSvgRootNode; isFallback: boolean; warning?: { code: string; message: string } }`.
-- `SafeSvgRootNode` enthält `tag:'svg'`, `viewBox:string`, `parsedViewBox:{minX,minY,width,height}`, `xmlns` mit festem SVG-Namespace, sichere readonly `attributes` und readonly `children`. Kindknoten haben `tag`, `attributes`, `children`, keine freie HTML-Payload.
-- `validateWidgetValue(widget, value, path?)` liefert den geprüften String oder wirft DomainValidationError; kein boolescher Erfolg. `formatWidgetMetadataKey(type,key)` konstruiert den vereinbarten Metadatenschlüssel.
-- `searchCatalogComponents(sets = builtInComponentSets, query = '', providerFilter = 'all')` liefert getrennte `{set,component}`-Werte.
+- `SafeSvgRootNode` contains `tag:'svg'`, `viewBox:string`, `parsedViewBox:{minX,minY,width,height}`, `xmlns` with the fixed SVG namespace, safe readonly `attributes` and readonly `children`. Child nodes have `tag`, `attributes`, `children`, no free HTML payload.
+- `validateWidgetValue(widget, value, path?)` returns the checked string or throws DomainValidationError; no boolean success. `formatWidgetMetadataKey(type,key)` constructs the agreed metadata key.
+- `searchCatalogComponents(sets = builtInComponentSets, query = '', providerFilter = 'all')` returns separate `{set,component}` values.
 
-Die eigenen Zusatztests des Implementierenden müssen diese tatsächlichen Signaturen und die freigegebene Policy prüfen. Abweichende Fixtures mit Root-width/height, stroke-dasharray, clip-rule oder Set-ID-Doppelpunktpräfix sind kein Grund, das Icon-/Typenprofil still zu erweitern.
+The implementer's own additional tests must check these actual signatures and the released policy. Deviating fixtures with root width/height, stroke-dasharray, clip-rule or set ID colon prefix are no reason to extend the icon / type profile silently.

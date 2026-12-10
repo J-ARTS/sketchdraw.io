@@ -1,19 +1,21 @@
-# Store-Listing (Microsoft Store)
+# Store listing (Microsoft Store)
 
-Texte für das Partner Center (#310). Angaben, die nicht im Repository stehen, sind nicht erfunden und müssen im Partner Center eingetragen werden.
+Texts for Partner Center (#310). Details that are not in the repository are not invented and must be entered in Partner Center.
 
-| Feld | Wert |
+| Field | Value |
 | --- | --- |
 | Name | Sketchdraw |
-| Kategorie | Entwicklertools (Alternative: Produktivität) |
-| Preis | Kostenlos |
-| Datenschutz-URL | https://github.com/J-ARTS/de.sketchdraw.io/blob/main/docs/PRIVACY.md |
-| Support-URL | https://github.com/J-ARTS/de.sketchdraw.io/issues |
+| Category | Developer tools (alternative: Productivity) |
+| Price | Free |
+| Privacy URL | https://github.com/J-ARTS/de.sketchdraw.io/blob/main/docs/PRIVACY.md |
+| Support URL | https://github.com/J-ARTS/de.sketchdraw.io/issues |
 | Website | https://github.com/J-ARTS/de.sketchdraw.io |
-| Lizenzbedingungen | Text der [LICENSE](../../LICENSE) (Apache License 2.0) oder Link auf die Datei |
-| Logo 1:1 (Boxart) | [store-listing-box-art-1080.png](store-listing-box-art-1080.png) |
+| License terms | Text of the [LICENSE](../../LICENSE) (Apache License 2.0) or link to the file |
+| Logo 1:1 (box art) | [store-listing-box-art-1080.png](store-listing-box-art-1080.png) |
 
-## Beschreibung (Deutsch)
+## Description (German)
+
+Note: this is the German-locale listing text and is kept in German on purpose, because Partner Center requires it in German.
 
 Sketchdraw ist ein visueller Arbeitsbereich für Ideen, Softwarearchitekturen und Cloud-Infrastrukturen. Zeichne frei wie auf einem unendlichen Whiteboard, baue strukturierte Architekturdiagramme mit AWS-, Azure-, GCP- und generischen Komponenten und halte jedes Diagramm zugleich als lesbaren Text vor, der sich mit dem Canvas synchron hält und gut in Git passt.
 
@@ -39,8 +41,8 @@ Sketchdraw is a visual workspace for ideas, software architectures and cloud inf
 
 Sketchdraw has no accounts and no telemetry. Your documents stay on your device.
 
-## Hinweise für die Einreichung
+## Notes for submission
 
-- Altersfreigabe: Fragebogen im Partner Center; die App enthält keine nutzergenerierten öffentlichen Inhalte, aber Zusammenarbeit in Sessions und eingebettete Webseiten (Fragen zu Online-Interaktion und Web-Zugriff entsprechend beantworten).
-- Screenshots: mindestens einer, empfohlen vier; geeignete Bilder liegen in `docs/images/`.
-- Zertifizierungshinweise: Die App öffnet Peer-to-Peer-Verbindungen und lädt Updates von GitHub. Das sollte in den Hinweisen für die Zertifizierung stehen. Die automatische Update-Prüfung der EXE-Variante gehört nicht in ein Store-Paket (der Store aktualisiert selbst); das ist noch zu klären (#310).
+- Age rating: questionnaire in Partner Center; the app contains no user-generated public content, but collaboration in sessions and embedded web pages (answer the questions on online interaction and web access accordingly).
+- Screenshots: at least one, four recommended; suitable images are in `docs/images/`.
+- Certification notes: the app opens peer-to-peer connections and loads updates from GitHub. This should be stated in the certification notes. The automatic update check of the EXE variant does not belong in a Store package (the Store updates itself); this still needs to be clarified (#310).

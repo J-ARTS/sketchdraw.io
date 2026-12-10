@@ -1,35 +1,35 @@
-# Session-Symbol in der Leiste: Personen folgen und Session beenden
+# Session icon in the bar: follow people and end the session
 
-Issue #223, Claude Code (Fable 5.2), 17.11.2026. Auftrag: In der Leiste ein Symbol anzeigen, solange eine Session läuft; darüber Personen auswählen, um ihnen zu folgen, und die Session beenden.
+Issue #223, Claude Code (Fable 5.2), 17.11.2026. Assignment: show an icon in the bar while a session runs; use it to select people to follow and to end the session.
 
-## Entscheidungen
+## Decisions
 
-| Frage | Entscheidung | Grund |
+| Question | Decision | Reason |
 | --- | --- | --- |
-| Was wird geteilt? | Der sichtbare Ausschnitt als Rechteck in Dokumentkoordinaten samt Seite. | Verschiebung und Zoomstufe passen nur bei gleicher Fenstergröße. Das Rechteck lässt sich in jedes Fenster einpassen; wer folgt, sieht mindestens alles, was die Person sieht. |
-| Auf welchem Weg? | Wie die Mauszeiger (#222): Gast → Gastgeber → alle, auf dem Kanal `awareness`. | Gäste erreichen nur den Gastgeber; kein zusätzlicher Server, keine neue Verbindung. |
-| Was passiert, wenn zwei einander folgen? | Wer folgt, meldet keinen eigenen Ausschnitt. | Jeder passt das Rechteck des anderen ein und zeigt dadurch etwas mehr; gegenseitig würde das bis zur kleinsten Zoomstufe herauszoomen. |
-| Wann endet das Folgen? | Bei eigener Navigation (Verschieben, Zoomen, Seitenwechsel, Einpassen), mit Esc, über „Nicht mehr folgen", durch erneutes Wählen der Person oder wenn sie nicht mehr verbunden ist (mit Meldung). | Folgen darf nie festhalten; die erste eigene Bewegung ist die deutlichste Absicht. |
-| Wo liegt die Steuerung? | Der Store kennt die laufende Session (`session`, `endSession`) und wem gefolgt wird (`following`, `followParticipant`). | Leiste und Zeichenfläche brauchen beides; der Bereich „Zusammenarbeiten" besitzt weiterhin den Lebenszyklus und meldet ihn nur an. |
-| Rückfrage beim Beenden? | Nur für den Gastgeber und nur, wenn andere verbunden sind; im Menü, ohne Dialog. | Ein Klick in einem kleinen Menü beendete sonst die Session für alle. |
+| What is shared? | The visible section as a rectangle in document coordinates including the page. | Movement and zoom level fit only with the same window size. The rectangle can be fitted into every window; whoever follows sees at least everything the person sees. |
+| By which route? | As the mouse pointers (#222): guest → host → everyone, on the channel `awareness`. | Guests reach only the host; no additional server, no new connection. |
+| What happens when two follow each other? | Whoever follows reports no own section. | Each fits the other's rectangle and thereby shows slightly more; mutually this would zoom out to the smallest zoom level. |
+| When does following end? | On own navigation (move, zoom, page change, fit), with Esc, via "Nicht mehr folgen" (No longer follow), by selecting the person again or when they are no longer connected (with a message). | Following must never hold on; the first own movement is the clearest intention. |
+| Where is the control? | The store knows the running session (`session`, `endSession`) and whom is being followed (`following`, `followParticipant`). | Bar and canvas need both; the "Zusammenarbeiten" area still owns the life cycle and only reports it. |
+| Confirmation when ending? | Only for the host and only if others are connected; in the menu, without a dialog. | A click in a small menu would otherwise end the session for everyone. |
 
-## Gestaltung
+## Design
 
-- Das Symbol steht neben Hilfe und Git, hat deren Größe (`--chrome-control`) und zeigt die Zahl der verbundenen Personen. Es bleibt auch in schmalen Fenstern in der Leiste, weil es die einzige Anzeige der laufenden Session ist, wenn der Bereich geschlossen ist.
-- Das Menü hängt am rechten Ende der Leiste statt am Symbol, damit es ein schmales Fenster nicht verlässt.
-- Beim Folgen: Rahmen um den Arbeitsbereich in der Farbe der Person und unten eine Leiste mit Abzeichen, Name und „Nicht mehr folgen" (Höhe `--chrome-height`). Dieselbe Farbe wie in Liste und Mauszeiger.
-- Die Bewegung der Ansicht wird über wenige Bilder geglättet (Ausschnitte kommen zehnmal je Sekunde); bei reduzierter Bewegung springt sie.
+- The icon stands next to Help and Git, has their size (`--chrome-control`) and shows the number of connected people. It stays in the bar even in narrow windows, because it is the only display of the running session when the area is closed.
+- The menu hangs at the right end of the bar instead of at the icon, so that it does not leave a narrow window.
+- When following: frame around the work area in the person's color and at the bottom a bar with badge, name and "Nicht mehr folgen" (height `--chrome-height`). The same color as in the list and mouse pointer.
+- The movement of the view is smoothed over a few frames (sections arrive ten times per second); with reduced motion it jumps.
 
-## Bedenken und Grenzen
+## Concerns and limits
 
-| Nr. | Fehlerfall | Auswirkung | Umgang |
+| No. | Failure case | Impact | Handling |
 | --- | --- | --- | --- |
-| 1 | A folgt B, C folgt A. | C sieht den letzten eigenen Ausschnitt von A, nicht den von B. | Folge der Regel gegen gegenseitiges Herauszoomen. Offen; lösbar, indem ein Folgender den Ausschnitt der gefolgten Person weiterreicht. |
-| 2 | Die gefolgte Person ist auf einer Seite, die beim Folgenden noch nicht angekommen ist. | Die Ansicht bleibt stehen, bis die Seite da ist. | Der nächste gemeldete Ausschnitt versucht es erneut. |
-| 3 | Ein Gast, dessen Session vom Gastgeber beendet wurde, sieht das Symbol weiter. | Er muss die Session noch verlassen, um seine Kopie zu behalten. | Gewollt: Das Menü bietet dann „Session verlassen". |
-| 4 | Offene Seitenbereiche verdecken einen Teil der Zeichenfläche. | Der eingepasste Ausschnitt liegt teilweise unter dem Bereich. | Nicht berücksichtigt; der gemeldete Ausschnitt ist die ganze Zeichenfläche. |
-| 5 | Wer folgt, sieht nicht, wer ihm folgt. | Keine Anzeige „… folgt dir". | Nicht Teil des Auftrags. |
+| 1 | A follows B, C follows A. | C sees the last own section of A, not that of B. | Consequence of the rule against mutual zooming out. Open; solvable by having a follower pass on the section of the followed person. |
+| 2 | The followed person is on a page the follower has not yet reached. | The view stays still until the page is there. | The next reported section tries again. |
+| 3 | A guest whose session was ended by the host continues to see the icon. | They must still leave the session to keep their copy. | Intended: the menu then offers "Session verlassen" (Leave session). |
+| 4 | Open side areas cover part of the canvas. | The fitted section lies partly under the area. | Not considered; the reported section is the whole canvas. |
+| 5 | Whoever follows does not see who follows them. | No display "… folgt dir" (… follows you). | Not part of the assignment. |
 
-## Prüfung
+## Check
 
-Siehe Issue #223. Nicht geprüft: die gebaute Electron-App auf einem echten Gerät und Verbindungen über echte Relay-Helfer.
+See issue #223. Not checked: the built Electron app on a real device and connections via real relay helpers.

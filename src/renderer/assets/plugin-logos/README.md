@@ -1,12 +1,12 @@
-# Plugin-Logos
+# Plugin logos
 
-Die Plugin-Einstellungen zeigen für jedes Plugin eine weiße Kachel. Liegt hier eine Datei mit der Plugin-ID als Namen, erscheint sie in der Kachel; sonst zeigt die Kachel den Anfangsbuchstaben. Aktuell liegen `git.svg` und `jira.svg` hier; Herkunft und Bedingungen stehen in `THIRD_PARTY_ICONS.md`.
+The plugin settings show a white tile for each plugin. If a file with the plugin ID as its name is located here, it appears in the tile; otherwise the tile shows the initial letter. Currently `git.svg` and `jira.svg` are located here; their origin and conditions are in `THIRD_PARTY_ICONS.md`.
 
-| Plugin | Dateiname |
+| Plugin | File name |
 | --- | --- |
-| Git | `git.svg` oder `git.png` |
-| Jira | `jira.svg` oder `jira.png` |
+| Git | `git.svg` or `git.png` |
+| Jira | `jira.svg` or `jira.png` |
 
-- SVG wird bevorzugt, wenn beide Formate vorhanden sind. Quadratische Dateien mit transparentem Hintergrund passen am besten; die Datei wird unverändert und unverzerrt eingepasst.
-- Hierher gehören nur die **offiziellen, unveränderten** Dateien der Hersteller. Es sind Marken Dritter: Vor dem Ablegen die jeweiligen Nutzungsbedingungen prüfen und Quelle, Lizenz bzw. Markenrichtlinie und Abrufdatum in `THIRD_PARTY_ICONS.md` eintragen.
-- Die Dateien werden beim Build eingebunden; ein Neustart von `npm run dev:electron` bzw. ein neuer Build zeigt sie an (#165).
+- SVG is preferred if both formats are present. Square files with a transparent background fit best; the file is fitted unchanged and undistorted.
+- Only the **official, unmodified** files from the manufacturers belong here. They are third-party trademarks: before placing them, check the respective terms of use and record the source, license or trademark policy, and retrieval date in `THIRD_PARTY_ICONS.md`.
+- The files are bundled at build time; a restart of `npm run dev:electron` or a new build displays them (#165).

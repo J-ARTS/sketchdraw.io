@@ -1,23 +1,17 @@
-# Sichtprüfung des draw.io-Exports (#260)
+# Visual check of the draw.io export (#260)
 
-22.11.2026, Stand `2a37bb0`. Geöffnet wurde `tests/fixtures/interop/drawio-export/cards-reference.drawio` im
-draw.io-Webeditor (`app.diagrams.net`, Oberfläche „min“, Zoom 100 %) über die Rohdatei des Commits.
+22.11.2026, state `2a37bb0`. Opened was `tests/fixtures/interop/drawio-export/cards-reference.drawio` in the draw.io web editor (`app.diagrams.net`, interface "min", zoom 100 %) via the raw file of the commit.
 
-![Referenzexport in draw.io](cards-reference-in-drawio.jpg)
+![Reference export in draw.io](cards-reference-in-drawio.jpg)
 
-Befund:
+Finding:
 
-- EC2-Karte, Kubernetes-Pod und Ressourcenkarte erscheinen als Karte mit Icon, Anbieter bzw. Beschreibung und
-  Link-Leiste, so wie die Zeichenfläche sie zeigt. Der Name steht als Beschriftung von draw.io an der Stelle, an der
-  die Zeichenfläche ihn zeigt, und ist dort bearbeitbar.
-- Das isometrische Icon trägt seinen Text darunter, die generische Komponente hat ihr Symbol oben mittig und den Text
-  in der unteren Hälfte.
-- Die Haftnotiz ist das Bild ihres Papiers mit Autor; ihr Text ist eine bearbeitbare Beschriftung.
-- Die Tabelle ist das Bild der Tabelle (nicht bearbeitbar; ihr Inhalt steht als verdeckter Wert in der Datei).
-- Der Pfeil hängt an den Bildzellen und trägt seinen Text.
+- The EC2 card, the Kubernetes pod and the resource card appear as cards with icon, provider or description and link bar, as the canvas shows them. The name is draw.io's label at the place where the canvas shows it, and it is editable there.
+- The isometric icon carries its text below it; the generic component has its symbol at the top center and its text in the lower half.
+- The sticky note is the image of its paper with the author; its text is an editable label.
+- The table is the image of the table (not editable; its content is stored as a hidden value in the file).
+- The arrow is attached to the image cells and carries its text.
 
-Verlauf: Beim ersten Öffnen (`41dc689`) stand der Text der generischen Komponente über ihrem Symbol (behoben mit
-`1fd1e8d`); mit `2a37bb0` kamen die bearbeitbaren Beschriftungen, Haftnotiz und Tabelle dazu.
+History: on first opening (`41dc689`) the text of the generic component stood above its symbol (fixed with `1fd1e8d`); with `2a37bb0`, the editable labels, sticky note and table were added.
 
-Grenzen dieser Prüfung: Webeditor statt der installierten draw.io-App; Schrift ist die Ersatzschrift des Browsers
-(Inter ist in draw.io nicht geladen).
+Limits of this check: web editor instead of the installed draw.io app; the font is the browser's substitute font (Inter is not loaded in draw.io).

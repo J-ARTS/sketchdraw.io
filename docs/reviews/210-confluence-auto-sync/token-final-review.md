@@ -1,51 +1,51 @@
-# #210: finale enge Token-Nachprüfung
+# #210: final narrow token re-check
 
-## Ergebnis
+## Result
 
-**UI-210-INTEGRATION-01 ist im geprüften Stand behoben. Kein materieller Restbefund in diesem engen Umfang.**
+**UI-210-INTEGRATION-01 is fixed in the checked state. No material remaining finding in this narrow scope.**
 
-Geprüft im Integrationsworktree `/Users/jeremyteichmann/.codex/worktrees/210-confluence-integration/de.sketchdraw.io`, nach dem von Root gemeldeten erfolgreichen Abschluss des Fable-Korrekturlaufs 73935. Grundlage sind der vorherige unabhängige UI-Snapshot und `/tmp/sketchdraw-210-fable-token-correction.md`.
+Checked in the integration worktree `/Users/jeremyteichmann/.codex/worktrees/210-confluence-integration/de.sketchdraw.io`, after the successful completion of the Fable correction run 73935 reported by Root. The basis is the previous independent UI snapshot and `/tmp/sketchdraw-210-fable-token-correction.md`.
 
-Die Prüfung war ausschließlich lesend. Keine Tests, Builds, CUA-/UI-/Tenantzugriffe oder Repository-/Git-/Issueänderungen. Bericht und Hashdateien liegen nur unter `/tmp`. Das Ergebnis betrifft die Tokenkorrektur, keine native/LiveDoc-Abnahme oder Ticketabschlussfreigabe.
+The check was exclusively read-only. No tests, builds, CUA/UI/tenant accesses or repository/Git/issue changes. Report and hash files lie only under `/tmp`. The result concerns the token correction, not a native/LiveDoc acceptance or ticket closure approval.
 
-## Bestätigte Korrektur
+## Confirmed correction
 
-`src/renderer/design-system/organisms/PluginSettings.vue:361–362` enthält ausschließlich einen neuen Kommentar und den umgestellten Live-/Fokusblock:
+`src/renderer/design-system/organisms/PluginSettings.vue:361–362` contains exclusively a new comment and the converted live/focus block:
 
-- Abstände, Schriftgrößen, Kartenradius sowie Punktgröße verwenden vorhandene `--space-*`, `--font-size-*` und `--radius-2`-Tokens.
-- Die feste eigene Zeilenhöhe, Schriftstärke und Sperrung sind entfernt. Die gemeinsame Zeilenhöhe aus base.css gilt.
-- Die Überschrift übernimmt den gemeinsamen Fokusrahmen; nur der Abstand ist mit `--space-1` angepasst.
-- Der Punkt und das SVG-Infosymbol richten sich mit `lh` an der ersten Textzeile aus. Farben bleiben tokenbasiert.
-- Einziger px-Literal im neuen Block ist die 1px-Rahmenlinie, entsprechend der gemeinsamen `.sd-panel`-Konvention. Die 50%-Rundung beschreibt die Kreisform des Statuspunkts; die color-mix-Prozente beschreiben Mischverhältnisse vorhandener Farb-Tokens. Das sind keine verbliebenen individuellen Abstands-/Typografie-/Kartenradiuswerte aus dem Befund.
-- `tokens.css` ist byteidentisch zum vorherigen Snapshot. Es waren keine zusätzlichen Tokens nötig.
+- Spacing, font sizes, card radius and dot size use existing `--space-*`, `--font-size-*` and `--radius-2` tokens.
+- The fixed own line height, font weight and letter spacing are removed. The shared line height from base.css applies.
+- The heading takes over the shared focus ring; only the spacing is adjusted with `--space-1`.
+- The dot and the SVG info icon align with `lh` to the first text line. Colors remain token-based.
+- The only px literal in the new block is the 1px border line, consistent with the shared `.sd-panel` convention. The 50 percent rounding describes the circle shape of the status dot; the color-mix percentages describe mixing ratios of existing color tokens. These are not remaining individual spacing/typography/card-radius values from the finding.
+- `tokens.css` is byte-identical to the previous snapshot. No additional tokens were necessary.
 
-## Gemeinsame Fokus- und Zeilenhöhenregeln
+## Shared focus and line-height rules
 
-Unabhängiger zweiter Leser hat denselben Zusammenhang bestätigt:
+An independent second reader has confirmed the same connection:
 
-- `base.css:56–59` wendet `:focus-visible { outline:2px solid var(--focus-ring) }` direkt auf die fokussierte Überschrift an. Outline wird nicht vererbt; die neue spezifische Regel ändert ausschließlich outline-offset. `.plugin-shell:focus { outline:none }` betrifft nur die Shell und überschreibt den h3-Rahmen nicht.
-- `base.css:22` liefert unitless line-height 1.4. Die Live-Texte besitzen keine dazwischenliegende neue Zeilenhöhenüberschreibung. Mit `--font-size-s:12px` beträgt eine Zeile 16.8px.
-- Der 8px-Punkt erhält `calc((1lh - var(--space-2)) / 2)` Abstand oben und sitzt damit in der ersten Zeile zentriert. Das direkte AppIcon-SVG erhält width/height 1lh; die CSS-Regel überschreibt seine Präsentationsattribute, flex:0 0 auto hält die Form stabil.
+- `base.css:56–59` applies `:focus-visible { outline:2px solid var(--focus-ring) }` directly to the focused heading. Outline is not inherited; the new specific rule changes only outline-offset. `.plugin-shell:focus { outline:none }` affects only the shell and does not override the h3 ring.
+- `base.css:22` supplies unitless line-height 1.4. The live texts have no intermediate new line-height override. With `--font-size-s:12px` one line is 16.8 px.
+- The 8 px dot receives `calc((1lh - var(--space-2)) / 2)` spacing at the top and thus sits centered in the first line. The direct AppIcon SVG receives width/height 1lh; the CSS rule overrides its presentation attributes, `flex:0 0 auto` keeps the shape stable.
 
-Diese Aussagen sind Quell-/Kaskadenprüfung. Es wurde kein Browser während Roots nativen Tests geöffnet und kein eigener visueller Lauf ausgeführt.
+These statements are source/cascade checks. No browser was opened during Root's native tests and no own visual run was performed.
 
-## Erhalt der zuvor geprüften Integration
+## Preservation of the previously checked integration
 
-Von den 13 Dateien des bisherigen Review-Snapshots unterscheidet sich ausschließlich PluginSettings.vue. Alle anderen 12 Dateien sind byteidentisch, einschließlich tokens.css, WorkspacePage, App.vue, Stories/Bridge/Decorator, i18n, export.ts, Manifest/README, Designsystemtest und Confluence-UI-Test.
+Of the 13 files of the previous review snapshot, only PluginSettings.vue differs. The other 12 files are byte-identical, including tokens.css, WorkspacePage, App.vue, stories/bridge/decorator, i18n, export.ts, manifest/README, design-system test and Confluence UI test.
 
-Zusätzlich wurde die frühere PluginSettings-Version im Speicher rekonstruierbar nachgewiesen: Nur den neuen Kommentar und Live-CSS-Block durch die zuvor gelesene Regelzeile ersetzt, ergibt exakt den alten SHA256 `bce03b523f6f7ae1ad243b5bcf1bb3a7352ab6366c5dcc0dac1a94b4e8a62493`. Die alte Regelzeile wurde aus dem ursprünglichen lokalen PluginSettings gelesen und mit dem bereits zuvor geprüften `.live-unlink`-Selektor abgeglichen. Damit sind Skript, Template, Atomverträge (einschließlich Search type=submit), Fokuslogik und sämtliche übrigen Legacy-Styles unverändert belegt; es beruht nicht nur auf Fables Selbstauskunft.
+Additionally the earlier PluginSettings version was reconstructed in memory as proof: replacing only the new comment and live CSS block by the previously read rule line gives exactly the old SHA256 `bce03b523f6f7ae1ad243b5bcf1bb3a7352ab6366c5dcc0dac1a94b4e8a62493`. The old rule line was read from the original local PluginSettings and compared with the previously checked `.live-unlink` selector. Thus script, template, atom contracts (including search type=submit), focus logic and all other legacy styles are proven unchanged; it does not rest only on Fable's self-report.
 
-## Nachweise und Grenzen
+## Evidence and limits
 
-Fables Bericht nennt nach der Korrektur 14 Designsystemprüfungen, erfolgreichen Storybook-Build, 9 Story-/Fokusprüfungen und 1 Confluence-UI-Prüfung als bestanden. Diese Nachweise sind hier als Bericht des Implementierers gelesen, nicht erneut ausgeführt. Der Bericht dokumentiert außerdem den nun isolierten temporären Playwright-Ausgabeordner; frühere mögliche Artefaktüberschreibungen sind kein zusätzlicher Quellbefund dieser Tokenprüfung.
+Fable's report names after the correction 14 design-system checks, a successful Storybook build, 9 story/focus checks and 1 Confluence UI check as passed. These evidences are read here as the implementer's report, not re-run. The report additionally documents the now isolated temporary Playwright output folder; earlier possible artifact overwrites are no additional source finding of this token check.
 
-Native Tests und tatsächliche Tenant-/LiveDoc-Abnahme bleiben bei Root. Der Renderer wurde durch diesen Reviewer nicht gestartet oder bedient.
+Native tests and actual tenant/LiveDoc acceptance remain with Root. The renderer was neither started nor operated by this reviewer.
 
-## Hashnachweis
+## Hash evidence
 
-Reviewfenster: `2026-11-15T23:14:51.418523+00:00` bis `2026-11-15T23:16:28.707792+00:00`. Änderungen während der Prüfung: `[]`.
+Review window: `2026-11-15T23:14:51.418523+00:00` to `2026-11-15T23:16:28.707792+00:00`. Changes during the check: `[]`.
 
-| Datei | SHA256 |
+| File | SHA256 |
 | --- | --- |
 | `src/renderer/App.vue` | `deffd020be8e82b8fe2afcbbdd2a3b40f221bf0aa7b1496c5208e4e0b267aec2` |
 | `src/renderer/design-system/organisms/PluginSettings.vue` | `a4256e5c8312179fdd84309024d38b3a73a61e633ecf8302d358e608f0dee4d1` |
@@ -61,4 +61,4 @@ Reviewfenster: `2026-11-15T23:14:51.418523+00:00` bis `2026-11-15T23:16:28.70779
 | `docs/design-system/manifest.md` | `36a4c92ee5441736a7351a3a4003753df63f824a484c11b7817d2cd8840b545d` |
 | `tests/ui/confluence-live.spec.ts` | `fe3e7fe70e8bb69dc0f8b375317077d2b6b2c4dd39d2e06dbbce5c0dd5ff42df` |
 
-Maschinenlesbar: `/tmp/sketchdraw-210-token-final-hashes.json`. Exakter CSS-only-Nachweis: `/tmp/sketchdraw-210-token-final-css-proof.json`.
+Machine-readable: `/tmp/sketchdraw-210-token-final-hashes.json`. Exact CSS-only proof: `/tmp/sketchdraw-210-token-final-css-proof.json`.

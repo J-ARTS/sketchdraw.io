@@ -1,24 +1,24 @@
-# Codex MCP-Integration: geprüfter Teilstand
+# Codex MCP integration: checked partial state
 
-17.10.2026, macOS arm64, Node22.16.0, Electron44.9.0, Playwright1.64.1, MCP SDK2.3.1. Lokaler Arbeitsbaum ohne integrierten Commit. Issue #13, Gesamtprüfung #15.
+17.10.2026, macOS arm64, Node 22.16.0, Electron 44.9.0, Playwright 1.64.1, MCP SDK 2.3.1. Local working tree without an integrated commit. Issue #13, overall check #15.
 
-Regulärer Owner Antigravity. Echte Gemini- und später Opus5.5High-Läufe erreichten Kontingentgrenzen; Typen/Fehler/Fingerprint-Teillieferungen erhalten. RootCodex implementierte mit ausdrücklicher vorübergehender Nutzerfreigabe Host/SDK/Authority-Integration, Main/Preload und Sessionmanager. Codex-Frontendagent ergänzte das Panel; interne Arbeit wird nicht als Claude-/Antigravity-Lauf ausgegeben.
+Regular owner Antigravity. Genuine Gemini and later Opus 5.5 High runs reached quota limits; partial deliveries of types/errors/fingerprint were preserved. Root Codex implemented, with explicit temporary user consent, the host/SDK/authority integration, main/preload and the session manager. The Codex frontend agent added the panel; internal work is not presented as a Claude or Antigravity run.
 
-## Bestätigte Prüfungen
+## Confirmed checks
 
-- `npx vitest run tests/unit/mcp`:14/14 Fälle bestanden (16:20Europe/Berlin). Reale lokale Socketverbindungen, SDKstdio, Authentifizierung, Schreibrechte, gleiche Authority, Revisionsprüfung, Deduplizierung, Timeoutretry, Widerruf, gleicheDokumentID/neueSession, Größenlimit, falscherServer, abgeschlosseneAuthorityCleanup, detachedPayload und revoke-before-install.
-- `npx tsc -p tsconfig.mcp.json --noEmit` und Electron-Typecheck:bestanden vor letzter UI-Testergänzung; Gesamtcheck läuft separat.
-- `npx playwright test --project=electron tests/electron/backend-shell.spec.ts`:3/3 bestanden nach Main/Preload-Anbindung,23s. Reales Electron mit minimaler Fixture, kein vollständiger Produktnachweis.
-- `npm run build`:Renderer,Main/Preload und SDKadapter erfolgreich gebaut.
-- `npx playwright test --project=electron tests/electron/agent-product.spec.ts --output=/tmp/sketchdraw-agent-product-results`:1/1 bestanden,3,9s. Unveränderte Produktbundles aus eigenem Tempverzeichnis mit Leerzeichen, echte UI-Granterteilung, echter SDKclient startet Electron als Node, sichtbare Elementmutation, anschließende menschliche Titeländerung, Agentenänderung während ungültigem Codeentwurf, Readonly-Ablehnung, Widerruf und Dokumentwechsel. Kein Testersatz für Host/Preload/Renderer. Temporäre Capabilities werden nicht in Traces/Screenshots/Anhänge geschrieben.
+- `npx vitest run tests/unit/mcp`: 14/14 cases passed (16:20 Europe/Berlin). Real local socket connections, SDK stdio, authentication, write rights, same authority, revision check, deduplication, timeout retry, revocation, same document ID/new session, size limit, wrong server, completed authority cleanup, detached payload and revoke-before-install.
+- `npx tsc -p tsconfig.mcp.json --noEmit` and Electron typecheck: passed before the last UI test addition; overall check runs separately.
+- `npx playwright test --project=electron tests/electron/backend-shell.spec.ts`: 3/3 passed after main/preload connection, 23 s. Real Electron with minimal fixture, not a complete product proof.
+- `npm run build`: renderer, main/preload and SDK adapter built successfully.
+- `npx playwright test --project=electron tests/electron/agent-product.spec.ts --output=/tmp/sketchdraw-agent-product-results`: 1/1 passed, 3.9 s. Unchanged product bundles from their own temporary directory with spaces, real UI grant, real SDK client starts Electron as Node, visible element mutation, subsequent human title change, agent change during an invalid code draft, read-only rejection, revocation and document switch. No test replacement for host/preload/renderer. Temporary capabilities are not written to traces/screenshots/attachments.
 
-Erster Produktlauf endete am60s-Test-/30s-Teardownlimit, ohne eindeutige Phase. Der diagnostische Folgelauf bestätigte alle Produktphasen; begrenzte Cleanup-Aufrufe verhindern, dass das Beenden des Testprozesses den Test endlos hält. Danach bestanden. Debugausgaben wurden wieder entfernt.
+The first product run ended at the 60 s test / 30 s teardown limit, without a clear phase. The diagnostic follow-up run confirmed all product phases; limited cleanup calls prevent the termination of the test process from holding the test endlessly. Afterwards it passed. Debug output has been removed again.
 
-## Noch offen
+## Still open
 
-Unabhängiger Codereview, positive Windows-Loopback- und Linux-Plattformabnahme, tatsächlich gepackter ASAR-/Installerstart, endgültige Gesamt-App-Integration mit Interop/P2P. Aktuelle Agentenfreigaben beziehen sich auf die lokale Ownerauthority; GuestMCP ist gemäß Vertrag gesperrt. Keine Behauptung fertiger Plattformreleases.
+Independent code review, positive Windows loopback and Linux platform acceptance, actually packaged ASAR/installer start, final overall app integration with interop/P2P. Current agent approvals refer to the local owner authority; GuestMCP is locked according to the contract. No claim of finished platform releases.
 
-## Dateifingerprints dieses Übergabestands
+## File fingerprints of this handover state
 
 - `electron/agent-access/auth.ts`: `b1ae37c65a3efc0bf69f756da4d0d0a708d308df899b0143e91e0d32079cb00f`
 - `electron/agent-access/electron-bridge.ts`: `d53e32e403761c230fdd196e065f6ced7b1ec9c1d6fce33cf16f5a3e401cc8dd`

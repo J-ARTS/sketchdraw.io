@@ -1,14 +1,14 @@
-# Unabhängiger Codex-MCP-Review — #13/#15
+# Independent Codex MCP review — #13/#15
 
-17.10.2026, lokale uncommittete Implementierung. Reviewer: OpenAI Codex (`setup_integration`), getrennt vom implementierenden Root-Agenten. Graphify zuerst abgefragt; anschließend tatsächliche Dateien in `src/agent-access/`, `src/mcp/`, `electron/agent-access/`, Main/Preload, Sessionautorität und UI-Anschluss gelesen. Keine Produktänderungen in diesem Review.
+17.10.2026, local uncommitted implementation. Reviewer: OpenAI Codex (`setup_integration`), separate from the implementing root agent. Graphify queried first; afterwards actual files in `src/agent-access/`, `src/mcp/`, `electron/agent-access/`, main/preload, session authority and UI connection read. No product changes in this review.
 
-Kein bestätigter Blocker und keine reproduzierte Autorisierungsumgehung gefunden. Vier zusätzliche unabhängige Tests in `tests/unit/mcp-review-boundaries.spec.ts` prüfen manipulierte Actor-/Permission-/Grant-/Session-/Revisionsdaten, lokalen Widerruf während asynchronen Fingerprintings, Close-Barrier mit Cancel und reservierter fehlgeschlagener Command-ID sowie dieselbe Command-ID für unterschiedliche Operationen. Der echte gemeinsame Controller bleibt dabei maßgeblich.
+No confirmed blocker and no reproduced authorization bypass found. Four additional independent tests in `tests/unit/mcp-review-boundaries.spec.ts` check manipulated actor/permission/grant/session/revision data, local revocation during asynchronous fingerprinting, close barrier with cancel and reserved failed command ID as well as the same command ID for different operations. The real shared controller remains authoritative in the process.
 
-Prüfstand: Darwin arm64, Node v22.16.0, Vitest v5.0.5.
+Test bench: Darwin arm64, Node v22.16.0, Vitest v5.0.5.
 
-- `./node_modules/.bin/vitest run tests/unit/mcp-review-boundaries.spec.ts tests/unit/mcp/backend.spec.ts tests/unit/mcp/renderer-session.spec.ts`: 18/18 bestanden, drei Dateien, 16:39:38, 447 ms. Einschließlich echtem lokalen Socket und SDK-stdio-Client der vorhandenen Backendtests; keine übersprungenen Tests.
-- `./node_modules/.bin/tsc --ignoreConfig --noEmit --strict --noUnusedLocals --noUnusedParameters --noUncheckedIndexedAccess --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023,DOM --types node tests/unit/mcp-review-boundaries.spec.ts`: bestanden, Exit 0.
+- `./node_modules/.bin/vitest run tests/unit/mcp-review-boundaries.spec.ts tests/unit/mcp/backend.spec.ts tests/unit/mcp/renderer-session.spec.ts`: 18/18 passed, three files, 16:39:38, 447 ms. Including real local socket and SDK stdio client of the existing backend tests; no skipped tests.
+- `./node_modules/.bin/tsc --ignoreConfig --noEmit --strict --noUnusedLocals --noUnusedParameters --noUncheckedIndexedAccess --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023,DOM --types node tests/unit/mcp-review-boundaries.spec.ts`: passed, exit 0.
 
-Nicht selbst geprüft: native Windows-TCP-Ausführung, installierte App auf allen drei Systemen, tatsächliche Hersteller-Hostkonfiguration von Claude/Codex/Antigravity. Root berichtet seinen separaten echten Electron-Canvas-Test; dieser Bericht beansprucht dessen Durchführung nicht.
+Not checked by myself: native Windows TCP execution, installed app on all three systems, actual manufacturer host configuration of Claude/Codex/Antigravity. Root reports its separate real Electron canvas test; this report does not claim its execution.
 
-Kleine verbleibende Vertragsabweichung: `VALIDATION_FAILED` nach einem vom gemeinsamen Gateway zurückgewiesenen Domaincommand enthält derzeit keine detaillierten Pfad-/Issueinformationen. Das erschwert die Korrektur ungültiger Agentenbefehle, stellt nach dieser Prüfung aber keinen Schreibrechte- oder Atomaritätsfehler dar. Kein pauschaler Sicherheitsnachweis außerhalb des geprüften Umfangs.
+Small remaining contract deviation: `VALIDATION_FAILED` after a domain command rejected by the shared gateway currently contains no detailed path/issue information. This makes correcting invalid agent commands harder, but after this review it represents no write-permission or atomicity error. No blanket security proof outside the examined scope.

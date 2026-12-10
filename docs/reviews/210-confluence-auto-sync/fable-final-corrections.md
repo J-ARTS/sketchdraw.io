@@ -1,83 +1,83 @@
-# #210 Confluence-Live-Sync – Abschlusskorrekturen (Claude Code)
+# #210 Confluence Live Sync – final corrections (Claude Code)
 
-- Ticket: #210; Antwort auf `codex-correction-review.md`, `correction-backend-probes.json`, `correction-fingerprint-probes.json`.
-- Ausführendes Werkzeug / Modell: Claude Code (Claude Agent SDK), `claude-fable-5-2`. Keine Subagenten. Run-ID: mir nicht zugewiesen.
-- Stand: lokal auf `codex/210-confluence-live-sync`, nicht committet. Zeit / Tokens / Kosten: nicht gemessen.
-- Status: beide Befunde behoben und lokal mit Unit-Tests geprüft. Kein Tenant, kein Electron, keine Bedienung der App des Nutzers. Frühere Korrekturen sind unverändert erhalten.
+- Ticket: #210; response to `codex-correction-review.md`, `correction-backend-probes.json`, `correction-fingerprint-probes.json`.
+- Executing tool / model: Claude Code (Claude Agent SDK), `claude-fable-5-2`. No subagents. Run ID: not assigned to me.
+- State: locally on `codex/210-confluence-live-sync`, not committed. Time / tokens / costs: not measured.
+- Status: both findings fixed and checked locally with unit tests. No tenant, no Electron, no operation of the user's app. Earlier corrections remain unchanged.
 
-## CF-210-10 (P1): abgebrochener Auftrag löschte den gespeicherten Stand
+## CF-210-10 (P1): aborted job deleted the stored state
 
-**Ursache bestätigt.** `runLivePublish` begann mit leerem `published`/`pending`, prüfte die Autorität und übernahm erst danach den gespeicherten Stand. Scheiterte die erste Prüfung (wartender, veralteter Auftrag), schrieb das `remember()` im `catch` die leeren Maps in die noch bestehende Verknüpfung.
+**Cause confirmed.** `runLivePublish` began with empty `published`/`pending`, checked the authority and only then took over the stored state. If the first check failed (waiting, outdated job), `remember()` in the `catch` wrote the empty maps into the still existing link.
 
-**Korrektur** (`electron/plugin-service.ts`, `runLivePublish`): Ein Auftrag kennt seinen Stand erst, wenn er den gespeicherten Stand der Verknüpfung übernommen hat (`started`). Davor schreibt `remember()` nichts – die Prüfung sitzt in `remember()` selbst, nicht nur im `catch`, damit kein Pfad einen nicht geladenen Stand speichern kann.
+**Correction** (`electron/plugin-service.ts`, `runLivePublish`): A job knows its state only once it has taken over the stored state of the link (`started`). Before that `remember()` writes nothing – the check sits in `remember()` itself, not only in the `catch`, so that no path can save a state that was not loaded.
 
-Erhalten bleibt, was der Review ausdrücklich verlangt: Ein Auftrag, der wirklich begonnen hat und danach seine Autorität verliert, speichert weiter, was er sicher weiß (bestätigte Uploads) und was gesendet, aber unbeantwortet ist. Es gibt kein vorzeitiges `return`, das einen echten Upload-Vermerk verliert.
+What the review explicitly required is retained: a job that has really started and then loses its authority continues to store what it knows for certain (confirmed uploads) and what was sent but not answered. There is no premature `return` that would lose a real upload note.
 
-Regressionen in `tests/unit/confluence-live-service.spec.ts`, Gruppe „the stored record of a link when publications are cancelled“, alle gegen eine Profildatei auf Platte:
+Regressions in `tests/unit/confluence-live-service.spec.ts`, group "the stored record of a link when publications are cancelled", all against a profile file on disk:
 
-| Test | Was er festhält |
+| Test | What it records |
 | --- | --- |
-| keeps the known attachments … | Der Ablauf aus dem Review: bekannter Anhang, laufender + wartender Auftrag, Einstellungen erneut gespeichert, beide `cancelled`, keine Schreibanfrage, Eintrag auf Platte unverändert. Danach 19 fremde Versionen mit erkanntem Sketchdraw-Vermerk: nächster Versuch ist Konflikt, **0 POST**, hier und nach Neustart; fremde Version bleibt die letzte. |
-| keeps the note about an unconfirmed upload … | Dasselbe mit einem Vermerk über einen unbestätigten Upload, für drei Arten des Autoritätsverlusts (Einstellungen gespeichert, Fenster weg und neu, A→B→A). `published` und `pending` unverändert; danach weiter sichtbare Pause, 0 POST, auch nach Neustart. |
-| records what a publication really did … | Auftrag lädt Bild 1 hoch (bestätigt), verliert die Autorität während Upload 2 unterwegs ist. Gespeichert: Bild 1 als bekannt, Bild 2 als gesendet. Der nächste Lauf klärt Bild 2 gegen Confluence und lädt nichts doppelt. |
-| writes nothing for a publication that is cancelled before it starts … | Vier wartende Aufträge, Fenster geht weg: alle `cancelled`, Profildatei byte-gleich. |
+| keeps the known attachments … | The sequence from the review: known attachment, running + waiting job, settings saved again, both `cancelled`, no write request, entry on disk unchanged. Then 19 foreign versions with a recognized Sketchdraw note: next attempt is a conflict, **0 POST**, here and after restart; the foreign version remains the last. |
+| keeps the note about an unconfirmed upload … | The same with a note about an unconfirmed upload, for three kinds of loss of authority (settings saved, window gone and recreated, A→B→A). `published` and `pending` unchanged; afterwards still visible pause, 0 POST, also after restart. |
+| records what a publication really did … | Job uploads image 1 (confirmed), loses the authority while upload 2 is in transit. Stored: image 1 as known, image 2 as sent. The next run clarifies image 2 against Confluence and uploads nothing twice. |
+| writes nothing for a publication that is cancelled before it starts … | Four waiting jobs, window goes away: all `cancelled`, profile file byte-identical. |
 
-Gegenprobe: Mit vorübergehend ausgeschalteter Prüfung schlagen genau diese vier Tests fehl (`published: undefined` auf Platte); danach zurückgenommen und wieder grün.
+Counter-check: with the check temporarily switched off, exactly these four tests fail (`published: undefined` on disk); afterwards reverted and green again.
 
-## CF-210-11 (P2): sichtbare Änderungen ohne automatische Veröffentlichung
+## CF-210-11 (P2): visible changes without automatic publication
 
-**Ursache bestätigt.** Der Fingerabdruck in `whiteboard.ts` enthielt nur Titel, Seiten, Elemente und von Bildern nur ID, Typ und Länge. Icon-Definitionen der Komponentensets und der Inhalt gleich langer Bilder fehlten.
+**Cause confirmed.** The fingerprint in `whiteboard.ts` contained only title, pages, elements, and of images only ID, type and length. Icon definitions of the component sets and the content of equally long images were missing.
 
-**Korrektur** (`src/renderer/state/whiteboard.ts`): Es zählt jetzt das ganze Dokument außer Aufgaben und Kommentaren – also auch Komponentensets mit ihren Icons und die Dokument-Metadaten. Die Ausschlussliste ist bewusst die kurze Seite: ein künftiges Feld wird mitverfolgt, bis man es ausdrücklich ausnimmt. Eingebettete Bilder zählen nach ihrem Inhalt; sie werden direkt mit dem zuletzt gesehenen Stand verglichen statt in einen Text kopiert.
+**Correction** (`src/renderer/state/whiteboard.ts`): The whole document now counts except tasks and comments – so also component sets with their icons and the document metadata. The exclusion list is deliberately the short side: a future field is tracked until it is explicitly excluded. Embedded images count by their content; they are compared directly with the last seen state instead of being copied into a text.
 
-Regressionen in `tests/unit/renderer/confluence-live-store.spec.ts`, echter Store, echter Code-Parser, echter SVG-Export; Bridge und Rastern sind Attrappen:
+Regressions in `tests/unit/renderer/confluence-live-store.spec.ts`, real store, real code parser, real SVG export; bridge and rasterization are stubs:
 
-| Test | Was er festhält |
+| Test | What it records |
 | --- | --- |
-| publishes on its own when only the icon of a used component changes through the code view | Verknüpft und übertragen; gültige Code-Ersetzung, in der nur `iconSvg` von Rot auf Blau wechselt (Elemente identisch). Ohne `syncConfluenceLive()` folgt eine weitere Veröffentlichung mit anderem Hash; das gerenderte Bild enthält Blau, kein Rot. |
-| publishes on its own when a used image is replaced by another one of exactly the same size | Zwei echte 1×1-PNGs gleicher Daten-URL-Länge; Code-Ersetzung tauscht nur die Daten. Zweite Veröffentlichung automatisch, anderer Hash, neues Bild im Export. |
-| still does not publish when a code replacement changes only tasks and comments | Code-Ersetzung fügt nur eine Aufgabe und einen Kommentar hinzu: keine Veröffentlichung, kein erneutes Rastern. Der bestehende Aufgaben-Test bleibt zusätzlich. |
+| publishes on its own when only the icon of a used component changes through the code view | Linked and transferred; valid code replacement in which only `iconSvg` changes from red to blue (elements identical). Without `syncConfluenceLive()` a further publication follows with a different hash; the rendered image contains blue, not red. |
+| publishes on its own when a used image is replaced by another one of exactly the same size | Two real 1×1 PNGs of equal data-URL length; code replacement swaps only the data. Second publication automatic, different hash, new image in the export. |
+| still does not publish when a code replacement changes only tasks and comments | Code replacement adds only a task and a comment: no publication, no new rasterization. The existing task test remains in addition. |
 
-Gegenprobe: Mit dem alten Fingerabdruck schlagen die beiden ersten Tests fehl (Zähler bleibt stehen), der dritte besteht; danach zurückgenommen.
+Counter-check: with the old fingerprint, the first two tests fail (counter stays put), the third passes; afterwards reverted.
 
-Wie im Review: Das belegt die fehlende automatische Veröffentlichung nach einer lokalen Ersetzung. Eine Git-spezifische Aussage leite ich daraus nicht ab; der Git-Weg löst über das Neuladen ohnehin eine Veröffentlichung aus.
+As in the review: this demonstrates the missing automatic publication after a local replacement. I do not derive a Git-specific statement from it; the Git path triggers a publication anyway via reloading.
 
-## Prüfungen
+## Checks
 
-Umgebung: macOS (Darwin 23.6), Node 22.16, Vitest 5.0.5, Playwright 1.64.1.
+Environment: macOS (Darwin 23.6), Node 22.16, Vitest 5.0.5, Playwright 1.64.1.
 
-| Prüfung | Befehl | Ergebnis |
+| Check | Command | Result |
 | --- | --- | --- |
-| Typprüfung (4 Projekte) | `npm run typecheck` | bestanden |
-| Gesamte Unit-Suite | `npx vitest run --config vitest.config.ts` | bestanden: 119 Dateien, 1232 Tests |
-| Die fünf Dateien zu #210 | `npx vitest run tests/unit/domain/confluence-live.spec.ts tests/unit/confluence-live-service.spec.ts tests/unit/renderer/confluence-live-image.spec.ts tests/unit/renderer/confluence-live-store.spec.ts tests/unit/renderer/confluence-live-scheduler.spec.ts` | bestanden: 81 Tests (14 + 39 + 3 + 21 + 4) |
-| Gegenprobe CF-210-10 | Prüfung in `remember()` vorübergehend ausgeschaltet | 4 neue Tests rot; zurückgenommen, grün |
-| Gegenprobe CF-210-11 | alter Fingerabdruck vorübergehend eingesetzt | 2 neue Tests rot; zurückgenommen, grün |
-| UI, fokussiert | `npm run test:ui -- tests/ui/confluence-live.spec.ts` | bestanden: 1 Test |
+| Type check (4 projects) | `npm run typecheck` | passed |
+| Entire unit suite | `npx vitest run --config vitest.config.ts` | passed: 119 files, 1232 tests |
+| The five files for #210 | `npx vitest run tests/unit/domain/confluence-live.spec.ts tests/unit/confluence-live-service.spec.ts tests/unit/renderer/confluence-live-image.spec.ts tests/unit/renderer/confluence-live-store.spec.ts tests/unit/renderer/confluence-live-scheduler.spec.ts` | passed: 81 tests (14 + 39 + 3 + 21 + 4) |
+| Counter-check CF-210-10 | check in `remember()` temporarily switched off | 4 new tests red; reverted, green |
+| Counter-check CF-210-11 | old fingerprint temporarily reinstated | 2 new tests red; reverted, green |
+| UI, focused | `npm run test:ui -- tests/ui/confluence-live.spec.ts` | passed: 1 test |
 
-Die komplette UI-Suite habe ich nicht wiederholt: diese Runde ändert keine Komponente, nur den Store-Fingerabdruck und den Dienst. Der fokussierte UI-Test lief, weil er den geänderten Store im Browser durchläuft.
+I did not repeat the complete UI suite: this round changes no component, only the store fingerprint and the service. The focused UI test ran because it runs the changed store in the browser.
 
-Nicht ausgeführt: Electron (`tests/electron/confluence-live.spec.ts` und `confluence-fixture.ts` gehören Root und sind unberührt), Tenant, `node --test tests/unit/*.test.mjs`, Python-/Graphify-Prüfungen.
+Not run: Electron (`tests/electron/confluence-live.spec.ts` and `confluence-fixture.ts` belong to Root and are untouched), tenant, `node --test tests/unit/*.test.mjs`, Python/Graphify checks.
 
-## Grenzen, die bleiben
+## Limits that remain
 
-1. **Mehraufwand des Fingerabdrucks.** Je Dokument-Snapshot bei aktiver Verknüpfung: ein `JSON.stringify` des Dokuments ohne Bilddaten, Aufgaben und Kommentare, dazu ein Inhaltsvergleich der Bilder. Große importierte Komponentensets gehen mit in den Text. Gemessen habe ich das nicht.
-2. **Unbenutzte Daten lösen ein Rendern aus.** Ein geändertes, aber nirgends verwendetes Icon oder Bild und geänderte Dokument-Metadaten starten ein Rendern. Veröffentlicht wird trotzdem nur, wenn sich ein Bild-Hash ändert.
-3. **Vermerke über nie gesendete Uploads.** Verliert ein Auftrag die Autorität zwischen dem Speichern der Vermerke und dem ersten Upload, bleiben Vermerke für Uploads stehen, die nie hinausgingen. Der nächste Lauf sieht die unveränderte Version und räumt sie ab; in der Zwischenzeit steht ein Vermerk im Profil, der nichts Gesendetem entspricht.
-4. Alle Grenzen aus `fable-corrections.md` gelten weiter, insbesondere: kein atomarer Schutz bei Anhängen, Eigentum ohne lokalen Eintrag über den Versionskommentar, dauerhafte Pause bei unklarem Upload ohne lesbaren Vermerk.
+1. **Overhead of the fingerprint.** Per document snapshot with an active link: one `JSON.stringify` of the document without image data, tasks and comments, plus a content comparison of the images. Large imported component sets are included in the text. I have not measured this.
+2. **Unused data triggers a rendering.** A changed but nowhere used icon or image and changed document metadata start a rendering. Publication nevertheless occurs only if an image hash changes.
+3. **Notes about never-sent uploads.** If a job loses the authority between saving the notes and the first upload, notes remain for uploads that never left. The next run sees the unchanged version and clears them; in the meantime a note stands in the profile that corresponds to nothing sent.
+4. All limits from `fable-corrections.md` continue to apply, in particular: no atomic protection on attachments, ownership without a local entry via the version comment, permanent pause on unclear upload without a readable note.
 
-## Offene Abnahme (bei Root)
+## Open acceptance (with Root)
 
-Unverändert gegenüber `fable-corrections.md`: unabhängige Probes gegen den Endstand, nativer Lauf mit der synthetischen HTTP-Fixture, reale Git-Kette, Tenant-Abnahme an Seite 164037 und die Frage, ob ein offenes Live Doc eine neue Anhangsversion ohne Seitenänderung zeigt. Die native Fixture belegt Letzteres nicht.
+Unchanged relative to `fable-corrections.md`: independent probes against the final state, native run with the synthetic HTTP fixture, real Git chain, tenant acceptance on page 164037, and the question whether an open Live Doc shows a new attachment version without a page change. The native fixture does not prove the latter.
 
-## Nicht möglich in dieser Sitzung
+## Not possible in this session
 
-`gh` und `graphify` waren gesperrt: Issue #210 nicht gelesen, nichts kommentiert, Graph nicht befragt. Ledger, `docs/concerns.md`, `graphify-out/`, die Codex-Reviewdateien und die beiden nativen Testdateien sind unangetastet. Keine Commits.
+`gh` and `graphify` were blocked: issue #210 not read, nothing commented, graph not queried. Ledger, `docs/concerns.md`, `graphify-out/`, the Codex review files and the two native test files are untouched. No commits.
 
-## Geänderte Dateien dieser Runde
+## Changed files of this round
 
-- `electron/plugin-service.ts` – `runLivePublish`: `started`, Prüfung in `remember()`.
-- `src/renderer/state/whiteboard.ts` – Fingerabdruck (`liveSee`, `liveLooksDifferent`) ersetzt `liveFingerprintOf`.
-- `tests/unit/confluence-live-service.spec.ts` – 4 neue Tests.
-- `tests/unit/renderer/confluence-live-store.spec.ts` – 3 neue Tests.
-- dieser Bericht.
+- `electron/plugin-service.ts` – `runLivePublish`: `started`, check in `remember()`.
+- `src/renderer/state/whiteboard.ts` – fingerprint (`liveSee`, `liveLooksDifferent`) replaces `liveFingerprintOf`.
+- `tests/unit/confluence-live-service.spec.ts` – 4 new tests.
+- `tests/unit/renderer/confluence-live-store.spec.ts` – 3 new tests.
+- this report.

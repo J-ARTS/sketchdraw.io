@@ -1,32 +1,32 @@
-# Plugin-Marketplace: lokale Abnahme #160
+# Plugin marketplace: local acceptance #160
 
-Stand: `codex/158-custom-dropdowns` auf Basis `3bd7ab9`, Änderungen für #160 lokal und noch nicht integriert. Geprüfte Quelldateien mit SHA-256 sowie genaue Befehle: [160-local-validation.json](160-local-validation.json).
+Status: `codex/158-custom-dropdowns` on base `3bd7ab9`, changes for #160 local and not yet integrated. Reviewed source files with SHA-256 as well as exact commands: [160-local-validation.json](160-local-validation.json).
 
-## Ergebnis
+## Result
 
-- Kompakter Marketplace mit Übersicht und separatem Installiert-Bereich. Installierte Plugins öffnen direkt ihre Konfiguration. Git/Jira sind in neuen Projektordnern vorinstalliert, zunächst deaktiviert; ausdrückliche frühere Deinstallation bleibt erhalten.
-- Speichern-Einstieg bei neuen Diagrammen, sichtbare Fehler/Rückmeldungen, getrennte Git-/Jira-Entwürfe und vollständige Tastaturführung. Responsive Darstellung in beiden Themes.
-- Electron-Konfiguration nutzt Plain-DTOs statt Vue-Proxys. Projektkontext wird erst für angenommene lokale Dokumente aktiviert. Neue/Gast-/Importdokumente verlieren vorherige Plugin-Autorität; veraltete Antworten werden ignoriert.
-- Atomare Konfigurationsspeicherung vor Aktivierung, keine geheimen Felder im öffentlichen Snapshot, Schutz gegen versehentliche Token-Weitergabe bei geändertem Server/Remote. Bestehende Remote-Git- und Jira-Flows sind nicht durch echte Serverzugänge abgenommen.
+- Compact marketplace with overview and a separate installed area. Installed plugins open their configuration directly. Git/Jira are preinstalled in new project folders, initially deactivated; an explicit earlier uninstallation is preserved.
+- Save entry for new diagrams, visible errors/feedback, separate Git/Jira drafts and complete keyboard operation. Responsive display in both themes.
+- Electron configuration uses plain DTOs instead of Vue proxies. Project context is activated only for accepted local documents. New/guest/import documents lose previous plugin authority; outdated responses are ignored.
+- Atomic configuration storage before activation, no secret fields in the public snapshot, protection against accidental token passing when the server/remote changes. Existing remote Git and Jira flows are not accepted against real server access.
 
-## Prüfung
+## Checks
 
-847 Unit-Tests in 99 Dateien, 16 Plugin-UI-Tests, 5 zusätzliche Settings-/Taskboard-UI-Tests und ein nativer Electron-Produktlauf bestanden. Typecheck und Build bestanden. UI-Prüfung umfasst 360/960/1280 px in Hell/Dunkel, axe, gespeicherte Konfigurationen, unabhängige Entwürfe, Fokus, ungültigen DSL-Entwurf und verzögerte Antworten über Projektwechsel. Native Prüfung verwendet den echten gebauten Renderer, Preload, Main, Git und Dateipersistenz; nur das Ergebnis des nativen Dateidialogs wird vorgegeben. Sie prüft Git/Jira-Speicherung, sichtbare IPC-Fehler, Wiederverwendung im Ordner und Isolation zwischen Ordnern.
+847 unit tests in 99 files, 16 plugin UI tests, 5 additional settings/task board UI tests and a native Electron product run passed. Typecheck and build passed. The UI check covers 360/960/1280 px in light/dark, axe, saved configurations, independent drafts, focus, an invalid DSL draft and delayed responses across project changes. The native check uses the real built renderer, preload, main, Git and file persistence; only the result of the native file dialog is predefined. It checks Git/Jira storage, visible IPC errors, reuse in the folder and isolation between folders.
 
-Die drei zusätzlichen unabhängigen UI-Befunde wurden korrigiert und erneut geprüft. Vorherige Testfehler und die kollidierenden Playwright-Ausgabeverzeichnisse sind im JSON nachvollziehbar festgehalten; nur erfolgreiche Abschlussläufe gelten als Nachweis.
+The three additional independent UI findings were corrected and re-checked. Previous test errors and the colliding Playwright output directories are documented traceably in the JSON; only successful final runs count as evidence.
 
-## Sparring und Zuständigkeit
+## Sparring and responsibility
 
-Tatsächliches Claude Code Fable5.2/high-Sparring: [Originalbericht](160-fable-sparring.md), [CLI-Metadaten](160-fable-sparring.json). Es war ein lesender Review, keine Implementierung und kein Testlauf. Die nachgelagerten UI-Implementierungsversuche wurden ohne Dateiänderungen abgebrochen. Codex übernahm die Umsetzung unter bestehender Nutzerautorisierung. Die unterbrochenen Läufe bleiben separat dokumentiert und werden nicht als erfolgreicher Beitrag ausgegeben.
+Genuine Claude Code Fable 5.2/high sparring: [original report](160-fable-sparring.md), [CLI metadata](160-fable-sparring.json). It was a read-only review, not an implementation and not a test run. The subsequent UI implementation attempts were aborted without file changes. Codex took over the implementation under the existing user authorization. The interrupted runs remain documented separately and are not presented as a successful contribution.
 
-## Grenzen und Fortsetzung
+## Limits and continuation
 
-Keine echten Jira/Confluence-Zugangsdaten, kein Remote-Push/Pull, keine Windows/Linux-Ausführung und kein Installer/Release in dieser Aufgabe. #160 bleibt bis zur Main-Integration offen. Unbekannte/beschädigte Konfigurationsdateien vor Überschreiben schützen: separat geplantes [#161](https://github.com/J-ARTS/de.sketchdraw.io/issues/161).
+No real Jira/Confluence credentials, no remote push/pull, no Windows/Linux execution and no installer/release in this task. #160 remains open until main integration. Protect unknown/damaged configuration files from being overwritten before: separately planned [#161](https://github.com/J-ARTS/de.sketchdraw.io/issues/161).
 
-## Ansichten
+## Views
 
-![Installiert, Hell](160-plugins-light.png)
-![Marketplace, Dunkel](160-marketplace-dark.png)
+![Installed, light](160-plugins-light.png)
+![Marketplace, dark](160-marketplace-dark.png)
 
 
-Graphify: Der vollständige Codegraph-Refresh wurde durch die bekannte Schutzprüfung #145 abgewiesen (6021 statt 6128 Knoten); kein erzwungenes Überschreiben. Die Ticket-/Run-Verknüpfungen wurden erfolgreich erneuert (2488 Knoten, 3371 Links) und mit `--check` validiert. Damit ist die Traceability aktuell; ein vollständig erneuerter Codegraph wird nicht behauptet.
+Graphify: The full code graph refresh was rejected by the known protection check #145 (6021 instead of 6128 nodes); no forced overwrite. The ticket/run links were successfully renewed (2488 nodes, 3371 links) and validated with `--check`. The traceability is therefore current; a completely renewed code graph is not claimed.

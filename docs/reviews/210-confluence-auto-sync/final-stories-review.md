@@ -1,33 +1,33 @@
-# #210: abschließender statischer Storybook-Nachreview
+# #210: final static Storybook re-review
 
-Zeitpunkt: 2026-11-15T23:08:11.886719+00:00.
+Time: 2026-11-15T23:08:11.886719+00:00.
 Worktree: `/Users/jeremyteichmann/.codex/worktrees/210-confluence-integration/de.sketchdraw.io`.
 
-Umfang vorab in #210 Kommentar6902880243 registriert. Fable96519 war während der Prüfung aktiv. Keine Tests, Builds, UI-/Tenantzugriffe, Repository-, Git- oder Graphänderungen ausgeführt. Nur Lesen und dieser Bericht unter /tmp.
+Scope registered in advance in #210 comment 6902880243. Fable96519 was active during the review. No tests, builds, UI/tenant access, repository, Git or graph changes executed. Read-only, and this report under /tmp.
 
-## Ergebnis
+## Result
 
-**Kein materieller Befund im geprüften Story-/Katalogumfang.** Die Aussagen sind statisch; tatsächliches Rendering und interaktive Story-Abnahme wurden nicht ausgeführt.
+**No material finding in the examined story/catalog scope.** The statements are static; actual rendering and interactive story acceptance were not executed.
 
-- `panels.stories.ts` ergänzt vier explizite Livezustände: unverknüpft, synchronisiert, Fehler sowie serverbedingte Wartezeit. Letzterer verwendet korrekt ein Retry-Ergebnis mit retryAt; er ist kein Nachweis für den getrennten Produktzustand `paused` bei entzogener Autorität.
-- `withWhiteboard` ruft die Optionsfabrik bei jedem Setup neu auf, injiziert den eigenen Store und ruft beim Unmount weiterhin `store.dispose()` auf. Bestehende Aufrufer ohne Optionsfabrik behalten ihre bisherige Semantik.
-- `plugin-bridge.ts` hält Ordner und Live-Link in der jeweiligen Factory-Closure. Die vollständige synthetische Bridge wird als CreateStoreOptions.bridge übergeben; kein Rückgriff auf window.sketchdraw, Fetch, echte Tokens, Tenant oder Dateisystem. `openExternal` ist ebenfalls ein No-op.
-- Der Seed verwendet die echten Store-Einstiege in Reihenfolge save → searchConfluencePages → optional setConfluenceLiveLink. Wiederholtes refreshPluginSettings liest denselben In-Memory-Link; die Ausgangsdaten werden deshalb nicht durch den üblichen Browser-Fallback ersetzt. Nur Jira ist installiert, sodass die vorhandene Auswahl Jira erreicht.
-- Die Live-Scheduler-Timer/Epoch und Live-Watcher werden durch Store-Dispose aufgeräumt. Verspätete Plugin-Ergebnisse werden über !disposed im bestehenden Kontextschutz verworfen. Das bereits vorhandene unawaited prepare-Muster kann nach Unmount noch lokale Seed-Schritte fortsetzen, erreicht hier aber nur die isolierte In-Memory-Bridge und begründet keinen neuen materiellen Außenwirkung-/Cross-Story-Befund.
-- Die acht PNG-Signaturbytes sind ausdrücklich ein Raster-Stand-in. Diese Stories belegen UI-Zustände, keine gültigen PNG-Dateien, Backendvalidierung oder LiveDoc-Aktualisierung.
-- Gemeinsame Stories in organisms/panels.stories.ts sind durch die bestehende Katalogregel ausdrücklich zulässig. Keine neue Vue-Komponente, kein Indexeintrag erforderlich. Der Generator verlinkt nur gleichnamige Storydateien; ein fehlender eigener PluginSettings-Storypfad im Manifest ist daher kein neuer Fehler.
-- Der Diff der Designsystem-Spec ändert ausschließlich die raw-sd-btn-Baseline15→13. Assertions, Verzeichniskontrolle, Importregeln, native-select-Verbot, Story-Allowlist und Manifestvergleich sind erhalten.
-- Statische Quellzählung bestätigt die README-/Spec-Werte: AppButton57, raw sd-btn13, sd-icon-btn34, sd-input5, sd-textarea2. Die README-Zahl sieben Eingabefelder entspricht den fünf Inputs plus zwei Textareas.
+- `panels.stories.ts` adds four explicit live states: unlinked, synchronized, error and server-related waiting time. The latter correctly uses a retry result with retryAt; it is not proof of the separate product state `paused` when authority is withdrawn.
+- `withWhiteboard` calls the options factory anew at each setup, injects its own store and still calls `store.dispose()` on unmount. Existing callers without an options factory keep their previous semantics.
+- `plugin-bridge.ts` holds folder and live link in the respective factory closure. The complete synthetic bridge is passed as CreateStoreOptions.bridge; no fallback to window.sketchdraw, fetch, real tokens, tenant or file system. `openExternal` is likewise a no-op.
+- The seed uses the real store entry points in order save → searchConfluencePages → optional setConfluenceLiveLink. Repeated refreshPluginSettings reads the same in-memory link; the initial data is therefore not replaced by the usual browser fallback. Only Jira is installed, so the existing selection reaches Jira.
+- The live scheduler timers/epoch and live watchers are cleaned up by store dispose. Late plugin results are discarded via !disposed in the existing context protection. The already existing unawaited prepare pattern can still continue local seed steps after unmount, but here it only reaches the isolated in-memory bridge and establishes no new material external effect/cross-story finding.
+- The eight PNG signature bytes are explicitly a raster stand-in. These stories prove UI states, not valid PNG files, backend validation or LiveDoc update.
+- Shared stories in organisms/panels.stories.ts are explicitly permitted by the existing catalog rule. No new Vue component, no index entry required. The generator links only same-named story files; a missing own PluginSettings story path in the manifest is therefore not a new error.
+- The diff of the design-system spec changes only the raw-sd-btn baseline 15→13. Assertions, directory control, import rules, native-select ban, story allowlist and manifest comparison are preserved.
+- Static source count confirms the README/spec values: AppButton 57, raw sd-btn 13, sd-icon-btn 34, sd-input 5, sd-textarea 2. The README number seven input fields corresponds to the five inputs plus two textareas.
 
-## Grenzen / Folgeschritt
+## Limits / follow-up step
 
-Keine Laufzeitbehauptung: Storybook-Build, Manifestgeneratorvergleich und interaktive Prüfung von Search, Status, Escape/Focus sowie Storywechsel müssen Root/Fable am endgültigen Stand ausführen. Insbesondere keine externe LiveDoc-Abnahme aus diesen synthetischen Beispielen ableiten. Der Parent prüft PluginSettings, WorkspacePage und Tokens separat.
+No runtime claim: Storybook build, manifest generator comparison and interactive checking of search, status, Escape/focus and story switching must be executed by Root/Fable on the final state. In particular, do not derive an external LiveDoc acceptance from these synthetic examples. The parent checks PluginSettings, WorkspacePage and tokens separately.
 
-## Hashvergleich
+## Hash comparison
 
-Die fünf beauftragten Dateien waren vor/nach dieser Prüfung unverändert: **True**.
+The five assigned files were unchanged before/after this review: **True**.
 
-| Datei | SHA256 vorher | SHA256 nachher |
+| File | SHA256 before | SHA256 after |
 | --- | --- | --- |
 | `src/renderer/design-system/organisms/panels.stories.ts` | `7a6aa0378ad06c452774817a0b3fb7fc12e5951e992fd75ad4b2c6be72fe9576` | `7a6aa0378ad06c452774817a0b3fb7fc12e5951e992fd75ad4b2c6be72fe9576` |
 | `src/renderer/design-system/storybook/with-whiteboard.ts` | `e7e5776c00146ff16d0def41537712ee1889cb7980195f84d7af1dd8107368c7` | `e7e5776c00146ff16d0def41537712ee1889cb7980195f84d7af1dd8107368c7` |

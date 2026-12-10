@@ -2,111 +2,111 @@
 
 Session: `2a9cc72f-5168-475f-a7ef-15c121774535`. Read-only review; no tests or implementation by this run. Repository changed during reading, as disclosed in the original response. Two graphify Bash calls were denied by the run's Read/Grep/Glob-only tool permission; direct source review completed. This is a tool-scope restriction, not a user approval request.
 
-# Sparring #160 (Folge zu #144) – Plugin-Marketplace, rein lesend
+# Sparring #160 (follow-up to #144) – plugin marketplace, read-only
 
-Nichts editiert, keine Tests, kein Git/GitHub. Der `graphify`-Aufruf wurde in dieser Sitzung nicht freigegeben, ich habe direkt gelesen. Die Hauptursache (H1) ist eine Hypothese, die erst ein echter Electron-Lauf bestätigt.
+Nothing edited, no tests, no Git/GitHub. The `graphify` call was not approved in this session; I read directly. The main cause (H1) is a hypothesis that only a real Electron run can confirm.
 
-**Achtung, bewegliches Ziel:** Während der Prüfung wurden `electron/plugin-service.ts`, `main.ts`, `preload.ts`, `src/domain/plugins.ts`, `whiteboard.ts` und zwei Testdateien parallel geändert (mtime 22:10–22:12). Zeilen in diesen Dateien sind Schnappschüsse. `PluginSettings.vue` und `App.vue` waren unverändert, deren Zeilen sind stabil.
+**Caution, moving target:** During the review, `electron/plugin-service.ts`, `main.ts`, `preload.ts`, `src/domain/plugins.ts`, `whiteboard.ts` and two test files were changed in parallel (mtime 22:10–22:12). Lines in these files are snapshots. `PluginSettings.vue` and `App.vue` were unchanged; their line references are stable.
 
-## 1. Warum sich Plugins nicht konfigurieren lassen
+## 1. Why plugins cannot be configured
 
-**Hoch**
+**High**
 
-- **H1 (Hypothese, stärkster Kandidat):** `PluginSettings.vue:180` und `:195` übergeben die Vue-Entwürfe `git`/`atlassian` (reaktive Proxys) direkt an den Store. Der reicht sie unverändert an `bridge.plugins.configureGit/configureAtlassian` weiter (`whiteboard.ts` ~1702/1708, `preload.ts:257-258`). Unter `contextIsolation` + `sandbox` (`main.ts:425-426`, Electron 44.9) lehnt `contextBridge` Proxys nach meiner Erinnerung mit „An object could not be cloned" ab.
-  - Installieren funktioniert, weil dort nur ein String übergeben wird. Das passt genau zu „installiert, aber nicht konfigurierbar".
-  - Kein Test deckt es ab: `tests/ui/plugins.spec.ts:35-53` nutzt eine Fake-Bridge und klickt nie „speichern"; `tests/electron/desktop.spec.ts:74` prüft nur die Schlüssel der Bridge.
-  - Repro: echte App, gespeichertes Dokument, Plugins → Git → „Git speichern". Oder in den DevTools: `await window.sketchdraw.plugins.configureGit(new Proxy({}, {}))`.
-- **H2 (bestätigt):** Jede Rückmeldung ist unsichtbar. `notice()/fail()` (`whiteboard.ts:337-341`) rendern in `.feedback-stack` (`App.vue:107-108`, z-index 30) und in die Live-Region `App.vue:114`. Der Plugin-Dialog ist ein `showModal()`-Dialog mit Scrim (`PluginSettings.vue:79`, `:213`), liegt also darüber und macht den Rest inert. Fehler wie H1, „E-Mail ist ungültig." oder fehlendes Git wirken wie „nichts passiert". Die genaue Überdeckung bitte im Browser nachmessen.
-- **H3 (im Ausgangsstand bestätigt, in Arbeit weitgehend behoben):** Es gab keine Deaktivierung des Projekts. Nach „Neu" blieb der alte Ordner aktiv, Konfiguration und Token landeten im alten Projekt und „verschwanden" beim ersten Speichern. Der Renderer-Stand wurde nach Öffnen/Speichern nicht aktualisiert.
-  - Restlücke im aktuellen Stand: Mutationen tragen keine Dokumentidentität. `main.ts:262` und `:283` aktivieren den Ordner, bevor der Renderer das Ergebnis annimmt. Verwirft der Renderer es (z. B. Agent-/Peer-Schreibvorgang während des nativen Dialogs), zeigt die Oberfläche Projekt A und der Hauptprozess schreibt nach B.
+- **H1 (hypothesis, strongest candidate):** `PluginSettings.vue:180` and `:195` pass the Vue drafts `git`/`atlassian` (reactive proxies) directly to the store. The store forwards them unchanged to `bridge.plugins.configureGit/configureAtlassian` (`whiteboard.ts` ~1702/1708, `preload.ts:257-258`). Under `contextIsolation` + `sandbox` (`main.ts:425-426`, Electron 44.9), `contextBridge` rejects proxies, to my recollection, with "An object could not be cloned".
+  - Installing works because only a string is passed there. That matches exactly "installed, but not configurable".
+  - No test covers it: `tests/ui/plugins.spec.ts:35-53` uses a fake bridge and never clicks "save"; `tests/electron/desktop.spec.ts:74` only checks the keys of the bridge.
+  - Repro: real app, saved document, Plugins → Git → "Git speichern" (save Git). Or in the DevTools: `await window.sketchdraw.plugins.configureGit(new Proxy({}, {}))`.
+- **H2 (confirmed):** Every feedback is invisible. `notice()/fail()` (`whiteboard.ts:337-341`) render into `.feedback-stack` (`App.vue:107-108`, z-index 30) and into the live region `App.vue:114`. The plugin dialog is a `showModal()` dialog with a scrim (`PluginSettings.vue:79`, `:213`), so it lies above that and makes the rest inert. Errors such as H1, "E-mail is invalid." or missing Git look like "nothing happened". Please measure the exact overlap in the browser.
+- **H3 (confirmed in the initial state, largely fixed in progress):** There was no deactivation of the project. After "New" the old folder remained active; configuration and token ended up in the old project and "disappeared" at the first save. The renderer state was not updated after opening/saving.
+  - Remaining gap in the current state: mutations carry no document identity. `main.ts:262` and `:283` activate the folder before the renderer accepts the result. If the renderer discards it (e.g. an agent/peer write during the native dialog), the surface shows project A and the main process writes to B.
 
-**Mittel**
+**Medium**
 
-- **M1 Tastatur (bestätigt):** Die Tabs haben wanderndes `tabindex` (`:109-111`), aber keinen Pfeiltasten-Handler. Der inaktive Tab ist per Tastatur nicht erreichbar. Dazu fehlen `tabpanel`/`aria-controls`, `:144` ist eine Schein-Tabliste mit einem Tab, `:132` ein verschachteltes `<main>`. Nach Installieren/Deinstallieren/„Konfigurieren" verschwindet der fokussierte Button (`:141-142`, `:165`), der Fokus geht verloren.
-- **M2 Entwürfe (bestätigt):** Der Watcher `:44-67` überschreibt die Entwürfe bei jedem neuen Snapshot. Das passiert nach „Verbindung testen" und im aktuellen Stand nach jedem Dokument-Speichern (`whiteboard.ts` ~698). Getippte URL und Token sind dann weg.
-  - Die Auswahl wird nur beim Tabwechsel korrigiert (`:69-72`). Nach einem Projektwechsel kann die Liste ein installiertes Plugin zeigen, während rechts „Plugin nicht installiert" steht (`:205`).
-- **M3 Kein Ordner (bestätigt):** `:117` ist nur Text, `:141` nur ein deaktivierter Button, es gibt keine Aktion.
-  - Im aktuellen Stand ist `pluginSettings` zeitweise `null`; dann zeigt `:116` auf dem Desktop den Hinweis „nur in der Electron-App".
-  - Die Store-Aktionen geben ohne Projekt stumm `false` zurück (~1694/1700/1706).
-- **M4 Git-Nebenwirkungen trotz „inaktiv" (bestätigt):** `configureGit` führt `git init` und `remote add/set-url` unabhängig von `enabled` aus (~258-261). Ohne Git-Binary lässt sich nicht einmal eine deaktivierte Konfiguration speichern.
-- **M5 Sicherheit, direkt durch das Bearbeiten ausgelöst (bestätigt):** Das gespeicherte Token bleibt erhalten, wenn `siteUrl` oder `remoteUrl` geändert wird (~253, ~280). Die Platzhalter `:176`/`:188` fördern das. Ein Tippfehler in der Domain schickt das echte Token per Basic-Auth an einen fremden Host. Zusätzlich ist `http.extraHeader` global gesetzt, nicht auf den Remote-Host begrenzt.
-- **M6 (bestätigt):** „Verbindung testen" ist bei gespeichertem Token aktiv (`:195`), der Dienst wirft aber, solange das Plugin inaktiv ist. Aktivieren verlangt wiederum vollständige Daten.
-- **M7 (bestätigt):** Die Konfiguration wird vor `persist()` im Speicher geändert. Schlägt das Schreiben fehl (schreibgeschützter Ordner), arbeitet `afterDocumentSaved` mit einem nie gespeicherten `enabled`.
+- **M1 keyboard (confirmed):** The tabs have a moving `tabindex` (`:109-111`), but no arrow-key handler. The inactive tab is not reachable by keyboard. Also missing are `tabpanel`/`aria-controls`; `:144` is a pseudo tab list with one tab, `:132` a nested `<main>`. After installing/uninstalling/"Configure" the focused button disappears (`:141-142`, `:165`), and focus is lost.
+- **M2 drafts (confirmed):** The watcher `:44-67` overwrites the drafts with every new snapshot. This happens after "Verbindung testen" (Test connection) and, in the current state, after every document save (`whiteboard.ts` ~698). A typed URL and token are then gone.
+  - The selection is corrected only on a tab change (`:69-72`). After a project change the list can show an installed plugin while the right side says "Plugin nicht installiert" (plugin not installed) (`:205`).
+- **M3 no folder (confirmed):** `:117` is text only, `:141` only a disabled button; there is no action.
+  - In the current state `pluginSettings` is temporarily `null`; then `:116` shows on the desktop the note "nur in der Electron-App" (only in the Electron app).
+  - The store actions return `false` silently without a project (~1694/1700/1706).
+- **M4 Git side effects despite "inactive" (confirmed):** `configureGit` runs `git init` and `remote add/set-url` independently of `enabled` (~258-261). Without a Git binary it is not even possible to save a deactivated configuration.
+- **M5 security, triggered directly by editing (confirmed):** The stored token remains when `siteUrl` or `remoteUrl` is changed (~253, ~280). The placeholders `:176`/`:188` encourage this. A typo in the domain sends the real token via Basic auth to a foreign host. In addition, `http.extraHeader` is set globally, not restricted to the remote host.
+- **M6 (confirmed):** "Verbindung testen" (Test connection) is active with a stored token (`:195`), but the service throws as long as the plugin is inactive. Activating in turn requires complete data.
+- **M7 (confirmed):** The configuration is changed in memory before `persist()`. If writing fails (read-only folder), `afterDocumentSaved` works with a `enabled` that was never saved.
 
-**Niedrig**
+**Low**
 
-- **L1:** `remote` wird weder beim Speichern noch beim Laden gegen ein führendes `-` geprüft und landet als Argument bei `git push/pull`. Geladene Felder werden nicht typgeprüft.
-- **L2:** `configure*` setzt fest `installed: true`, installiert also stillschweigend neu.
-- **L3:** `refreshRuntime` (~204) verwirft Repository/Branch/Status bei jeder fremden Änderung, etwa beim Speichern von Jira.
-- **L4 (Hypothese):** `.config-actions` und `.section-title` haben kein `flex-wrap`; bei 360 px vermutlich Überlauf.
-- **L5:** `crypto.randomUUID()` (~221) ohne Import; bitte im Typecheck prüfen.
-- **L6 (Hypothese):** IPC-Fehler erscheinen mit dem Präfix „Error invoking remote method …", weil `tm()` nur exakt abgleicht (`i18n/index.ts:47-55`).
+- **L1:** `remote` is neither checked for a leading `-` on saving nor on loading, and lands as an argument in `git push/pull`. Loaded fields are not type-checked.
+- **L2:** `configure*` sets `installed: true` firmly, so it silently reinstalls.
+- **L3:** `refreshRuntime` (~204) discards repository/branch/status on every foreign change, e.g. when saving Jira.
+- **L4 (hypothesis):** `.config-actions` and `.section-title` have no `flex-wrap`; presumably overflow at 360 px.
+- **L5:** `crypto.randomUUID()` (~221) without import; please check in the typecheck.
+- **L6 (hypothesis):** IPC errors appear with the prefix "Error invoking remote method …", because `tm()` matches only exactly (`i18n/index.ts:47-55`).
 
-Im Ausgangsstand außerdem bestätigt und im aktuellen Stand offenbar behoben: Der verschlüsselte Git-Token gelangte per Spread in den Snapshot an den Renderer, und Laufzeitwerte von Projekt A blieben in Projekt B stehen. Beides sollte ein Test festhalten.
+Also confirmed in the initial state and apparently fixed in the current state: the encrypted Git token reached the renderer via spread into the snapshot, and runtime values of project A remained in project B. Both should be recorded by a test.
 
-## 2. Semantik „gebündelt installiert"
+## 2. Semantics "bundled installed"
 
-Empfehlung: Version 2 beibehalten, keine Migration.
+Recommendation: keep version 2, no migration.
 
-- **Standard:** Fehlt die Datei oder der Abschnitt, gilt `installed: true, enabled: false`.
-- **Gespeicherter Wert gewinnt:** Ein altes `installed: false` ist nicht von „nie installiert" unterscheidbar und wird als Deinstallation respektiert. Der Preis: In Altprojekten braucht das zweite Plugin einen Klick auf „Installieren".
-- **Deinstallieren:** schreibt ausdrücklich `{...DEFAULT, installed: false}`, löscht also Konfiguration und Token.
-- **Konfigurieren:** lehnt ab, wenn `installed === false` (L2).
-- **Aktivierung:** schreibt nie und startet weder Git noch Netzwerk.
-- **Laden:** `enabled` nur bei striktem `true` übernehmen.
+- **Default:** If the file or the section is missing, `installed: true, enabled: false` applies.
+- **Stored value wins:** An old `installed: false` is indistinguishable from "never installed" and is respected as an uninstall. The price: in old projects the second plugin needs a click on "Installieren" (Install).
+- **Uninstall:** explicitly writes `{...DEFAULT, installed: false}`, i.e. deletes configuration and token.
+- **Konfigurieren** (Configure): rejects if `installed === false` (L2).
+- **Activation:** never writes and starts neither Git nor network.
+- **Loading:** take `enabled` only for strict `true`.
 
-Die Alternative (Version 3, altes `false` als „unbestimmt") würde bewusst deinstallierte Plugins einmalig wiederbeleben. Das widerspricht deiner Präferenz.
+The alternative (version 3, old `false` as "undetermined") would knowingly bring deliberately uninstalled plugins back once. That contradicts your preference.
 
-## 3. Lecks und Sicherheit
+## 3. Leaks and security
 
-- **Ordner-Leck:** siehe H3. Die Wiederverwendung für Geschwisterdiagramme stimmt: gleicher Ordner, kein Neuladen. Die App kopiert keine Zugangsdaten zwischen Ordnern.
-- **Pflicht:** die Restlücke aus H3 schließen und M5 beheben.
-- **Gastdokumente:** `currentPluginHandle` liefert im aktuellen Stand für Gast/Raum `null`. Das ist richtig so.
+- **Folder leak:** see H3. The reuse for sibling diagrams is correct: same folder, no reloading. The app does not copy credentials between folders.
+- **Mandatory:** close the remaining gap from H3 and fix M5.
+- **Guest documents:** `currentPluginHandle` returns `null` for guest/room in the current state. That is correct.
 
-## 4. Minimaler Vertrag und Tests
+## 4. Minimal contract and tests
 
-**Vertrag**
+**Contract**
 
-1. `install/uninstall/configureGit/configureAtlassian` erhalten die `handleId`. Der Hauptprozess prüft `dirname(handle) === projectFolder` und bricht sonst ab. Die Aktivierung im Öffnen-Handler kann dann entfallen; `getSettings(handle|null)` aus dem Renderer ist der einzige Umschaltpunkt.
-2. Der Store baut ein reines Objekt per Feldauswahl (H1).
-3. `configureGit`: Repository-Operationen nur bei `enabled`; `ENOENT` als klare Meldung; Zuweisung erst nach erfolgreichem Schreiben (M7).
-4. Bei geändertem Host ohne neues Token: Token verwerfen und bei `enabled` ablehnen. Der Header wird auf den Remote-Ursprung begrenzt, `remote` per Regex geprüft.
-5. Oberfläche:
-   - Beide Tabs bleiben; „Installiert" ist Standard.
-   - Rückmeldungen erscheinen in einer Statuszeile im Dialog.
-   - Ohne Ordner gibt es einen Hinweis mit Hauptaktion „Dokument speichern…", die Formulare bleiben sichtbar, aber gesperrt.
-   - Entwürfe werden nur bei Projektwechsel oder nach erfolgreichem Speichern zurückgesetzt.
-   - Tabs bekommen Pfeiltasten/Home/End, der Fokus springt auf die Detail-Überschrift.
+1. `install/uninstall/configureGit/configureAtlassian` receive the `handleId`. The main process checks `dirname(handle) === projectFolder` and otherwise aborts. Activation in the open handler can then be dropped; `getSettings(handle|null)` from the renderer is the only switching point.
+2. The store builds a pure object by field selection (H1).
+3. `configureGit`: repository operations only with `enabled`; `ENOENT` as a clear message; assignment only after successful writing (M7).
+4. With a changed host and no new token: discard the token and reject if `enabled`. The header is limited to the remote origin; `remote` is checked by regex.
+5. Interface:
+   - Both tabs remain; "Installiert" (Installed) is the default.
+   - Feedback appears in a status line in the dialog.
+   - Without a folder there is a note with the main action "Dokument speichern…" (Save document…); the forms remain visible but locked.
+   - Drafts are reset only on project change or after successful saving.
+   - Tabs get arrow keys/Home/End; focus jumps to the detail heading.
 
-**Fokussierte Tests**
+**Focused tests**
 
-- **Dienst:**
-  - Ohne Datei sind beide Plugins installiert und inaktiv, es gibt keine Datei und keinen Git-Aufruf.
-  - Altes `installed: false` bleibt; Deinstallieren übersteht eine erneute Aktivierung.
-  - Der Snapshot enthält kein `encrypted*`.
-  - Eine Mutation mit fremder `handleId` schreibt nichts.
-  - Deaktiviertes Speichern ruft kein `git init`.
-  - Ein Hostwechsel verwirft das Token.
+- **Service:**
+  - Without a file both plugins are installed and inactive; there is no file and no Git call.
+  - Old `installed: false` remains; uninstalling survives a renewed activation.
+  - The snapshot contains no `encrypted*`.
+  - A mutation with a foreign `handleId` writes nothing.
+  - Deactivated saving calls no `git init`.
+  - A host change discards the token.
 - **Store:**
-  - Das Argument von `configure*` übersteht `structuredClone` (fängt H1).
-  - „Neu" führt zu `getSettings(null)`; eine veraltete Antwort wird verworfen.
-- **Oberfläche:**
-  - Pfeiltasten wechseln die Tabs.
-  - Der Speichern-Schritt ohne Ordner ist bedienbar.
-  - Ein Fehler ist im Dialog sichtbar; die Entwürfe überleben „Verbindung testen".
-  - 360 px und Hell/Dunkel bleiben ohne Überlauf.
-- **Electron:** ein echter Durchlauf Speichern → Git konfigurieren.
+  - The argument of `configure*` survives `structuredClone` (catches H1).
+  - "New" leads to `getSettings(null)`; a stale response is discarded.
+- **Interface:**
+  - Arrow keys switch the tabs.
+  - The save step without a folder is operable.
+  - An error is visible in the dialog; the drafts survive "Verbindung testen" (Test connection).
+  - 360 px and light/dark remain without overflow.
+- **Electron:** a real run Save → configure Git.
 
-## Restrisiken
+## Residual risks
 
-- Jira-/Confluence-Aufrufe bleiben ohne `handleId` an den Renderer-Abgleich gebunden.
-- Der Geheimtext ist nicht an Ordner oder Host gebunden. Eine kopierte oder manipulierte `.sketchdraw-plugins.json` funktioniert auf demselben Rechner weiter.
-- Ein fremder Projektordner mit `.git` und `enabled: true` löst beim Speichern Git samt Hooks aus.
-- Eine unlesbare oder neuere Konfigurationsdatei wird beim nächsten Speichern überschrieben.
+- Jira/Confluence calls remain bound to the renderer comparison without a `handleId`.
+- The secret text is not bound to folder or host. A copied or manipulated `.sketchdraw-plugins.json` continues to work on the same machine.
+- A foreign project folder with `.git` and `enabled: true` triggers Git including hooks when saving.
+- An unreadable or newer configuration file is overwritten on the next save.
 
 ## Codex disposition
 
-- H1: independently reproduced with actual Electron44.9 sandbox/contextIsolation: a plain object crosses contextBridge, a Proxy throws “An object could not be cloned.” Evidence: 160-electron-proxy-probe.json. Plain DTO fix and full native product save regression required.
+- H1: independently reproduced with actual Electron 44.9 sandbox/contextIsolation: a plain object crosses contextBridge, a Proxy throws "An object could not be cloned." Evidence: 160-electron-proxy-probe.json. Plain DTO fix and full native product save regression required.
 - H2/H3/M1–M3/M6/M7: independently confirmed configuration/feedback/context/draft problems; fixes and tests in #160.
 - M5/L1: evaluate credential endpoint changes and Git remote option validation in bounded configuration fixes.
 - M4: explicit Git configuration historically initializes the requested project folder; user authorized that behavior. Keep this, while default installation/reading performs no initialization or network access.

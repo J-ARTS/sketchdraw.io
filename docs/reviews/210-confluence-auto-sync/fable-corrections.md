@@ -1,164 +1,164 @@
-# #210 Confluence-Live-Sync – Korrekturbericht (Claude Code)
+# #210 Confluence live sync: correction report (Claude Code)
 
-- Ticket: #210 (Bezug #208, #209); Antwort auf `codex-early-domain-review.md`, `codex-early-backend-review.md`, die drei Probe-JSONs und den ersten UI-Lauf (`ui-first-run/`).
-- Ausführendes Werkzeug / Modell: Claude Code (Claude Agent SDK), `claude-fable-5-2`. Keine Subagenten. Run-ID: mir nicht zugewiesen.
-- Stand: lokal auf `codex/210-confluence-live-sync`, nicht committet. Zeit / Tokens / Kosten: nicht gemessen.
-- Status: alle sieben Pflichtkorrekturen und der UI-Befund umgesetzt und lokal geprüft. **Kein** Tenant-Aufruf, **kein** Electron-Lauf, keine Bedienung der App des Nutzers. Abnahme bleibt bei Root.
-- Dieser Bericht ersetzt in `fable-implementation.md`: die Aussagen zum Upload-Endpunkt (`PUT …/child/attachment`), Bedenken B4 und den Satz, die UI-Spec sei nie gestartet.
+- Ticket: #210 (reference #208, #209); response to `codex-early-domain-review.md`, `codex-early-backend-review.md`, the three probe JSONs and the first UI run (`ui-first-run/`).
+- Executing tool / model: Claude Code (Claude Agent SDK), `claude-fable-5-2`. No subagents. Run ID: not assigned to me.
+- Status: local on `codex/210-confluence-live-sync`, not committed. Time / tokens / costs: not measured.
+- Status: all seven mandatory corrections and the UI finding are implemented and checked locally. **No** tenant call, **no** Electron run, no operation of the user's app. Acceptance remains with root.
+- This report replaces in `fable-implementation.md`: the statements on the upload endpoint (`PUT …/child/attachment`), concern B4 and the sentence that the UI spec was never started.
 
-## UI-Befund: Escape schloss den Dialog nicht
+## UI finding: Escape did not close the dialog
 
-Reproduziert mit `npm run test:ui -- tests/ui/confluence-live.spec.ts`. Ursache war das **Produkt**, nicht der Test:
+Reproduced with `npm run test:ui -- tests/ui/confluence-live.spec.ts`. The cause was the **product**, not the test:
 
-1. Eine laufende Aktion sperrt die Bedienelemente des Dialogs. Der Browser nimmt einem gesperrten Element den Fokus ohne Ereignis; er lag danach auf `<body>` (gemessen: `activeElement = BODY`).
-2. Die Taste ging damit am Dialog vorbei an den globalen Tastenhandler (`App.vue`). Der behandelte Escape als „Auswahl aufheben“ und rief `preventDefault()` – das native Schließen blieb aus (gemessen: `keydown Escape, defaultPrevented = true`, kein `cancel`).
+1. A running action locks the controls of the dialog. The browser takes focus away from a locked element without an event; it then lay on `<body>` (measured: `activeElement = BODY`).
+2. The key thereby bypassed the dialog and went to the global key handler (`App.vue`). It treated Escape as "clear selection" and called `preventDefault()` – the native closing remained off (measured: `keydown Escape, defaultPrevented = true`, no `cancel`).
 
-Betroffen war jede Aktion im Plugin-Dialog, die Bedienelemente sperrt, nicht nur die neue. Zusätzlich hätten Entf/Rücktaste in diesem Zustand Elemente hinter dem modalen Dialog gelöscht.
+Affected was every action in the plugin dialog that locks controls, not only the new one. In addition, Delete/Backspace in this state would have deleted elements behind the modal dialog.
 
-Korrekturen:
+Corrections:
 
-- `App.vue`: Eine Taste, die bei offenem modalem Dialog von außerhalb des Dialogs kommt, ist kein Canvas-Kürzel; sie behält ihre native Bedeutung.
-- `PluginSettings.vue`: Der Fokus bleibt im Dialog. Verliert das fokussierte Element seine Bedienbarkeit, wartet der Fokus auf dem Dialograhmen und kehrt zum Element zurück, sobald es wieder bedienbar ist.
-- Nach „Verknüpfung lösen“ geht der Fokus auf die Abschnittsüberschrift statt in das Suchfeld (dort hätte das erste Escape nur den Suchtext geleert).
+- `App.vue`: a key that comes from outside the dialog while a modal dialog is open is not a canvas shortcut; it keeps its native meaning.
+- `PluginSettings.vue`: focus remains in the dialog. If the focused element loses its operability, focus waits on the dialog frame and returns to the element as soon as it is operable again.
+- After "Verknüpfung lösen" ("unlink"), focus moves to the section heading instead of the search field (there the first Escape would only have cleared the search text).
 
-Die Abnahme-Assertions wurden nicht abgeschwächt, sondern erweitert: Fokus liegt nach Verknüpfen und Übertragen auf „Jetzt synchronisieren“; bei erzwungenem Fokusverlust ändern Entf/Rücktaste das Diagramm nicht; Escape schließt; nach dem Lösen liegt der Fokus auf der Überschrift und Escape schließt erneut.
+The acceptance assertions were not weakened but extended: focus lies on "Jetzt synchronisieren" ("synchronize now") after linking and transferring; with forced loss of focus Delete/Backspace do not change the diagram; Escape closes; after unlinking focus lies on the heading and Escape closes again.
 
-## Pflichtkorrekturen
+## Mandatory corrections
 
-### 1. Fremde Container-Referenzen und XML-Zeichenreferenzen (`src/domain/confluence-live.ts`)
+### 1. Foreign container references and XML character references (`src/domain/confluence-live.ts`)
 
-- Eigen ist ein Bild nur, wenn es genau eine Quelle hat: ein `<ri:attachment>` **ohne** Kindelement, dessen dekodierter Dateiname dem eigenen Muster entspricht. Ein Anhang mit `<ri:page>`, `<ri:blog-post>` oder anderem Inhalt gehört einem anderen Container: er wird weder entfernt noch zählt er als „Diagramm wird gezeigt“.
-- Dateinamen werden für den Vergleich dekodiert (numerische Referenzen, die fünf vordefinierten Entities). Das Markup bleibt unverändert; Position und Breite eines so geschriebenen Bildes bleiben erhalten.
-- Nicht sicher lesbar → `unsafe`, es wird nichts geschrieben: unbekannte Entity, ungültige oder unmögliche Zeichenreferenz, nacktes `&`, doppeltes Attribut.
-- Mehrere Quellen in einem Bild (`ri:url` daneben, zweiter Anhang) oder ein Name, der nur wie ein eigener beginnt: fremd, bleibt stehen.
-- Doppelte Wunschnamen werden abgewiesen. Der Vertrag „vorhandene Bilder werden nicht umsortiert“ steht jetzt im Modulkommentar und hat einen Test.
-- `isPngImage` prüft zusätzlich Kopf-Chunk mit echter Größe und End-Chunk (die Neun-Byte-Signatur aus `domain-probe.json` wird abgelehnt).
+- An image is its own only if it has exactly one source: a `<ri:attachment>` **without** child element whose decoded file name matches its own pattern. An attachment with `<ri:page>`, `<ri:blog-post>` or other content belongs to another container: it is neither removed nor counted as "diagram is shown".
+- File names are decoded for the comparison (numeric references, the five predefined entities). The markup remains unchanged; position and width of an image written this way are preserved.
+- Not safely readable → `unsafe`, nothing is written: unknown entity, invalid or impossible character reference, bare `&`, duplicate attribute.
+- Several sources in one image (`ri:url` next to it, second attachment) or a name that only looks like an own name: foreign, remains in place.
+- Duplicate desired names are rejected. The contract "existing images are not reordered" now stands in the module comment and has a test.
+- `isPngImage` additionally checks the header chunk with the real size and the end chunk (the nine-byte signature from `domain-probe.json` is rejected).
 
-### 2. Keine Überschreibung fremder Anhänge (`electron/plugin-service.ts`)
+### 2. No overwriting of foreign attachments (`electron/plugin-service.ts`)
 
-- Je Dateiname wird gespeichert: Anhangs-ID, zuletzt selbst bestätigte Version, Inhalts-Hash.
-- Neuer Anhang: `POST …/child/attachment` (nur Anlegen; schlägt bei vorhandenem Namen fehl). Bekannter Anhang: `POST …/child/attachment/{id}/data`. Der namensbasierte „Create or update“ wird nicht mehr verwendet.
-- Entscheidung je Lauf:
+- For each file name the following is stored: attachment ID, last self-confirmed version, content hash.
+- New attachment: `POST …/child/attachment` (creation only; fails if the name already exists). Known attachment: `POST …/child/attachment/{id}/data`. The name-based "create or update" is no longer used.
+- Decision per run:
 
-| Zustand in Confluence | Verhalten |
+| State in Confluence | Behavior |
 | --- | --- |
-| Kein Anhang dieses Namens | anlegen |
-| Anhang vorhanden, hier unbekannt, aktuelle Version trägt keinen Sketchdraw-Vermerk | **Konflikt**, kein Schreiben |
-| Anhang vorhanden, hier unbekannt, aktuelle Version trägt den Vermerk `Sketchdraw <sha256>` | gleicher Inhalt: übernehmen ohne Upload; anderer Inhalt: per ID fortschreiben |
-| Bekannte ID, bekannte Version | bei geändertem Diagramm per ID aktualisieren |
-| Bekannte ID, **andere** Version | gleicher Inhalt laut Vermerk: übernehmen; sonst **Konflikt**, kein Wiederherstellen |
-| Andere ID unter demselben Namen | **Konflikt** |
+| No attachment of this name | create |
+| Attachment exists, unknown here, current version carries no Sketchdraw note | **conflict**, no write |
+| Attachment exists, unknown here, current version carries the note `Sketchdraw <sha256>` | same content: adopt without upload; different content: update via ID |
+| Known ID, known version | on changed diagram update via ID |
+| Known ID, **other** version | same content per note: adopt; otherwise **conflict**, no restoring |
+| Other ID under the same name | **conflict** |
 
-- Der frühere Test, der das Wiederherstellen nach fremder Änderung festschrieb, ist ersetzt: jetzt Konflikt, keine neue Version, weder bei gleichem noch bei geändertem Diagramm.
-- Ausweg für den Menschen, in jeder Konfliktmeldung genannt: den Anhang in Confluence prüfen und löschen oder umbenennen; danach legt Sketchdraw ihn neu an.
-- Kein atomares CAS: Zwischen der Prüfung und dem Upload kann jemand eine Version einfügen; das erkennt dieser Lauf nicht. Steht so im Code und unten bei den Grenzen.
+- The earlier test that enshrined restoring after a foreign change is replaced: now conflict, no new version, neither with the same nor with a changed diagram.
+- Way out for the human, named in every conflict message: check the attachment in Confluence and delete or rename it; afterwards Sketchdraw creates it anew.
+- No atomic CAS: between the check and the upload someone can insert a version; this run does not detect that. This is stated in the code and below under the limits.
 
-### 3. Legacy-„Senden“ über die ganze Operation geschützt
+### 3. Legacy "send" protected across the whole operation
 
-- `updateConfluencePage` hält die Autorität vom Aufruf an fest und prüft sie vor jeder Anfrage und nach jeder Wartezeit (Lesen, Schreiben, Bestätigungslesen). Der Probe-Fall „GET auf A, Umstellung, PUT auf B“ sendet nach dem Lesen **keine** Anfrage mehr.
-- `expectedBodyHash` ist Pflicht (Typ, Preload, Hauptprozess). Ohne ihn: Abbruch ohne eine einzige Anfrage. Der Renderer sendet ältere Annotationen ohne Hash nicht und fordert zum Neuladen auf; „Neu laden“ setzt den Hash.
-- #209 (verlustfreier Codec) bleibt offen; hier nur der Schutz.
+- `updateConfluencePage` holds the authority from the call onwards and checks it before every request and after every waiting period (reading, writing, confirmation reading). The probe case "GET on A, switch, PUT on B" sends **no** request after the reading any more.
+- `expectedBodyHash` is mandatory (type, preload, main process). Without it: abort without a single request. The renderer no longer sends older annotations without hash and asks for reloading; "Neu laden" ("reload") sets the hash.
+- #209 (lossless codec) remains open; here only the protection.
 
 ### 4. Retry-After
 
-- Der Anfrage-Wrapper liest `Retry-After` (Sekunden oder Datum) bei 429/503, merkt sich den Zeitpunkt je Site und sendet bis dahin **keine** Anfrage an diese Site – gleich, wer sie auslöst (Veröffentlichung, „Senden“, Suche, Jira). Obergrenze 6 Stunden gegen defekte Header.
-- Das Ergebnis trägt `retryAt`. Der Scheduler startet keinen Versuch vor diesem Zeitpunkt, auch nicht durch Bearbeitungen, „Jetzt synchronisieren“ oder das `online`-Ereignis. Der Dialog zeigt „Nächster Versuch nicht vor …“.
-- Die Zahl automatischer Versuche bleibt begrenzt; das Ende ist ein sichtbarer Fehlerstatus, die nächste Änderung oder ein manueller Start beginnt neu.
-- Tests mit kontrollierter Uhr: Dienst (Uhr injiziert, 3600 s, Prüfung bei 0 s / 1 s / 3599 s / 3600 s) und Scheduler (Fake-Timer, fünf Zeitpunkte innerhalb der Stunde, genau ein Versuch bei 3600 s).
+- The request wrapper reads `Retry-After` (seconds or date) at 429/503, remembers the point in time per site and sends **no** request to this site until then – regardless of who triggers it (publication, "send", search, Jira). Upper limit 6 hours against defective headers.
+- The result carries `retryAt`. The scheduler starts no attempt before this point, also not through edits, "Jetzt synchronisieren" or the `online` event. The dialog shows "Nächster Versuch nicht vor …" ("next attempt not before …").
+- The number of automatic attempts remains limited; the end is a visible error status; the next change or a manual start begins anew.
+- Tests with a controlled clock: service (clock injected, 3600 s, check at 0 s / 1 s / 3599 s / 3600 s) and scheduler (fake timers, five points in time within the hour, exactly one attempt at 3600 s).
 
-### 5. Upload mit verlorener Antwort
+### 5. Upload with lost response
 
-- Vor dem ersten Byte wird je Datei ein Vermerk im Profil gespeichert (Hash, Version davor, Anhangs-ID). Lässt er sich nicht speichern, wird nichts gesendet.
-- Der nächste Lauf klärt jeden Vermerk zuerst gegen Confluence:
-  - Version unverändert → nicht angekommen → erneut senden.
-  - Version höher, Vermerk mit diesem Hash → eigener Upload → übernehmen, kein zweiter Upload.
-  - Version höher, kein Vermerk lesbar → **sichtbare Pause**, kein Upload, Vermerk bleibt – auch nach Neustart.
-- Der Vermerk wird in v2 gelesen und, wenn er dort fehlt, zusätzlich über die klassische API (`…/child/attachment?filename=&expand=version`).
-- Was ein Lauf sicher weiß (bestätigte Uploads), wird gespeichert, wie auch immer er endet.
+- Before the first byte, a note is stored in the profile per file (hash, version before, attachment ID). If it cannot be stored, nothing is sent.
+- The next run first clarifies each note against Confluence:
+  - version unchanged → not arrived → send again.
+  - version higher, note with this hash → own upload → adopt, no second upload.
+  - version higher, no note readable → **visible pause**, no upload, the note remains – also after a restart.
+- The note is read in v2 and, if it is missing there, additionally via the classic API (`…/child/attachment?filename=&expand=version`).
+- What a run safely knows (confirmed uploads) is stored, however it ends.
 
-### 6. Unwiderrufliche Epochen und Fenster-Lebenszyklus
+### 6. Irrevocable epochs and window lifecycle
 
-- Ein Zähler im Dienst steigt bei **jeder** Änderung der Autorität: Dokumentwechsel (auch im selben Ordner), Projekt lösen, Profilwechsel, jedes Speichern der Atlassian-Einstellungen (auch mit gleichen Werten), Plugin installieren/deinstallieren, Verknüpfung setzen/lösen, Beenden, Fenster weg. Laufende und wartende Arbeit trägt den Wert vom Start und endet, sobald er nicht mehr gilt. Zurückstellen auf den alten Zustand ergibt einen neuen Wert.
-- Mit dem Epochenwechsel werden laufende geschützte Anfragen abgebrochen (`AbortSignal`), statt bis zum Timeout im Hintergrund zu warten.
-- `electron/main.ts`: Bei Navigation/Reload des Hauptframes, Absturz des Renderers und geschlossenem Fenster ruft der Hauptprozess `releaseRenderer()` – auch wenn der Prozess ohne Fenster weiterlebt (macOS). Ein neues Fenster arbeitet normal weiter, sobald es sein Diagramm nennt.
+- A counter in the service rises with **every** change of the authority: document change (also within the same folder), unlink project, profile change, every saving of the Atlassian settings (even with identical values), install/uninstall plugin, set/unlink link, quit, window gone. Running and waiting work carries the value from the start and ends as soon as it no longer applies. Resetting to the old state yields a new value.
+- With the epoch change, running protected requests are aborted (`AbortSignal`) instead of waiting in the background until the timeout.
+- `electron/main.ts`: on navigation/reload of the main frame, renderer crash and closed window, the main process calls `releaseRenderer()` – also when the process lives on without a window (macOS). A new window works normally as soon as it names its diagram.
 
-### 7. Abdeckung
+### 7. Coverage
 
-Die Tests für alle Seiten, lokale Änderungen und Git-Reload aus dem ersten Bericht sind erhalten (`confluence-live-store.spec.ts`, jetzt 18 Tests).
+The tests for all pages, local changes and Git reload from the first report are retained (`confluence-live-store.spec.ts`, now 18 tests).
 
-## Prüfungen
+## Checks
 
-Umgebung: macOS (Darwin 23.6), Vitest 5.0.5, Playwright 1.64.1 (Chromium, headless, lokale Testseite mit Mock-Bridge).
+Environment: macOS (Darwin 23.6), Vitest 5.0.5, Playwright 1.64.1 (Chromium, headless, local test page with mock bridge).
 
-| Prüfung | Befehl | Ergebnis |
+| Check | Command | Result |
 | --- | --- | --- |
-| Typprüfung (4 Projekte) | `npm run typecheck` | bestanden |
-| Gesamte Unit-Suite | `npx vitest run --config vitest.config.ts` | bestanden: 119 Dateien, 1225 Tests |
-| Die fünf Dateien zu #210 | `npx vitest run tests/unit/domain/confluence-live.spec.ts tests/unit/confluence-live-service.spec.ts tests/unit/renderer/confluence-live-image.spec.ts tests/unit/renderer/confluence-live-store.spec.ts tests/unit/renderer/confluence-live-scheduler.spec.ts` | bestanden: 74 Tests (14 + 35 + 3 + 18 + 4) |
-| Gegenprobe Epochen | Epochenvergleich in beiden Prüfungen vorübergehend entfernt | 2 Tests rot (A→B→A lieferte `synced`, Legacy-Senden lieferte `resolved`); zurückgenommen, wieder grün |
-| UI, fokussiert | `npm run test:ui -- tests/ui/confluence-live.spec.ts` | vorher fehlgeschlagen (Zeile 117), nach Korrektur bestanden |
-| UI, Plugin-Dialog gesamt | `npm run test:ui -- tests/ui/confluence-live.spec.ts tests/ui/plugins.spec.ts` | bestanden: 27 Tests |
-| UI, gesamte Suite | `npm run test:ui` | bestanden: 233 Tests (zweimal gelaufen, siehe unten) |
+| Type check (4 projects) | `npm run typecheck` | passed |
+| Complete unit suite | `npx vitest run --config vitest.config.ts` | passed: 119 files, 1225 tests |
+| The five files for #210 | `npx vitest run tests/unit/domain/confluence-live.spec.ts tests/unit/confluence-live-service.spec.ts tests/unit/renderer/confluence-live-image.spec.ts tests/unit/renderer/confluence-live-store.spec.ts tests/unit/renderer/confluence-live-scheduler.spec.ts` | passed: 74 tests (14 + 35 + 3 + 18 + 4) |
+| Counter-check epochs | epoch comparison in both checks temporarily removed | 2 tests red (A→B→A delivered `synced`, legacy send delivered `resolved`); reverted, green again |
+| UI, focused | `npm run test:ui -- tests/ui/confluence-live.spec.ts` | previously failed (line 117), passed after correction |
+| UI, plugin dialog overall | `npm run test:ui -- tests/ui/confluence-live.spec.ts tests/ui/plugins.spec.ts` | passed: 27 tests |
+| UI, complete suite | `npm run test:ui` | passed: 233 tests (run twice, see below) |
 
-Zuordnung zu den Probes:
+Assignment to the probes:
 
 | Probe | Regression |
 | --- | --- |
-| cross-page attachment removed / satisfies | Domain: „treats an attachment of another page…“; Dienst: „leaves an image of the same file name on another page alone…“ |
-| entity-in-prefix / entity-in-page-key | Domain: „recognises its own file name behind XML character references…“ |
-| duplicate attributes, mixed sources, duplicate desired, nine-byte PNG | Domain: „decides nothing…“, „does not own an image with more than one source…“, „accepts only…“ |
-| existing foreign attachment overwritten | Dienst: „never overwrites a file of the same name…“ |
-| foreign update after known version | Dienst: „treats a version it did not write as a conflict…“ |
-| unknown outcome without digest | Dienst: „pauses visibly when Confluence cannot confirm the content, across a restart…“ |
-| positive control with digest | Dienst: „recognises its own upload by the digest…“ |
-| Retry-After discarded | Dienst: „keeps every attempt away from the site…“; Scheduler: 3600-s-Test |
-| legacy write changes tenant | Dienst: „never continues on another site, account, profile or diagram…“ (6 Varianten) |
-| missing expectedBodyHash | Dienst: „requires the content the annotation was loaded from…“; Store: „does not send a page that was embedded before…“ |
-| A→B→A, disable→reenable | Dienst: „never revives a publication…“ (17 Varianten, je laufender und wartender Auftrag) |
-| Navigation/Crash/Close | Dienst: dieselbe Liste, „works again for a new window…“, Abbruch-Test über echtes HTTP; Verdrahtung in `main.ts` nur als Quelltext-Prüfung |
+| cross-page attachment removed / satisfies | Domain: "treats an attachment of another page…"; service: "leaves an image of the same file name on another page alone…" |
+| entity-in-prefix / entity-in-page-key | Domain: "recognises its own file name behind XML character references…" |
+| duplicate attributes, mixed sources, duplicate desired, nine-byte PNG | Domain: "decides nothing…", "does not own an image with more than one source…", "accepts only…" |
+| existing foreign attachment overwritten | Service: "never overwrites a file of the same name…" |
+| foreign update after known version | Service: "treats a version it did not write as a conflict…" |
+| unknown outcome without digest | Service: "pauses visibly when Confluence cannot confirm the content, across a restart…" |
+| positive control with digest | Service: "recognises its own upload by the digest…" |
+| Retry-After discarded | Service: "keeps every attempt away from the site…"; scheduler: 3600-s test |
+| legacy write changes tenant | Service: "never continues on another site, account, profile or diagram…" (6 variants) |
+| missing expectedBodyHash | Service: "requires the content the annotation was loaded from…"; store: "does not send a page that was embedded before…" |
+| A→B→A, disable→reenable | Service: "never revives a publication…" (17 variants, each running and waiting job) |
+| navigation/crash/close | Service: the same list, "works again for a new window…", abort test via real HTTP; wiring in `main.ts` only as source-text check |
 
-### Gesamte UI-Suite
+### Complete UI suite
 
-Die Korrektur am globalen Tastenhandler betrifft jeden modalen Dialog, deshalb lief die ganze Suite, nicht nur der Plugin-Dialog:
+The correction to the global key handler affects every modal dialog, therefore the complete suite was run, not only the plugin dialog:
 
-- Lauf 1 nach den Fokus-Korrekturen: 233 bestanden, 5,6 min.
-- Danach habe ich den Tastenhandler für übereinanderliegende modale Dialoge präzisiert (`closest('dialog:modal')` statt des ersten Dialogs im Dokument).
-- Lauf 2 auf dem Endstand: 233 bestanden, 5,5 min.
+- Run 1 after the focus corrections: 233 passed, 5.6 min.
+- Afterwards I refined the key handler for superimposed modal dialogs (`closest('dialog:modal')` instead of the first dialog in the document).
+- Run 2 on the final state: 233 passed, 5.5 min.
 
-Endstand zusätzlich: `npm run typecheck` bestanden, `npx vitest run --config vitest.config.ts` 119 Dateien / 1225 Tests bestanden.
+Final state additionally: `npm run typecheck` passed, `npx vitest run --config vitest.config.ts` 119 files / 1225 tests passed.
 
-Während meiner Läufe lief ein Electron-Testlauf von Root in einer Snapshot-Kopie (`…/sketchdraw-210-native-snapshot-…`); den habe ich nicht berührt.
+During my runs an Electron test run by root was in progress in a snapshot copy (`…/sketchdraw-210-native-snapshot-…`); I did not touch it.
 
-## Grenzen, die bleiben
+## Limits that remain
 
-1. **Kein atomarer Schutz bei Anhängen.** Confluence bietet kein „nur wenn noch Version N“. Eine Version, die jemand zwischen Prüfung und Upload einfügt, wird von diesem Lauf überschrieben; erkannt wird sie nicht.
-2. **Eigentum ohne lokalen Eintrag beruht auf dem Versionskommentar.** Nach neuem Verknüpfen oder auf einem zweiten Gerät gilt ein Anhang als Sketchdraw-Anhang, wenn seine aktuelle Version den Vermerk `Sketchdraw <sha256>` trägt. Wer diesen Text von Hand setzt, gibt den Anhang frei. Liefert ein Tenant den Kommentar über keine der beiden APIs, endet neues Verknüpfen im Konflikt, bis der Anhang gelöscht ist.
-3. **Unklarer Upload ohne lesbaren Vermerk pausiert dauerhaft**, bis ein Mensch den Anhang löscht. Ein Inhaltsvergleich per Download ist nicht gebaut: der Download-Weg leitet auf einen anderen Host um, und das wollte ich ohne Tenant-Prüfung nicht mit Zugangsdaten verbinden.
-4. **Zwei Geräte mit auseinanderlaufendem Diagramm** geraten in den Versionskonflikt statt sich gegenseitig zu überschreiben. Gleicher Inhalt (etwa nach Git-Pull) wird ohne Upload übernommen.
-5. **Schreiben des Seitentexts** bleibt wie im ersten Bericht (B2): ein Tippen zwischen letztem Lesen und `PUT` kann die API nicht ausschließen.
-6. **Pausen des Servers** gelten je Site im laufenden Prozess; sie werden nicht über einen Neustart gespeichert. Nach Neustart geht eine Anfrage hinaus und erhält die Pause erneut.
-7. **Anhangs-IDs:** v1 und v2 können die ID mit oder ohne `att` liefern. Verglichen wird ohne Präfix; für den Daten-Endpunkt wird eine rein numerische ID mit `att` versehen. Am Tenant ungeprüft.
-8. **Fenster weg, Renderer lebt:** Sollte `did-start-navigation` feuern, ohne dass die Seite neu lädt, hat der Hauptprozess kein Projekt mehr, bis der Renderer seine Einstellungen neu abruft; bis dahin meldet die Veröffentlichung einen sichtbaren Fehler. Gleiche Annahme wie beim bestehenden Aufräumen der Direktverbindungen an derselben Stelle.
-9. **Unlesbare Dateinamen blockieren die Seite:** Enthält irgendein Bild der Seite einen Anhangsnamen mit unbekannter Entity, gilt die ganze Seite als nicht sicher lesbar und der Diagrammabschnitt wird nicht geschrieben (Uploads vorhandener Anhänge laufen weiter).
+1. **No atomic protection when attaching.** Confluence offers no "only if version N still current". A version that someone inserts between check and upload is overwritten by this run; it is not detected.
+2. **Ownership without a local entry relies on the version comment.** After a new link or on a second device an attachment counts as a Sketchdraw attachment if its current version carries the note `Sketchdraw <sha256>`. Whoever sets this text by hand releases the attachment. If a tenant delivers the comment through neither of the two APIs, new linking ends in conflict until the attachment is deleted.
+3. **Unclear upload without a readable note pauses permanently** until a human deletes the attachment. A content comparison by download is not built: the download path redirects to another host, and I did not want to connect that with credentials without tenant checking.
+4. **Two devices with diverging diagrams** end up in a version conflict instead of overwriting each other. Identical content (e.g. after a Git pull) is adopted without upload.
+5. **Writing the page text** remains as in the first report (B2): typing between the last reading and the `PUT` cannot be excluded by the API.
+6. **Pauses of the server** apply per site in the running process; they are not stored across a restart. After a restart a request goes out and receives the pause again.
+7. **Attachment IDs:** v1 and v2 can deliver the ID with or without `att`. Comparison is without prefix; for the data endpoint a purely numeric ID is given `att`. Unchecked on the tenant.
+8. **Window gone, renderer alive:** should `did-start-navigation` fire without the page reloading, the main process has no project any more until the renderer reloads its settings; until then publication reports a visible error. Same assumption as the existing cleanup of the direct connections at the same place.
+9. **Unreadable file names block the page:** if any image on the page contains an attachment name with an unknown entity, the whole page counts as not safely readable and the diagram section is not written (uploads of existing attachments continue).
 
-## Offene Abnahmelücken (bei Root)
+## Open acceptance gaps (with root)
 
-- Echter Tenant, Seite 164037: Anlegen (`POST`), Aktualisieren über `…/{id}/data`, Form der Anhangs-ID, Kommentar in v2 und v1, `Retry-After` in der Praxis.
-- Sichtbarkeit einer neuen Anhangsversion im offenen Live Doc (B1 des ersten Berichts) – weiterhin unbelegt.
-- Electron: Übergabe der PNG-Bytes über IPC; `releaseRenderer` bei echtem Reload, Absturz, Schließen und beim Weiterleben ohne Fenster auf macOS; Wiederaufnahme im neuen Fenster.
-- Git-Kette real: Push → Auto-Pull → geladenes Dokument → geändertes Bild in Confluence, mit sauberem und mit ungespeichertem Stand (Fixture `live-git-fixture.json`).
-- Neustart mit bestehender Verknüpfung, inklusive Fall „Vermerk über gesendeten Upload liegt vor“.
-- Dark Theme, Höhenmessung der Leisten und axe für den neuen Abschnitt.
-- `tests/electron/*`, `node --test tests/unit/*.test.mjs`, Python-/Graphify-Prüfungen: von mir nicht ausgeführt.
+- Real tenant, page 164037: creation (`POST`), updating via `…/{id}/data`, form of the attachment ID, comment in v2 and v1, `Retry-After` in practice.
+- Visibility of a new attachment version in the open live doc (B1 of the first report) – still unproven.
+- Electron: transfer of the PNG bytes via IPC; `releaseRenderer` on real reload, crash, closing and continued life without a window on macOS; resumption in the new window.
+- Git chain for real: push → auto-pull → loaded document → changed image in Confluence, with a clean and with an unsaved state (fixture `live-git-fixture.json`).
+- Restart with existing link, including the case "note about a sent upload is present".
+- Dark theme, height measurement of the bars and axe for the new section.
+- `tests/electron/*`, `node --test tests/unit/*.test.mjs`, Python/Graphify checks: not run by me.
 
-## Nicht möglich in dieser Sitzung
+## Not possible in this session
 
-`gh` und `graphify` waren gesperrt: Issue #210 nicht gelesen, nichts kommentiert, Graph nicht befragt oder aktualisiert. Ledger, `docs/concerns.md`, `graphify-out/` und die Codex-Reviewdateien sind unangetastet.
+`gh` and `graphify` were blocked: issue #210 not read, nothing commented, graph not queried or updated. Ledger, `docs/concerns.md`, `graphify-out/` and the Codex review files are untouched.
 
-## Geänderte Dateien dieser Runde
+## Changed files of this round
 
-Geändert: `electron/main.ts`, `electron/plugin-service.ts`, `electron/preload.ts`, `src/domain/confluence-live.ts`, `src/domain/plugins.ts`, `src/renderer/App.vue`, `src/renderer/components/PluginSettings.vue`, `src/renderer/i18n/en.ts`, `src/renderer/state/confluence-live-sync.ts`, `src/renderer/state/whiteboard.ts`, `tests/ui/confluence-live.spec.ts`, `tests/unit/confluence-live-service.spec.ts`, `tests/unit/domain/confluence-live.spec.ts`, `tests/unit/renderer/confluence-live-store.spec.ts`
+Changed: `electron/main.ts`, `electron/plugin-service.ts`, `electron/preload.ts`, `src/domain/confluence-live.ts`, `src/domain/plugins.ts`, `src/renderer/App.vue`, `src/renderer/components/PluginSettings.vue`, `src/renderer/i18n/en.ts`, `src/renderer/state/confluence-live-sync.ts`, `src/renderer/state/whiteboard.ts`, `tests/ui/confluence-live.spec.ts`, `tests/unit/confluence-live-service.spec.ts`, `tests/unit/domain/confluence-live.spec.ts`, `tests/unit/renderer/confluence-live-store.spec.ts`
 
-Neu: `tests/unit/renderer/confluence-live-scheduler.spec.ts`, dieser Bericht.
+New: `tests/unit/renderer/confluence-live-scheduler.spec.ts`, this report.
 
-Vertragsänderungen gegenüber der ersten Runde: `expectedBodyHash` ist Pflicht; `ConfluenceLivePublishResult.retryAt` und `ConfluenceLiveStatus.retryAt` sind neu; `PluginService.releaseRenderer()` und die Option `now` sind neu; das Profilformat der Verknüpfung hat `token`, `published` mit `id` und `pending`.
+Contract changes compared with the first round: `expectedBodyHash` is mandatory; `ConfluenceLivePublishResult.retryAt` and `ConfluenceLiveStatus.retryAt` are new; `PluginService.releaseRenderer()` and the option `now` are new; the profile format of the link has `token`, `published` with `id` and `pending`.

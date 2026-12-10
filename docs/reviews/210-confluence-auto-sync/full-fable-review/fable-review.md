@@ -1,158 +1,158 @@
-# Unabhängiger Review #210 / #217 / #218 – Integrations-Worktree
+# Independent review #210 / #217 / #218 – integration worktree
 
-**Ergebnis:** Keine Blocker gefunden, aber zwei mittlere Defekte in `electron/plugin-service.ts`, die ich vor dem Merge beheben würde, und eine offene Architekturfrage zu #217. Keine pauschale Freigabe: Mehrere Testdateien und der Original-Checkout sind nur teilweise geprüft (Tabelle unten).
+**Result:** No blockers found, but two medium defects in `electron/plugin-service.ts` that I would fix before merging, and an open architecture question on #217. No blanket approval: several test files and the original checkout are only partly checked (table below).
 
-**Prüfbasis:** Rein statisch, nur Lesen, Suchen und `git diff`/`git status` im Integrations-Worktree. Keine Tests, kein Build, keine App, kein Netz. `graphify query` wurde vom Harness verweigert. Jeder Bash-Zugriff auf den Original-Checkout wurde ebenfalls verweigert; dort habe ich nur Manifest-Hashes und gezielte Suchen verwendet.
+**Review basis:** Purely static, read-only: search and `git diff`/`git status` in the integration worktree. No tests, no build, no app, no network. `graphify query` was refused by the harness. Every Bash access to the original checkout was likewise refused; there I only used manifest hashes and targeted searches.
 
-**Identität:** Modell laut Systemkontext `claude-fable-5-2` (Claude Agent SDK). CLI-Version und Effort-Stufe sind für mich nicht einsehbar.
+**Identity:** Model according to the system context `claude-fable-5-2` (Claude Agent SDK). CLI version and effort level are not visible to me.
 
-## Befunde
+## Findings
 
-### B1 (Mittel) – Einstellungs-Speichern kann den Anhangs-Stand einer Verknüpfung zurücksetzen
-- **Ort:** `electron/plugin-service.ts:543-546` (`saveConfig`), Aufrufer `:729-731`, `:737-739`, `:774-775`, `:789-792`; Gegenstück `:710-724` (`updateLiveLinks`).
-- **Ursache:** `saveConfig` schreibt `next.atlassian` samt `confluenceLinks` aus einem Schnappschuss von `this.config`. `updateLiveLinks` aktualisiert `this.config` aber erst nach Abschluss seiner Store-Mutation. Der Schutz gilt also nur in eine Richtung.
-- **Auslöser:** Git- oder Atlassian-Einstellungen speichern oder ein Plugin (de)installieren, während das `remember()` einer Veröffentlichung (`:1220`, `:1316`) noch auf die Datei schreibt. Das Fenster ist wenige Millisekunden breit; bei `configureGit` reicht es, dass ein Git-Kommando (`:766-771`) genau dann zurückkehrt.
-- **Auswirkung:** `published`, `pending` und `lastSyncedAt` fallen auf den alten Stand zurück. Bei der nächsten inhaltlich geänderten Veröffentlichung greift `:1264-1267`: Die eigene, neuere Version gilt als „von anderer Stelle geändert“. Die Verknüpfung bleibt blockiert, bis der Nutzer den Anhang in Confluence löscht.
-- **Korrektur:** In der `saveConfig`-Mutation `confluenceLinks` aus dem gespeicherten Profil übernehmen, nicht aus `next`. Danach `this.config` aus dem gespeicherten Profil ableiten. Deinstallation löscht die Verknüpfungen weiterhin ausdrücklich.
-- **Testlücke:** `confluence-live-service.spec.ts:181` prüft nur den sequenziellen Fall.
+### B1 (medium) – Saving settings can reset the attachment state of a link
+- **Location:** `electron/plugin-service.ts:543-546` (`saveConfig`), callers `:729-731`, `:737-739`, `:774-775`, `:789-792`; counterpart `:710-724` (`updateLiveLinks`).
+- **Cause:** `saveConfig` writes `next.atlassian` including `confluenceLinks` from a snapshot of `this.config`. `updateLiveLinks`, however, only updates `this.config` after its store mutation has completed. The protection therefore only works in one direction.
+- **Trigger:** Saving Git or Atlassian settings, or (un)installing a plugin, while the `remember()` of a publication (`:1220`, `:1316`) is still writing to the file. The window is a few milliseconds wide; for `configureGit` it is enough that a Git command (`:766-771`) returns exactly then.
+- **Impact:** `published`, `pending` and `lastSyncedAt` fall back to the old state. At the next publication with changed content `:1264-1267` applies: the own, newer version counts as "changed elsewhere". The link stays blocked until the user deletes the attachment in Confluence.
+- **Correction:** In the `saveConfig` mutation take `confluenceLinks` from the saved profile, not from `next`. Then derive `this.config` from the saved profile. Uninstalling continues to delete the links explicitly.
+- **Test gap:** `confluence-live-service.spec.ts:181` checks only the sequential case.
 
-### B2 (Mittel, latent) – Schreibpfad kann eine Profildatei erzeugen, die der Lesepfad komplett verwirft
-- **Ort:** Lesen `electron/plugin-service.ts:219-228`, `:234-235`; Schreiben `:1056`, `:1071`, `:1215-1224`, `:1229`; Folge `:504-510`.
-- **Auslöser a:** `published` wächst um jede je veröffentlichte Diagrammseite. Einträge werden nur bei `remote === null` einer aktuellen Seite gelöscht (`:1257`). Ab 401 Dateinamen wirft `records()` beim nächsten Start.
-- **Auslöser b:** `documentPath` wird ungeprüft gespeichert. Ein Pfad mit Steuerzeichen, auf macOS/Linux zulässig, wird beim Laden abgelehnt.
-- **Auswirkung:** `PROFILE_STORE_INVALID` für die ganze Datei. Alle Profile erscheinen als Standard, und alle Plugin-Änderungen sind gesperrt – nicht nur die betroffene Verknüpfung.
-- **Korrektur:** Vor `remember()` `published` und `pending` auf die Dateinamen der aktuellen `images` beschränken. Zusätzlich jeden neuen oder geänderten Link vor dem Persistieren durch dieselbe Validierung wie `parseConfluenceLinks` schicken und bei Verstoß mit einer Nutzermeldung ablehnen.
+### B2 (medium, latent) – Write path can produce a profile file that the read path discards completely
+- **Read:** `electron/plugin-service.ts:219-228`, `:234-235`; **write:** `:1056`, `:1071`, `:1215-1224`, `:1229`; consequence `:504-510`.
+- **Trigger a:** `published` grows with every diagram page ever published. Entries are only deleted when `remote === null` for a current page (`:1257`). From 401 file names onward, `records()` throws at the next start.
+- **Trigger b:** `documentPath` is stored unchecked. A path with control characters, permitted on macOS/Linux, is rejected on loading.
+- **Impact:** `PROFILE_STORE_INVALID` for the whole file. All profiles appear as default, and all plugin changes are locked – not just the affected link.
+- **Correction:** Before `remember()`, restrict `published` and `pending` to the file names of the current `images`. In addition, pass every new or changed link through the same validation as `parseConfluenceLinks` before persisting it, and reject it with a user message on violation.
 
-### B3 (Mittel, Architektur) – Der neue Cache-Schreiber hat keinen Leser im Produkt
-- **Ort:** `src/crdt/persistence.ts:53-177`, `:187-217`; `src/renderer/state/whiteboard.ts:131-141`.
-- **Befund:** `createPersistedCrdtController` hat keine Aufrufstelle in `src/` außer Definition und Export. Nur Tests lesen den Cache.
-- **Auswirkung:** Rund 170 Zeilen Schreiblogik (Writer-Marke, Sequenz, Kompaktierung, Reconnect) plus eine IndexedDB-Transaktion pro Änderung ohne Produktnutzen. Bei zwei wechselnden Haltern wird je Änderung der Vollstand geschrieben.
-- **Vertragsänderung:** Die bisherige implizite Wiederherstellung ungespeicherter Änderungen entfällt. Das ist gewollt und getestet (`tests/unit/renderer/document-cache.spec.ts:213-235`), aber nirgends als Produktentscheidung benannt.
-- **Vorbestehend, nicht neu:** Auch Raum-Dokumente von P2P-Gästen landen in diesem Cache (`whiteboard.ts:917`), ohne Aufräumpfad.
-- **Entscheidung nötig:** Entweder eine explizite Recovery mit Nutzerentscheidung anbinden, oder den Cache als bewusst ungenutzt dokumentieren und für Raum-Dokumente abschalten.
+### B3 (medium, architecture) – The new cache writer has no reader in the product
+- **Location:** `src/crdt/persistence.ts:53-177`, `:187-217`; `src/renderer/state/whiteboard.ts:131-141`.
+- **Finding:** `createPersistedCrdtController` has no call site in `src/` apart from definition and export. Only tests read the cache.
+- **Impact:** Around 170 lines of write logic (writer marker, sequence, compaction, reconnect) plus one IndexedDB transaction per change without product benefit. With two alternating holders, the full state is written for every change.
+- **Contract change:** The previous implicit restoration of unsaved changes is dropped. This is intended and tested (`tests/unit/renderer/document-cache.spec.ts:213-235`), but nowhere named as a product decision.
+- **Pre-existing, not new:** Room documents of P2P guests also end up in this cache (`whiteboard.ts:917`), without a cleanup path.
+- **Decision needed:** Either connect an explicit recovery with a user decision, or document the cache as deliberately unused and switch it off for room documents.
 
-### B4 (Niedrig) – Anhänge werden hochgeladen, bevor feststeht, dass die Seite lesbar ist
-- **Ort:** `electron/plugin-service.ts:1273-1290`.
-- **Auslöser:** Der Seitenkörper ist für den Scanner `unsafe`.
-- **Auswirkung:** Neue Anhänge oder Versionen liegen auf einer Seite, die Sketchdraw dann nicht anfasst; Status „fehlgeschlagen“.
-- **Korrektur:** `planManagedImages(before.body, …)` und die `unsafe`-Prüfung vor Schritt 2 ziehen; `before` liegt dort schon vor.
+### B4 (low) – Attachments are uploaded before it is clear that the page is readable
+- **Location:** `electron/plugin-service.ts:1273-1290`.
+- **Trigger:** The page body is `unsafe` for the scanner.
+- **Impact:** New attachments or versions sit on a page that Sketchdraw then does not touch; status "failed".
+- **Correction:** Move `planManagedImages(before.body, …)` and the `unsafe` check before step 2; `before` is already available there.
 
-### B5 (Niedrig) – Fehler-Haltezeit wird durch Änderungen während eines Laufs umgangen
-- **Ort:** `src/renderer/state/confluence-live-sync.ts:134`, `:170-172`, `:183-186`.
-- **Auslöser:** Dauerhaft fehlschlagende Verknüpfung (z. B. 403) und eine Bearbeitung, die in einen laufenden Versuch fällt. `finally` plant dann mit `debounceMs` neu, ohne `holdUntil`.
-- **Auswirkung:** Rendern, IPC und HTTP etwa alle drei Sekunden statt alle 60.
-- **Korrektur:** `schedule(Math.max(debounceMs, holdUntil - now()))`.
+### B5 (low) – Error hold time is circumvented by changes during a run
+- **Location:** `src/renderer/state/confluence-live-sync.ts:134`, `:170-172`, `:183-186`.
+- **Trigger:** A permanently failing link (e.g. 403) and an edit that falls into a running attempt. `finally` then reschedules with `debounceMs`, without `holdUntil`.
+- **Impact:** Rendering, IPC and HTTP about every three seconds instead of every 60.
+- **Correction:** `schedule(Math.max(debounceMs, holdUntil - now()))`.
 
-### B6 (Niedrig, vorbestehend) – Fenster mit abgestürztem Renderer lässt sich nicht schließen oder beenden
-- **Ort:** `electron/main.ts:512-518`, `:538`; `electron/close-handshake.ts:61-66`.
-- **Auslöser:** Renderer-Absturz, danach Schließen oder Cmd+Q. `isCrashed()` führt zu „abgelehnt“, und `quitRequested` wird gelöscht.
-- **Auswirkung:** Nur Force-Quit hilft. Das war vor #218 faktisch genauso, ist jetzt aber ausdrücklich so kodiert.
-- **Korrektur:** Bei abgestürztem oder zerstörtem `webContents` das Schließen erlauben; nur „lädt noch“ ablehnen.
-- **Restrisiko:** Eine nie beantwortete Frage blockiert alle späteren Versuche, weil keine neue Anfrage mehr gesendet wird. Einen erreichbaren Renderer-Pfad dafür habe ich in `whiteboard.ts:937-990` und `:2304-2316` nicht gefunden.
+### B6 (low, pre-existing) – Window with a crashed renderer cannot be closed or quit
+- **Location:** `electron/main.ts:512-518`, `:538`; `electron/close-handshake.ts:61-66`.
+- **Trigger:** Renderer crash, then closing or Cmd+Q. `isCrashed()` leads to "rejected", and `quitRequested` is cleared.
+- **Impact:** Only force-quit helps. This was effectively the same before #218, but is now explicitly coded that way.
+- **Correction:** When `webContents` has crashed or been destroyed, allow closing; reject only "still loading".
+- **Residual risk:** A question that is never answered blocks all later attempts, because no new request is sent any more. I did not find a reachable renderer path for this in `whiteboard.ts:937-990` and `:2304-2316`.
 
-### B7 (Niedrig) – Zu großes Bild liefert nur eine generische Meldung
-- **Ort:** `electron/plugin-service.ts:1117-1119`; `src/renderer/lib/confluence-live-image.ts:77-97`.
-- **Auslöser:** Eine Seite mit großen eingebetteten Fotos ergibt ein PNG über 10 MB.
-- **Auswirkung:** „Ungültige Confluence-Veröffentlichung.“ für das ganze Diagramm, ohne Seite oder Grenze zu nennen.
-- **Korrektur:** Eigene Meldung mit Seitenname und Limit, oder im Renderer mit kleinerem Maßstab neu rastern.
+### B7 (low) – Oversized image yields only a generic message
+- **Location:** `electron/plugin-service.ts:1117-1119`; `src/renderer/lib/confluence-live-image.ts:77-97`.
+- **Trigger:** A page with large embedded photos produces a PNG over 10 MB.
+- **Impact:** "Ungültige Confluence-Veröffentlichung." (Invalid Confluence publication.) for the whole diagram, without naming the page or the limit.
+- **Correction:** Its own message with page name and limit, or re-rasterise in the renderer at a smaller scale.
 
-## Erwartete Vertragsänderungen (kein Defekt)
-- **Close-ID:** Eine wiederholte Schließanfrage behält ihre ID; nach Cancel gibt es eine neue ID, die alte Antwort wird abgelehnt. Die Root-Änderung in `tests/electron/backend-shell.spec.ts:373-387` bildet das korrekt ab.
-- **Aufräumen bei Quit:** Plugins und P2P-Verbindungen enden erst in `will-quit`. Ein abgebrochenes Beenden lässt sie jetzt weiterlaufen.
-- **Manuelles Senden:** `updateConfluencePage` verlangt `expectedBodyHash` und verweigert verlustbehaftetes Senden. Alte Einbindungen müssen einmal neu geladen werden.
-- **Fremde Anhangsversion:** Bei bekanntem Anhang ist eine fremde Folgeversion mit anderem Inhalt ein harter Konflikt (getestet in `confluence-live-service.spec.ts:351`, `:398`).
-- **Grenze daraus:** Zwei Geräte mit divergierendem Stand desselben Diagramms blockieren sich gegenseitig. Der Löschhinweis in der Meldung löst das nicht dauerhaft.
+## Expected contract changes (not a defect)
+- **Close ID:** A repeated close request keeps its ID; after cancel there is a new ID, and the old answer is rejected. The root change in `tests/electron/backend-shell.spec.ts:373-387` reflects this correctly.
+- **Cleanup on quit:** Plugins and P2P connections end only in `will-quit`. An aborted quit now lets them keep running.
+- **Manual sending:** `updateConfluencePage` requires `expectedBodyHash` and refuses lossy sending. Old embeddings must be reloaded once.
+- **Foreign attachment version:** For a known attachment, a foreign follow-up version with different content is a hard conflict (tested in `confluence-live-service.spec.ts:351`, `:398`).
+- **Limit from this:** Two devices with diverging state of the same diagram block each other. The deletion hint in the message does not solve this permanently.
 
-## Abdeckung: Integrations-Worktree
+## Coverage: integration worktree
 
-| Datei | Status | Anmerkung |
+| File | Status | Note |
 |---|---|---|
-| `electron/close-handshake.ts` | geprüft | vollständig |
-| `electron/main.ts` | geprüft | Diff vollständig, Zeilen 380–674 gelesen; unveränderter Rest nicht |
-| `electron/plugin-service.ts` | geprüft | vollständig (1419 Zeilen) |
-| `electron/preload.ts` | geprüft | Diff |
-| `src/crdt/persistence.ts` | geprüft | Diff vollständig |
-| `src/crdt/types.ts` | geprüft | Diff |
-| `src/domain/atlassian.ts` | geprüft | Diff; #209-Codec nicht vertieft |
-| `src/domain/confluence-live.ts` | geprüft | vollständig |
-| `src/domain/index.ts` | geprüft | Diff |
-| `src/domain/plugins.ts` | geprüft | Diff |
-| `organisms/PluginSettings.vue` | teilweise | Diff gelesen; `runOperation` und Altbestand nicht; keine visuelle Prüfung |
-| `organisms/panels.stories.ts` | geprüft | Diff |
-| `pages/WorkspacePage.vue` | geprüft | Diff |
-| `storybook/plugin-bridge.ts` | geprüft | vollständig |
-| `storybook/with-whiteboard.ts` | geprüft | Diff |
-| `src/renderer/i18n/en.ts` | geprüft | Diff; Schlüssel nicht maschinell abgeglichen |
-| `src/renderer/lib/confluence-live-image.ts` | geprüft | vollständig |
-| `src/renderer/state/confluence-live-sync.ts` | geprüft | vollständig |
-| `src/renderer/state/contract.ts` | geprüft | Diff |
-| `src/renderer/state/whiteboard.ts` | geprüft | Diff vollständig plus Close-/Plugin-/Install-Pfade; Rest der Datei nicht |
-| `tests/electron/backend-shell.spec.ts` | geprüft | Diff und Zeilen 335–399 |
-| `tests/electron/confluence-fixture.ts` | geprüft | vollständig |
-| `tests/electron/confluence-live.spec.ts` | teilweise | Zeilen 556–735 (#218) und alle Titel; 1–555 nicht |
-| `tests/ui/confluence-live.spec.ts` | geprüft | vollständig |
-| `tests/unit/confluence-live-service.spec.ts` | teilweise | Zeilen 1–260, 334–412 und alle Titel; rund 60 % nicht zeilenweise |
-| `tests/unit/crdt.spec.ts` | geprüft | Diff |
-| `tests/unit/domain/confluence-live.spec.ts` | geprüft | vollständig |
-| `tests/unit/platform/security-and-ipc.spec.ts` | geprüft | Diff |
-| `tests/unit/renderer/confluence-live-image.spec.ts` | nicht geprüft | nur Testtitel |
-| `tests/unit/renderer/confluence-live-scheduler.spec.ts` | geprüft | vollständig |
-| `tests/unit/renderer/confluence-live-store.spec.ts` | nicht geprüft | nur Testtitel |
-| `tests/unit/renderer/design-system.spec.ts` | geprüft | Diff (Baseline 15 → 13) |
-| `tests/unit/renderer/document-cache.spec.ts` | geprüft | vollständig |
+| `electron/close-handshake.ts` | checked | complete |
+| `electron/main.ts` | checked | diff complete, lines 380–674 read; unchanged remainder not |
+| `electron/plugin-service.ts` | checked | complete (1419 lines) |
+| `electron/preload.ts` | checked | diff |
+| `src/crdt/persistence.ts` | checked | diff complete |
+| `src/crdt/types.ts` | checked | diff |
+| `src/domain/atlassian.ts` | checked | diff; #209 codec not examined in depth |
+| `src/domain/confluence-live.ts` | checked | complete |
+| `src/domain/index.ts` | checked | diff |
+| `src/domain/plugins.ts` | checked | diff |
+| `organisms/PluginSettings.vue` | partly | diff read; `runOperation` and existing content not; no visual check |
+| `organisms/panels.stories.ts` | checked | diff |
+| `pages/WorkspacePage.vue` | checked | diff |
+| `storybook/plugin-bridge.ts` | checked | complete |
+| `storybook/with-whiteboard.ts` | checked | diff |
+| `src/renderer/i18n/en.ts` | checked | diff; keys not matched automatically |
+| `src/renderer/lib/confluence-live-image.ts` | checked | complete |
+| `src/renderer/state/confluence-live-sync.ts` | checked | complete |
+| `src/renderer/state/contract.ts` | checked | diff |
+| `src/renderer/state/whiteboard.ts` | checked | diff complete plus close/plugin/install paths; rest of file not |
+| `tests/electron/backend-shell.spec.ts` | checked | diff and lines 335–399 |
+| `tests/electron/confluence-fixture.ts` | checked | complete |
+| `tests/electron/confluence-live.spec.ts` | partly | lines 556–735 (#218) and all titles; 1–555 not |
+| `tests/ui/confluence-live.spec.ts` | checked | complete |
+| `tests/unit/confluence-live-service.spec.ts` | partly | lines 1–260, 334–412 and all titles; about 60 % not checked line by line |
+| `tests/unit/crdt.spec.ts` | checked | diff |
+| `tests/unit/domain/confluence-live.spec.ts` | checked | complete |
+| `tests/unit/platform/security-and-ipc.spec.ts` | checked | diff |
+| `tests/unit/renderer/confluence-live-image.spec.ts` | not checked | test titles only |
+| `tests/unit/renderer/confluence-live-scheduler.spec.ts` | checked | complete |
+| `tests/unit/renderer/confluence-live-store.spec.ts` | not checked | test titles only |
+| `tests/unit/renderer/design-system.spec.ts` | checked | diff (baseline 15 → 13) |
+| `tests/unit/renderer/document-cache.spec.ts` | checked | complete |
 
-## Abdeckung: Original-Checkout
+## Coverage: original checkout
 
-Kein Diff möglich. „Duplikat“ heißt: Manifest-Hash identisch mit der geprüften Integrationsdatei.
+No diff possible. "Duplicate" means: manifest hash identical to the checked integration file.
 
-| Datei | Status | Anmerkung |
+| File | Status | Note |
 |---|---|---|
-| `electron/main.ts` | teilweise, veraltet | enthält #210, aber nicht #218: Aufräumen noch in `before-quit` (`:635`), kein `coordinator.reset`, kein `quitRequested` |
-| `electron/plugin-service.ts` | Duplikat | B1, B2, B4, B7 gelten identisch |
-| `electron/preload.ts` | Duplikat | |
-| `src/domain/atlassian.ts` | Duplikat | |
-| `src/domain/confluence-live.ts` | Duplikat | |
-| `src/domain/index.ts` | Duplikat | |
-| `src/domain/plugins.ts` | Duplikat | |
-| `src/renderer/App.vue` | teilweise, altes Layout | nur `behindModal` (`:127-132`) als Gegenstück zu `WorkspacePage.vue` bestätigt |
-| `src/renderer/components/PluginSettings.vue` | teilweise, altes Layout | Live-Abschnitt und Fokuslogik per Suche vorhanden; nicht zeilenweise verglichen |
-| `src/renderer/i18n/en.ts` | teilweise | 5 von 5 Stichproben-Schlüsseln vorhanden; Hash weicht ab |
-| `src/renderer/lib/confluence-live-image.ts` | Duplikat | |
-| `src/renderer/state/confluence-live-sync.ts` | Duplikat | B5 gilt identisch |
-| `src/renderer/state/contract.ts` | Duplikat | |
-| `src/renderer/state/whiteboard.ts` | teilweise | #210-Teile per Suche vorhanden; übrige Abweichungen nicht aufgelistet |
-| `tests/electron/confluence-fixture.ts` | Duplikat | |
-| `tests/electron/confluence-live.spec.ts` | teilweise, veraltet | nur die zwei #210-Tests; #217- und #218-Tests fehlen |
-| `tests/ui/confluence-live.spec.ts` | Duplikat | |
-| `tests/unit/confluence-live-service.spec.ts` | Duplikat | teilweise geprüft wie oben |
-| `tests/unit/domain/confluence-live.spec.ts` | Duplikat | |
-| `tests/unit/renderer/confluence-live-image.spec.ts` | Duplikat | selbst nicht geprüft |
-| `tests/unit/renderer/confluence-live-scheduler.spec.ts` | Duplikat | |
-| `tests/unit/renderer/confluence-live-store.spec.ts` | Duplikat | selbst nicht geprüft |
+| `electron/main.ts` | partly, outdated | contains #210, but not #218: cleanup still in `before-quit` (`:635`), no `coordinator.reset`, no `quitRequested` |
+| `electron/plugin-service.ts` | duplicate | B1, B2, B4, B7 apply identically |
+| `electron/preload.ts` | duplicate | |
+| `src/domain/atlassian.ts` | duplicate | |
+| `src/domain/confluence-live.ts` | duplicate | |
+| `src/domain/index.ts` | duplicate | |
+| `src/domain/plugins.ts` | duplicate | |
+| `src/renderer/App.vue` | partly, old layout | only `behindModal` (`:127-132`) confirmed as counterpart to `WorkspacePage.vue` |
+| `src/renderer/components/PluginSettings.vue` | partly, old layout | live section and focus logic present via search; not compared line by line |
+| `src/renderer/i18n/en.ts` | partly | 5 of 5 sample keys present; hash differs |
+| `src/renderer/lib/confluence-live-image.ts` | duplicate | |
+| `src/renderer/state/confluence-live-sync.ts` | duplicate | B5 applies identically |
+| `src/renderer/state/contract.ts` | duplicate | |
+| `src/renderer/state/whiteboard.ts` | partly | #210 parts present via search; other deviations not listed |
+| `tests/electron/confluence-fixture.ts` | duplicate | |
+| `tests/electron/confluence-live.spec.ts` | partly, outdated | only the two #210 tests; #217 and #218 tests missing |
+| `tests/ui/confluence-live.spec.ts` | duplicate | |
+| `tests/unit/confluence-live-service.spec.ts` | duplicate | partly checked as above |
+| `tests/unit/domain/confluence-live.spec.ts` | duplicate | |
+| `tests/unit/renderer/confluence-live-image.spec.ts` | duplicate | not checked myself |
+| `tests/unit/renderer/confluence-live-scheduler.spec.ts` | duplicate | |
+| `tests/unit/renderer/confluence-live-store.spec.ts` | duplicate | not checked myself |
 
-Der Original-Checkout enthält weder die #217-Persistenz noch den #218-Handshake; `src/crdt/persistence.ts:37` bindet dort weiterhin `y-indexeddb` direkt an den Controller. Er trägt also CF-217-01 und CF-218-01 noch in sich. Das ist ein veralteter Stand, kein Integrationsdefekt, taugt aber nicht als Produktbasis.
+The original checkout contains neither the #217 persistence nor the #218 handshake; `src/crdt/persistence.ts:37` there still binds `y-indexeddb` directly to the controller. It therefore still carries CF-217-01 and CF-218-01. That is an outdated state, not an integration defect, but it is not suitable as a product basis.
 
-## Akzeptierte Aspekte
-- **Fremdinhalt:** Der Scanner serialisiert nie neu, gibt bei jeder Unsicherheit `unsafe` zurück und erkennt Fremdcontainer, Mehrfachquellen und Zeichenreferenzen. Die Domain-Tests decken das ab.
-- **Autorität:** Unwiderrufliche Epoche plus Abbruch laufender Requests plus Wertvergleich in `assertLiveJob`. Jeder Wechsel von Dokument, Profil, Site, Konto, Verknüpfung oder Fenster widerruft.
-- **Lokalität der Verknüpfung:** Sie liegt nur im Profil auf dem Gerät, wird bei Profilkopie und Ordner-Altkonfiguration nicht übernommen, und Gäste oder ungespeicherte Dokumente veröffentlichen nie.
-- **Geheimnisse:** Weder Token noch Link-Token erreichen den Renderer; Weiterleitungen sind gesperrt.
-- **Quit-Ablauf:** `before-quit` → Handshake → `window-all-closed` → `will-quit` ist schlüssig, einschließlich Cancel, Reload und macOS ohne Fenster.
-- **Cache-Richtung:** Der Cache schreibt nie in den Controller. Der Zwei-Halter-Fall ist transaktional sauber gelöst.
-- **UI:** Der neue Abschnitt nutzt `AppButton`, `AppTextField` und Tokens; der Altbestand sinkt.
+## Accepted aspects
+- **Foreign content:** The scanner never re-serialises, returns `unsafe` on any uncertainty and recognises foreign containers, multiple sources and character references. The domain tests cover this.
+- **Authority:** Irrevocable epoch plus abort of running requests plus value comparison in `assertLiveJob`. Every change of document, profile, site, account, link or window revokes.
+- **Locality of the link:** It lies only in the profile on the device, is not carried over with profile copies or the old folder configuration, and guests or unsaved documents never publish.
+- **Secrets:** Neither token nor link token reaches the renderer; redirects are blocked.
+- **Quit sequence:** `before-quit` → handshake → `window-all-closed` → `will-quit` is consistent, including cancel, reload and macOS without a window.
+- **Cache direction:** The cache never writes into the controller. The two-holder case is solved transactionally cleanly.
+- **UI:** The new section uses `AppButton`, `AppTextField` and tokens; the old content shrinks.
 
-## Offene Lücken
-- Der Neustart mit persistierter Verknüpfung gegen den echten Tenant ist nicht belegt.
-- Der Body-Schreibpfad hat ein Restfenster zwischen letztem Lesen und PUT, und Anhänge haben kein „nur wenn noch Version N“ (im Code dokumentiert).
-- Das Anhängen am Seitenende bei Seiten mit `ac:layout` ist nur gegen Fakes geprüft, die nicht normalisieren.
-- Die #218-Pfade für Windows und Linux sind nur als Unit-Test abgedeckt; zwei native Tests werden außerhalb von macOS übersprungen.
-- Eine Verknüpfung hängt am Pfad. Verwaiste Einträge verschobener Dateien lassen sich nicht entfernen und zählen gegen das Limit von 200 (`plugin-service.ts:1072-1076`).
-- #209, #215, #183/#211, die #217-Registrierungsbeobachtung und Ledger/Graph habe ich nicht bewertet.
+## Open gaps
+- The restart with a persisted link against the real tenant is not proven.
+- The body write path has a residual window between the last read and the PUT, and attachments have no "only if still version N" (documented in the code).
+- Appending at the end of the page for pages with `ac:layout` has only been checked against fakes that do not normalise.
+- The #218 paths for Windows and Linux are covered only as unit tests; two native tests are skipped outside macOS.
+- A link depends on the path. Orphaned entries of moved files cannot be removed and count against the limit of 200 (`plugin-service.ts:1072-1076`).
+- #209, #215, #183/#211, the #217 registration observation and ledger/graph I have not assessed.
 
-## Empfohlene nächste Prüfungen
-1. **B1:** Unit-Test mit `gate` auf den Profil-Schreibvorgang: `configureGit` und `installPlugin` während des abschließenden `remember()`. Danach muss `published` den neuen Stand halten, und eine Veröffentlichung mit geändertem Inhalt muss `synced` liefern.
-2. **B2:** Unit-Test mit mehr als 400 nacheinander veröffentlichten Seiten-IDs und einem Dokumentpfad mit Zeilenumbruch, jeweils mit Neustart des Dienstes. Erwartung: kein `configurationIssue`.
-3. **B3:** Entscheidung im Ticket #217 dokumentieren (Recovery anbinden oder Cache reduzieren).
-4. **B4, B5:** Je ein gezielter Unit-Test: `unsafe`-Seite ohne POST; Änderung während eines fehlgeschlagenen Laufs ohne zweiten Versuch vor Ablauf der Haltezeit.
-5. **Tenant:** Erstverknüpfung auf eine Seite mit Layout-Abschnitten; Neustart mit bestehender Verknüpfung; Zwei-Geräte-Konflikt.
-6. **B6:** Nativ den Renderer per `forcefullyCrashRenderer` abstürzen lassen, dann Schließen und Quit prüfen.
+## Recommended next checks
+1. **B1:** Unit test with a `gate` on the profile write: `configureGit` and `installPlugin` during the final `remember()`. Afterwards `published` must keep the new state, and a publication with changed content must deliver `synced`.
+2. **B2:** Unit test with more than 400 consecutively published page IDs and a document path with a line break, each with a restart of the service. Expectation: no `configurationIssue`.
+3. **B3:** Document the decision in ticket #217 (connect recovery or reduce the cache).
+4. **B4, B5:** One targeted unit test each: `unsafe` page without POST; change during a failed run without a second attempt before the hold time expires.
+5. **Tenant:** First link on a page with layout sections; restart with an existing link; two-device conflict.
+6. **B6:** Natively crash the renderer via `forcefullyCrashRenderer`, then check closing and quit.

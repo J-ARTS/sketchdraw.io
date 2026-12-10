@@ -1,84 +1,84 @@
-# #210: Token-Korrektur UI-210-INTEGRATION-01 (P2)
+# #210: token correction UI-210-INTEGRATION-01 (P2)
 
 - Ticket: J-ARTS/de.sketchdraw.io#210
 - Worktree: `/Users/jeremyteichmann/.codex/worktrees/210-confluence-integration/de.sketchdraw.io`
-- Werkzeug / Modell: Claude Code, Claude Fable 5.2 (`claude-fable-5-2`), tatsächliche Umsetzung
-- Zeitpunkt: 16.11.2026, ca. 00:10–00:20 Ortszeit des Rechners
-- Zeit, Tokens, Kosten: nicht gemessen, unbekannt
-- Kein Commit, Push, GitHub-, Ledger-, Graph- oder Memory-Schreibvorgang, kein `test:electron`, kein App- oder Tenant-Zugriff, Desktop-Checkout nicht berührt
+- Tool / model: Claude Code, Claude Fable 5.2 (`claude-fable-5-2`), actual implementation
+- Time: 16.11.2026, approx. 00:10–00:20 local time of the machine
+- Time, tokens, cost: not measured, unknown
+- No commit, push, GitHub, ledger, graph or memory write, no `test:electron`, no app or tenant access, desktop checkout not touched
 
-## Ergebnis
+## Result
 
-Der neue Live-/Fokus-CSS-Block in `PluginSettings.vue` verwendet für Abstände, Größen, Radius und Schriftgrößen jetzt ausschließlich vorhandene Tokens. `tokens.css` blieb unverändert: Es war kein neues Token nötig.
+The new live/focus CSS block in `PluginSettings.vue` now uses exclusively existing tokens for spacing, sizes, radius and font sizes. `tokens.css` remained unchanged: no new token was necessary.
 
-## Geänderte Dateien
+## Changed files
 
-| Datei | Änderung |
+| File | Change |
 | --- | --- |
-| `src/renderer/design-system/organisms/PluginSettings.vue` | Nur der #210-CSS-Block (jetzt Zeilen 361–362: eine Kommentarzeile, eine Regelzeile). Skript, Template, Atoms, Legacy-Styles unverändert. |
-| `src/renderer/styles/tokens.css` | unverändert (`git diff --stat` zeigt keinen Diff) |
+| `src/renderer/design-system/organisms/PluginSettings.vue` | Only the #210 CSS block (now lines 361–362: one comment line, one rule line). Script, template, atoms, legacy styles unchanged. |
+| `src/renderer/styles/tokens.css` | unchanged (`git diff --stat` shows no diff) |
 
-Alle anderen Quellen blieben unberührt. Außerhalb des Repos habe ich in meiner eigenen `/tmp/sketchdraw-210-fable-pw/playwright.config.mts` das `outputDir` von `<Worktree>/test-results` auf `/tmp/sketchdraw-210-fable-pw/results-ui` umgestellt, damit mein Lauf den Ordner im Worktree nicht mehr anfasst.
+All other sources remained untouched. Outside the repo, in my own `/tmp/sketchdraw-210-fable-pw/playwright.config.mts` I changed `outputDir` from `<Worktree>/test-results` to `/tmp/sketchdraw-210-fable-pw/results-ui`, so that my run no longer touches the folder in the worktree.
 
-## Umstellung im Einzelnen
+## Changes in detail
 
-| Regel | vorher | jetzt |
+| Rule | before | now |
 | --- | --- | --- |
 | `.plugin-shell:focus` | `outline:0` | `outline:none` |
-| `.integration-section h3:focus-visible` | `outline:2px solid var(--accent); outline-offset:4px` | nur `outline-offset:var(--space-1)`; der Ring selbst ist der gemeinsame aus `base.css` (`2px solid var(--focus-ring)`) |
+| `.integration-section h3:focus-visible` | `outline:2px solid var(--accent); outline-offset:4px` | only `outline-offset:var(--space-1)`; the ring itself is the shared one from `base.css` (`2px solid var(--focus-ring)`) |
 | `.live-copy` | `margin:0 0 12px; font-size:12px; line-height:1.5` | `margin:0 0 var(--space-3); font-size:var(--font-size-s)` |
 | `.live-card` | `gap:8px; padding:14px; border-radius:12px` | `gap:var(--space-2); padding:var(--space-3); border-radius:var(--radius-2)` |
-| `.live-target` | `gap:2px` | kein `gap` |
+| `.live-target` | `gap:2px` | no `gap` |
 | `.live-target strong` | `font-size:14px` | `font-size:var(--font-size-l)` |
 | `.live-target span, .live-synced` | `font-size:11px` | `font-size:var(--font-size-s)` |
-| `.live-label` | `font-weight:750; letter-spacing:.06em; text-transform:uppercase` | nur `text-transform:uppercase` |
+| `.live-label` | `font-weight:750; letter-spacing:.06em; text-transform:uppercase` | only `text-transform:uppercase` |
 | `.live-status` | `gap:8px; font-size:12px; line-height:1.45` | `gap:var(--space-2); font-size:var(--font-size-s)` |
 | `.live-dot` | `width:8px; height:8px; margin-top:5px` | `width/height:var(--space-2); margin-top:calc((1lh - var(--space-2)) / 2)` |
 | `.live-actions` | `margin-top:4px` | `margin-top:var(--space-1)` |
 | `.live-note` | `gap:8px; margin:12px 0 0; font-size:11px; line-height:1.5` | `gap:var(--space-2); margin:var(--space-3) 0 0; font-size:var(--font-size-s)` |
 | `.live-note svg` | `width:16px; height:16px; margin-top:1px` | `width:1lh; height:1lh` |
 
-Verwendete Tokens: `--space-1`, `--space-2`, `--space-3`, `--radius-2`, `--font-size-s`, `--font-size-l`; Farben wie zuvor aus `--accent`, `--border-subtle`, `--surface-raised`, `--text-muted`, `--status-ok`, `--status-error`. Zeilenhöhe erbt den gemeinsamen Wert aus `base.css` (1.4).
+Tokens used: `--space-1`, `--space-2`, `--space-3`, `--radius-2`, `--font-size-s`, `--font-size-l`; colors as before from `--accent`, `--border-subtle`, `--surface-raised`, `--text-muted`, `--status-ok`, `--status-error`. Line height inherits the shared value from `base.css` (1.4).
 
-Sichtbare Folgen, bewusst klein gehalten:
+Visible consequences, kept deliberately small:
 
-- Karte: Innenabstand 12 statt 14 px, Radius 14 statt 12 px.
-- Titel der Zielseite 15 statt 14 px; Nebentexte 12 statt 11 px.
-- „Verknüpft mit" bleibt in Großbuchstaben, ohne Sperrung und Sonderschriftstärke.
-- Statuspunkt und Info-Symbol richten sich an der ersten Textzeile aus (`1lh`) statt an festen Pixelwerten.
+- Card: inner padding 12 instead of 14 px, radius 14 instead of 12 px.
+- Title of the target page 15 instead of 14 px; secondary texts 12 instead of 11 px.
+- "Verknüpft mit" (linked with) remains in capitals, without letter spacing and special font weight.
+- Status dot and info icon align with the first text line (`1lh`) instead of fixed pixel values.
 
-## Statische Prüfung des neuen Blocks
+## Static check of the new block
 
-Zeile 362 gelesen. Verbliebene Literale:
+Line 362 read. Remaining literals:
 
-- `border:1px solid …` an `.live-card`: Haarlinie wie in den gemeinsamen Klassen von `base.css` (`.sd-panel`, `.sd-btn`); ein Token für Randstärken gibt es nicht.
-- `28%` und `5%` in `color-mix(...)`: Mischverhältnisse zweier Farb-Tokens; laut Review dürfen die Farben so bleiben.
-- `border-radius:50%` am Statuspunkt: Kreisform, kein Radius der Skala.
-- `0`, `auto`, `1lh`: Null, Schlüsselwort, relative Einheit.
+- `border:1px solid …` on `.live-card`: hairline as in the shared classes of `base.css` (`.sd-panel`, `.sd-btn`); there is no token for border widths.
+- `28%` and `5%` in `color-mix(...)`: mixing ratios of two color tokens; per the review the colors may stay as they are.
+- `border-radius:50%` on the status dot: circle shape, not a radius from the scale.
+- `0`, `auto`, `1lh`: zero, keyword, relative unit.
 
-Keine festen px-Werte mehr für Abstände, Größen, Radien oder Schrift; keine `font-weight`-, `letter-spacing`- oder `line-height`-Literale. Die automatisierte Zählung per `grep -oE` wurde vom Berechtigungsmodus abgelehnt; die Prüfung erfolgte durch Lesen der Zeile.
+No fixed px values remain for spacing, sizes, radii or font; no `font-weight`, `letter-spacing` or `line-height` literals. The automated count via `grep -oE` was rejected by the permission mode; the check took place by reading the line.
 
-## Prüfungen (Stand nach der Korrektur)
+## Checks (state after the correction)
 
-| Prüfung | Befehl | Ergebnis |
+| Check | Command | Result |
 | --- | --- | --- |
-| Design-System-Spezifikation | `npx vitest run --config vitest.config.ts tests/unit/renderer/design-system.spec.ts` | bestanden: 14 von 14 |
-| Storybook | `npm run build:storybook` | bestanden |
-| Vier Stories hell und dunkel inkl. axe, dazu Fokus | `npm run test:ui -- --config /tmp/sketchdraw-210-fable-pw/stories.config.mts` | bestanden: 9 von 9 |
-| Confluence-UI im echten Renderer, eigener Server auf Port 5183 | `npm run test:ui -- --config /tmp/sketchdraw-210-fable-pw/playwright.config.mts tests/ui/confluence-live.spec.ts` | bestanden: 1 von 1 |
+| Design-system specification | `npx vitest run --config vitest.config.ts tests/unit/renderer/design-system.spec.ts` | passed: 14 of 14 |
+| Storybook | `npm run build:storybook` | passed |
+| Four stories light and dark incl. axe, plus focus | `npm run test:ui -- --config /tmp/sketchdraw-210-fable-pw/stories.config.mts` | passed: 9 of 9 |
+| Confluence UI in the real renderer, own server on port 5183 | `npm run test:ui -- --config /tmp/sketchdraw-210-fable-pw/playwright.config.mts tests/ui/confluence-live.spec.ts` | passed: 1 of 1 |
 
-Die Screenshots `linked-light.png` und `error-dark.png` unter `/tmp/sketchdraw-210-fable-pw/shots/` habe ich nach dem Lauf angesehen: Karte, Statuspunkt, Info-Symbol und Schaltflächen sitzen in beiden Themes richtig.
+I looked at the screenshots `linked-light.png` and `error-dark.png` under `/tmp/sketchdraw-210-fable-pw/shots/` after the run: card, status dot, info icon and buttons sit correctly in both themes.
 
-Nicht ausgeführt, wie vereinbart: die volle Unit-Suite (1255), die früheren 85 UI-Tests, `npm run typecheck` (nur CSS geändert), `test:electron`, `graphify-update`.
+Not run, as agreed: the full unit suite (1255), the earlier 85 UI tests, `npm run typecheck` (only CSS changed), `test:electron`, `graphify-update`.
 
-## Frühere Ergebnisse (unverändert gültig für den damaligen Stand)
+## Earlier results (unchanged and valid for the then state)
 
-Siehe `/tmp/sketchdraw-210-fable-integration.md`: Typecheck, 1255 Unit-Tests, 29 + 56 UI-Tests auf Port 5183 und 9 Story-Prüfungen bestanden vor dieser CSS-Korrektur. Der damals ungültige erste UI-Lauf gegen den fremden Server auf Port 5173 (27 bestanden, 2 fehlgeschlagen) bleibt dort dokumentiert.
+See `/tmp/sketchdraw-210-fable-integration.md`: typecheck, 1255 unit tests, 29 + 56 UI tests on port 5183 and 9 story checks passed before this CSS correction. The first UI run, invalid at the time, against the foreign server on port 5173 (27 passed, 2 failed) remains documented there.
 
-## Grenzen
+## Limits
 
-- **`lh`-Einheit:** Statuspunkt und Info-Symbol nutzen `1lh`. Chromium ab 109 (also auch Electron 44), Firefox ab 120 und Safari ab 16.4 kennen sie. Ein älterer Browser verwirft die Deklaration; dann sitzt der Punkt am oberen Zeilenrand und das Symbol hat seine Eigengröße.
-- **Kein Pixelvergleich:** Die Optik ist per Screenshot von zwei der acht Story-Zustände begutachtet, nicht automatisiert verglichen.
-- **Früherer Zugriff auf `test-results`:** Meine UI-Läufe vor diesem Auftrag schrieben in `<Worktree>/test-results`, und Playwright leert diesen Ordner beim Start. Falls dort fremde Artefakte lagen, sind sie durch diese früheren Läufe überschrieben worden. In diesem Auftrag wurde der Ordner nicht mehr angefasst.
-- **Keine Tenant-Abnahme:** Es gab keinen Confluence-Zugriff. Der echte LiveDoc-Lese-/Schreibtest und die nativen Tests bleiben bei Root.
-- **Graphify:** nicht ausgeführt (Vorgabe; die CLI ist in dieser Sitzung ohnehin gesperrt).
+- **`lh` unit:** status dot and info icon use `1lh`. Chromium from 109 (thus also Electron 44), Firefox from 120 and Safari from 16.4 know it. An older browser discards the declaration; then the dot sits at the top edge of the line and the icon has its own size.
+- **No pixel comparison:** the look was reviewed by screenshot of two of the eight story states, not compared automatically.
+- **Earlier access to `test-results`:** my UI runs before this assignment wrote to `<Worktree>/test-results`, and Playwright empties this folder at start. If foreign artifacts lay there, they were overwritten by those earlier runs. In this assignment the folder was no longer touched.
+- **No tenant acceptance:** there was no Confluence access. The real LiveDoc read/write test and the native tests remain with Root.
+- **Graphify:** not run (instruction; the CLI is in any case blocked in this session).

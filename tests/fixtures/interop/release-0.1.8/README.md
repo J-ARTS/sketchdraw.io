@@ -1,22 +1,22 @@
-# Exporte des Release 0.1.8
+# Exports of Release 0.1.8
 
-Diese sechs Dateien hat der Exporter des Tags `v0.1.8` (`d6bec6c`) am 22.11.2026 geschrieben, jeweils mit eingebettetem
-Dokument. Sie werden nie neu erzeugt: `tests/unit/interop/release-compat.spec.ts` prüft an ihnen, dass ein unverändertes
-Release-Dokument weiterhin verlustfrei zurückkommt und eine nachträglich geänderte Darstellung weiterhin erkannt wird
+The exporter of tag `v0.1.8` (`d6bec6c`) wrote these six files on 22.11.2026, each with an embedded
+document. They are never regenerated: `tests/unit/interop/release-compat.spec.ts` uses them to verify that an unchanged
+release document still comes back losslessly and that a subsequently changed rendering is still detected
 (#272).
 
-- `ec2-v0.1.8.*` – eine EC2-Karte (150 × 150) und das Dokumentattribut `owner`.
-- `mixed-v0.1.8.*` – Rechteck, Ellipse, Text, Haftnotiz, Pfeil, Ressourcenkarte mit zwei Links, ein Dienst und ein
-  isometrisches Icon mit geleertem Text sowie ein Kubernetes-Pod.
+- `ec2-v0.1.8.*` – one EC2 card (150 × 150) and the document attribute `owner`.
+- `mixed-v0.1.8.*` – rectangle, ellipse, text, sticky note, arrow, resource card with two links, a service and an
+  isometric icon with emptied text, plus a Kubernetes pod.
 
-Ändert sich die sichtbare Darstellung eines Formats, bekommt sie eine neue Nummer (`CURRENT_PROJECTION` in
-`src/interop/common.ts`); die bisherige bleibt für den Vergleich zeichenbar. Für ein späteres Release kommen neue
-Dateien in einen eigenen Ordner dazu.
+If the visible rendering of a format changes, it gets a new number (`CURRENT_PROJECTION` in
+`src/interop/common.ts`); the previous one remains renderable for comparison. For a later release, new
+files are added to their own folder.
 
-## Erzeugung
+## Generation
 
-In einem Checkout des Tags als `tests/unit/zz-fixture.spec.ts` ablegen und mit
-`npx vitest run --config vitest.config.ts tests/unit/zz-fixture.spec.ts` ausführen (Ausgabeordner `./out` vorher anlegen):
+Place in a checkout of the tag as `tests/unit/zz-fixture.spec.ts` and run it with
+`npx vitest run --config vitest.config.ts tests/unit/zz-fixture.spec.ts` (create the output folder `./out` beforehand):
 
 ```ts
 import { writeFileSync } from 'node:fs';

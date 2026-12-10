@@ -1,80 +1,80 @@
-# Unabhängige Prüfung der Release-Pipeline — Issue #24
+# Independent review of the release pipeline: issue #24
 
-Stand: 17.10.2026. Reviewer: interner Codex-Subagent `setup_integration`; Implementierung: tatsächlicher Antigravity-Lauf, siehe [Implementierungsbericht](antigravity-release-pipeline.md). **Noch nicht zur Veröffentlichung freigegeben.** Produktdateien, Workflows und Tests wurden durch dieses Review nicht geändert; kein Release, Tag, Upload oder Signing ausgeführt.
+Status: 17.10.2026. Reviewer: internal Codex subagent `setup_integration`; implementation: actual Antigravity run, see [implementation report](antigravity-release-pipeline.md). **Not yet approved for publication.** Product files, workflows and tests were not changed by this review; no release, tag, upload or signing was performed.
 
-Geprüft wurden die abschließend gelieferten sechs Release-Dateien, der aktuelle `package.json`-Build einschließlich `build:mcp` sowie die tatsächlich vorhandenen Electron-Tests. Der Graphify-Einstieg lieferte nur allgemeinen Dependency-Kontext; die Befunde stammen aus den Dateien und den unten beschriebenen lokalen Gegenproben. Im lokalen Checkout existiert noch kein auflösbarer `HEAD`; der geprüfte Stand ist deshalb durch Dateihashes festgehalten.
+The files, the current `package.json` build including `build:mcp`, and the Electron tests that actually exist were checked. The Graphify entry point supplied only general dependency context; the findings come from the files and the local counter-checks described below. In the local checkout there is no resolvable `HEAD`; the checked state is therefore recorded through file hashes.
 
-## R-01 — P1: Windows-Job übergibt leere Release-Argumente
+## R-01 — P1: Windows job passes empty release arguments
 
-**Stellen:** `.github/workflows/release.yml:108` und `:158`.
+**Locations:** `.github/workflows/release.yml:108` and `:158`.
 
-Die Windows-Matrix hat weder `defaults.run.shell` noch ein `shell` am jeweiligen Schritt. GitHub verwendet dort PowerShell. Die Aufrufe lesen jedoch `"$TARGET_PLATFORM"`, `"$RELEASE_TAG"` und `"$RELEASE_COMMIT"` wie Bash-Variablen. Die Werte werden ausschließlich über `env:` gesetzt; PowerShell benötigt dafür `$env:TARGET_PLATFORM` usw. Die einfachen PowerShell-Variablen sind ungesetzt. Bereits `verify-env` erhält dadurch leere Argumente und stoppt vor dem Windows-Installer; auch der Stagingpfad des Packaging-Schritts ist falsch. [GitHub: Standard-Shells](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [Microsoft: Umgebungsvariablen](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables).
+The Windows matrix has neither `defaults.run.shell` nor a `shell` on the respective step. GitHub uses PowerShell there. The calls, however, read `"$TARGET_PLATFORM"`, `"$RELEASE_TAG"` and `"$RELEASE_COMMIT"` like Bash variables. The values are set exclusively via `env:`; PowerShell requires `$env:TARGET_PLATFORM` etc. for this. The plain PowerShell variables are unset. As a result, `verify-env` already receives empty arguments and stops before the Windows installer; the staging path of the packaging step is also wrong. [GitHub: default shells](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [Microsoft: environment variables](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables).
 
-**Reparatur:** Für diese Schritte explizit dieselbe verfügbare Shell verwenden oder die Variablen ohne Shell-Auswertung aus `process.env` lesen. Ein Windows-spezifischer PowerShell-Aufruf ist ebenfalls möglich. Alle drei Argumente und den Stagingpfad gemeinsam korrigieren.
+**Repair:** For these steps explicitly use the same available shell, or read the variables from `process.env` without shell expansion. A Windows-specific PowerShell call is also possible. Correct all three arguments and the staging path together.
 
-**Abnahme:** Den wirklichen `windows-2025`-Schritt mit belegter Shell ausführen; `verify-env` muss `win32`, `x64`, das richtige Tag und dieselbe Commit-SHA melden. Lokal ist `pwsh` nicht installiert; dieser Befund ist durch Workflow und offizielle Shell-Semantik belegt, kein behaupteter Windows-Lauf.
+**Acceptance:** Run the actual `windows-2025` step with an assigned shell; `verify-env` must report `win32`, `x64`, the correct tag and the same commit SHA. Locally `pwsh` is not installed; this finding is proven by the workflow and the official shell semantics, not by an asserted Windows run.
 
-## R-02 — P1: Der aktuelle MCP-Build wird nicht ausgeliefert
+## R-02 — P1: The current MCP build is not shipped
 
-**Stellen:** `electron-builder.json:10`, `scripts/release.mjs:326`, `docs/release.md:151`.
+**Locations:** `electron-builder.json:10`, `scripts/release.mjs:326`, `docs/release.md:151`.
 
-`npm run build` erzeugt inzwischen `dist-mcp/server.cjs`. Die explizite Packaging-Dateiliste enthält nur `dist/**/*`, `dist-electron/**/*` und `package.json`. `dist-mcp` fehlt ebenso in `verifyBuildPrerequisites`. Die Release-Dokumentation beschreibt stattdessen einen künftig angenommenen MCP-Adapter unter `dist-electron/`. Damit besteht der Build, der benötigte Adapter fehlt aber im ausgelieferten Paket. Eine lokale Gegenprobe ohne irgendein `dist-mcp` wurde von `verifyBuildPrerequisites` akzeptiert.
+`npm run build` now produces `dist-mcp/server.cjs`. The explicit packaging file list contains only `dist/**/*`, `dist-electron/**/*` and `package.json`. `dist-mcp` is likewise missing in `verifyBuildPrerequisites`. The release documentation instead describes an MCP adapter that is assumed to be in the future under `dist-electron/`. As a result the build succeeds, but the required adapter is missing from the shipped package. A local counter-check without any `dist-mcp` was accepted by `verifyBuildPrerequisites`.
 
-**Reparatur:** Den tatsächlich vereinbarten Adapterpfad aufnehmen und vor sowie nach dem Packaging prüfen. Seine Ausführung aus dem installierten Paket muss mit dem MCP-Startvertrag abgestimmt werden; bloßes Vorhandensein innerhalb `app.asar` beweist noch keinen funktionierenden externen Node-/stdio-Start.
+**Repair:** Include the adapter path actually agreed upon and check it before and after packaging. Its execution from the installed package must be aligned with the MCP start contract; mere presence within `app.asar` does not prove a working external Node/stdio start.
 
-**Abnahme:** Paketinhalt auf den Adapter prüfen und den vorgesehenen Adapterstart aus genau diesem Paket testen, einschließlich fremdem Arbeitsverzeichnis und Pfad mit Leerzeichen. Die Dokumentation auf den wirklichen Buildpfad aktualisieren.
+**Acceptance:** Check the package contents for the adapter and test the intended adapter start from exactly this package, including a foreign working directory and a path with spaces. Update the documentation to the real build path.
 
-## R-03 — P1: Ein fremder Draft mit erwarteten Dateinamen wird überschrieben
+## R-03 — P1: A foreign draft with expected file names is overwritten
 
-**Stellen:** `scripts/release.mjs:1409–1441` und `:1461–1472`.
+**Locations:** `scripts/release.mjs:1409–1441` and `:1461–1472`.
 
-Der Resume-Pfad prüft nur, ob vorhandene Assetnamen in der erwarteten Namensliste stehen. Er prüft vor der ersten Mutation weder eine eigene Release-Zuordnung noch Revision oder vorhandene Assetdigests. Danach ersetzt er Titel und Beschreibung und lädt alle Dateien mit `--clobber` hoch. Ein manuell angelegter Draft am selben Tag mit denselben Dateinamen, aber anderem Inhalt, wird dadurch verändert und anschließend veröffentlicht.
+The resume path only checks whether existing asset names appear in the expected name list. It checks neither its own release assignment nor revision nor existing asset digests before the first mutation. It then replaces title and description and uploads all files with `--clobber`. A manually created draft on the same day with the same file names but different content is thereby changed and subsequently published.
 
-**Ausgeführte Gegenprobe:** Ein vollständig gemockter GitHub-Adapter lieferte zunächst einen Draft mit fremder Beschreibung, abweichender SHA, erwarteten Dateinamen, Größe `99` und abweichenden Digests. `publishGitHubRelease` führte `release edit`, Upload mit `--clobber` und abschließend `--draft=false` aus; Ergebnis `published`. Alle API-Aufrufe waren lokale Stubs, es gab keinen GitHub-Schreibzugriff.
+**Executed counter-check:** A fully mocked GitHub adapter first delivered a draft with a foreign description, deviating SHA, expected file names, size `99` and deviating digests. `publishGitHubRelease` ran `release edit`, an upload with `--clobber` and finally `--draft=false`; result `published`. All API calls were local stubs; there was no GitHub write access.
 
-**Reparatur:** Einen fremden oder nicht eindeutig diesem Pipeline-Lauf/Release zugeordneten Draft vor jeder Mutation ablehnen. Bei einem eigenen unterbrochenen Upload nur nach geprüfter Revision und Assetidentität fortsetzen; identische Dateien wiederverwenden. Abweichende vorhandene Inhalte dürfen nicht allein wegen übereinstimmender Namen überschrieben werden.
+**Repair:** Reject a foreign draft, or one not unambiguously assigned to this pipeline run/release, before any mutation. For an own interrupted upload, continue only after a checked revision and asset identity; reuse identical files. Differing existing content must not be overwritten merely because the names match.
 
-**Abnahme:** Fremder Draft mit gleichnamigen Assets und falscher Revision/Hash muss mit **null Mutationen** abbrechen. Eigener partieller Draft und bereits vollständig veröffentlichter identischer Stand müssen kontrolliert fortsetzbar bzw. unverändert idempotent bleiben.
+**Acceptance:** A foreign draft with same-named assets and a wrong revision/hash must abort with **zero mutations**. An own partial draft and an already completely published identical state must be resumable in a controlled way, or remain unchanged and idempotent.
 
-## R-04 — P1: Die Release-Gates starten kein gebautes Paket und prüfen keinen echten Installerinhalt
+## R-04 — P1: The release gates do not start a built package and do not check real installer content
 
-**Stellen:** `.github/workflows/release.yml:130–165`, `scripts/release.mjs:634–720` und `:799–861`; Gegenabgleich `tests/electron/desktop.spec.ts:19`.
+**Locations:** `.github/workflows/release.yml:130–165`, `scripts/release.mjs:634–720` and `:799–861`; cross-check `tests/electron/desktop.spec.ts:19`.
 
-Die Electron-Tests starten vor dem Packaging die lokale Anwendung über `electron.launch({ args: ['.'] })`. Der zusätzliche Backend-Test startet ausdrücklich eine unpaketierte Fixture. Nach dem Packaging werden lediglich das separat entpackte Executable, wenige Header-/Trailerbytes des Installers, Größe und Hash geprüft. Es gibt keinen Start des erzeugten App-Bundles und keine Installation/Extraktion des konkreten Installers mit anschließendem Start. Die Architektur der separaten `*-unpacked`-Datei beweist nicht den Inhalt des angehängten Installers. Fehler durch fehlende Paketdateien, ASAR-Pfade oder Signierung bleiben dadurch unentdeckt.
+The Electron tests start the local application before packaging via `electron.launch({ args: ['.'] })`. The additional backend test explicitly starts an unpackaged fixture. After packaging only the separately unpacked executable, a few header/trailer bytes of the installer, size and hash are checked. There is no start of the generated app bundle and no installation/extraction of the concrete installer with subsequent start. The architecture of the separate `*-unpacked` file does not prove the content of the attached installer. Errors due to missing package files, ASAR paths or signing thus remain undetected.
 
-**Ausgeführte Gegenprobe:** Drei jeweils exakt 1.048.576 Byte große, ansonsten mit Nullbytes gefüllte Dateien mit minimalen PE-, `koly`- bzw. `ar`-Markern wurden zusammen mit passenden minimalen Executable-Markern von `packagePlatformInstaller` und `validateCollectedReleaseArtifacts` als vollständiges Dreierbundle akzeptiert. Der Produktions-Mindestwert wurde nicht abgesenkt. Diese Dateien sind keine lauffähigen Installer; die Gegenprobe zeigt die begrenzte Aussage der vorhandenen Headerprüfung.
+**Executed counter-check:** Three files of exactly 1,048,576 bytes each, otherwise filled with null bytes, with minimal PE, `koly` and `ar` markers respectively, were accepted together with matching minimal executable markers by `packagePlatformInstaller` and `validateCollectedReleaseArtifacts` as a complete triple. The production minimum value was not lowered. These files are not runnable installers; the counter-check shows the limited statement of the existing header check.
 
-**Reparatur:** Vor Staging/Upload auf jedem Zielrunner den tatsächlichen Installer mit dem jeweiligen Plattformwerkzeug prüfen bzw. isoliert installieren/extrahieren und die daraus stammende Anwendung starten. Mindestnachweis: richtige Architektur/Version, Produktfenster und reales Preload, paketierter Zustand, enthaltene benötigte Bundles einschließlich MCP. Bestehende Tests bleiben zusätzlich bestehen. Keine Sicherheitsflags oder globale Gatekeeper-Abschaltung als Ersatz.
+**Repair:** Before staging/upload, check the actual installer on each target runner with the respective platform tool, or install/extract it in isolation and start the application derived from it. Minimum proof: correct architecture/version, product window and real preload, packaged state, required bundles included, including MCP. Existing tests remain in addition. No security flags or global Gatekeeper disabling as a substitute.
 
-**Abnahme:** Fehlerhafter oder nicht extrahierbarer Installer sowie fehlende Paketdatei müssen das Release blockieren. Startbeleg muss genau das anschließend gehashte Installerartefakt identifizieren. Bis dahin bleiben tatsächliche Windows-/macOS-/Linux-Installer und deren Startabnahme unbestätigt.
+**Acceptance:** A faulty or non-extractable installer as well as a missing package file must block the release. The start proof must identify exactly the installer artifact subsequently hashed. Until then the actual Windows/macOS/Linux installers and their start acceptance remain unconfirmed.
 
-## R-05 — P2: Fehlender Remote-Digest wird als bestandene Inhaltsprüfung behandelt
+## R-05 — P2: Missing remote digest is treated as a passed content check
 
-**Stelle:** `scripts/release.mjs:1296–1321`.
+**Location:** `scripts/release.mjs:1296–1321`.
 
-Der Remote-SHA-Vergleich findet nur statt, wenn `remoteAsset.digest` mit `sha256:` beginnt. Fehlt dieses Feld oder hat es ein anderes Format, werden Größe und die in der Release-Beschreibung vorkommenden lokalen Prüfsummen akzeptiert. Die Beschreibung ist jedoch kein Hash des tatsächlich gespeicherten Assets. Gleich große andere Bytes können damit als `already-published-idempotent` gelten; nach einem Upload reicht dieselbe Prüfung für die Veröffentlichung.
+The remote SHA comparison only takes place if `remoteAsset.digest` begins with `sha256:`. If this field is missing or has another format, size and the local checksums appearing in the release description are accepted. However, the description is not a hash of the actually stored asset. Other bytes of the same size can thus count as `already-published-idempotent`; after an upload the same check suffices for publication.
 
-**Ausgeführte Gegenprobe:** Drei Remote-Assetdatensätze ohne `digest`, aber mit erwarteten Namen/Größen und einer Beschreibung mit den lokalen Hashes wurden von `verifyRemoteReleaseAssets(... requireCommitInBody: true)` mit `true` angenommen. Kein Remoteinhalt wurde gelesen.
+**Executed counter-check:** Three remote asset records without `digest`, but with expected names/sizes and a description containing the local hashes, were accepted as `true` by `verifyRemoteReleaseAssets(... requireCommitInBody: true)`. No remote content was read.
 
-**Reparatur:** Einen gültigen SHA-256-Digest verlangen oder das konkrete Asset herunterladen und selbst hashen. Wenn beides nicht verfügbar ist, die Verifikation abbrechen. Beschreibungstext bleibt Dokumentation, kein Ersatz für Inhaltsprüfung.
+**Repair:** Require a valid SHA-256 digest, or download the concrete asset and hash it yourself. If neither is available, abort the verification. Description text remains documentation, not a substitute for a content check.
 
-**Abnahme:** Fehlender, falsch formatierter oder falscher Digest darf ohne tatsächlichen Bytevergleich keine erfolgreiche Identitätsprüfung ergeben; gleich große abweichende Bytes ausdrücklich testen.
+**Acceptance:** A missing, incorrectly formatted or wrong digest must not produce a successful identity check without an actual byte comparison; explicitly test same-size deviating bytes.
 
-## Bestätigte Teile und tatsächlich ausgeführte Prüfungen
+## Confirmed parts and checks actually run
 
-- Tag-/Versionsprüfung, Checkout der verifizierten Commit-SHA, drei explizite Plattformziele, striktes Staging auf drei Installer und drei interne Manifeste sowie der nachgelagerte Veröffentlichungsjob sind vorhanden. Alle bestehenden Testgates bleiben konfiguriert. Ein konfiguriertes Gate ist kein belegter erfolgreicher CI-Lauf.
-- Der Runner `macos-15` wird in der aktuellen offiziellen GitHub-Tabelle als `arm64` geführt; das ist hier **kein** Befund. Zusätzlich prüft der Code `process.arch`. [GitHub-Runnerreferenz](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-- `node --test tests/unit/release.test.mjs`: **10 bestanden, 0 fehlgeschlagen**, macOS arm64, Node `22.16.0`. Die Tests verwenden synthetische Dateien und gemockte GitHub-Aufrufe.
-- `node --test 'tests/unit/release*.test.mjs'`: ebenfalls **10 bestanden**. Der literal übergebene Glob wird mit dieser Node-Version aufgelöst; hierfür wurde kein Windows-Globfehler behauptet.
-- Lokale Gegenproben zu R-02 bis R-05: oben genannte Fehlerfälle bestätigt; nur temporäre Verzeichnisse, anschließend entfernt. Die erfolgreiche Annahme unsicherer Fälle ist ein reproduzierter Fehler, keine bestandene Sicherheitsabnahme.
-- Nicht ausgeführt: reales Packaging/Signing, Installerinstallation/-start, kompletter Release-Workflow, GitHub-Release und Windows-PowerShell. Diese Prüfung änderte ausschließlich diesen Bericht und veröffentlichte nichts.
-- Antigravitys Abschlussbericht wurde nach dessen abgeschlossenem Lauf gegengelesen. Die dort als nicht ausgeführt bezeichneten Laufzeitprüfungen wurden nicht nachträglich als Antigravity-Ergebnisse ausgegeben. Der Ausdruck „signiertes Build-Manifest“ im Bericht ist nicht durch Implementierung belegt: erzeugt wird gewöhnliches JSON mit Hashfeldern.
+- Tag/version check, checkout of the verified commit SHA, three explicit platform targets, strict staging of three installers and three internal manifests, as well as the downstream publish job are present. All existing test gates remain configured. A configured gate is not a proven successful CI run.
+- The runner `macos-15` is listed as `arm64` in the current official GitHub table; this is **not** a finding here. In addition the code checks `process.arch`. [GitHub runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- `node --test tests/unit/release.test.mjs`: **10 passed, 0 failed**, macOS arm64, Node `22.16.0`. The tests use synthetic files and mocked GitHub calls.
+- `node --test 'tests/unit/release*.test.mjs'`: likewise **10 passed**. The literally passed glob is resolved with this Node version; no Windows glob error was asserted for it.
+- Local counter-checks for R-02 to R-05: the error cases above were confirmed; only temporary directories were used, removed afterwards. The successful acceptance of unsafe cases is a reproduced error, not a passed security acceptance.
+- Not run: real packaging/signing, installer installation/start, the complete release workflow, a GitHub release and Windows PowerShell. This review changed only this report and published nothing.
+- Antigravity's final report was cross-read after its completed run. The runtime checks it describes as not run were not retroactively presented as Antigravity results. The term "signed build manifest" in the report is not proven by the implementation: what is generated is ordinary JSON with hash fields.
 
-## Geprüfter endgültiger Dateistand
+## Checked final file state
 
-Alle sechs Dateien wurden nach Ende des Antigravity-Laufs erneut abgeglichen; die oben genannten Stellen waren weiterhin vorhanden.
+All six files were compared again after the end of the Antigravity run; the above locations were still present.
 
-| Datei | SHA-256 |
+| File | SHA-256 |
 | --- | --- |
 | `.github/workflows/ci.yml` | `ff1e80ee24cd5557cc6a04947822277afdd0d2d417efd44c9586c3b20b7b1530` |
 | `.github/workflows/release.yml` | `a9bdbefe4ec8f4ee77fd3c8365b9bf64c28e8bb2b051afc0b822fd574b7f51c0` |
@@ -83,4 +83,4 @@ Alle sechs Dateien wurden nach Ende des Antigravity-Laufs erneut abgeglichen; di
 | `tests/unit/release.test.mjs` | `7c4b6e9b3444a268c2ac3821cebfdcf4a3f2fc35ef931f10c4eec4d2686d73e2` |
 | `docs/release.md` | `3a2df8bff3d3cf5e3a268c778693f60b831825dfbbc157a2ee917f015edc6871` |
 
-Nächster Schritt für die koordinierende Instanz: R-01 bis R-05 in Issue #24 als offene Integration führen, zuständige Umsetzung klären und nach Reparatur die genannten Negativfälle sowie die drei echten Paketstarts prüfen. Kein Ticketabschluss oder Release allein aufgrund der zehn bestandenen Unit-Tests.
+Next step for the coordinating instance: carry R-01 to R-05 in issue #24 as open integration, clarify the responsible implementation, and after repair check the named negative cases as well as the three real package starts. No ticket closure or release based on the ten passed unit tests alone.

@@ -1,11 +1,11 @@
-# Claude-Code-Review zu Tabellen (#58)
+# Claude Code review of tables (#58)
 
-Datum: 18.10.2026
-Art: echter lokaler, auf Lesen begrenzter Claude-Code-Lauf
-Tatsächliches Tool: Claude Code; Umsetzung und Abnahme: Codex im autorisierten Vertretungsmodus
+Date: 18.10.2026
+Type: genuine local Claude Code run, limited to reading
+Actual tool: Claude Code; implementation and acceptance: Codex in authorized deputy mode
 
-Claude Code prüfte Domainmodell, `WhiteboardCanvas`, `ElementView`, `AnnotationEditor`, `SelectionToolbar`, Store-Vertrag und vorhandene Tests. Das Review empfahl eine Tabelle als einzelnes Canvas-Element mit interner, versionierter Struktur statt vieler verschachtelter Canvas-Elemente. Genannte Schwerpunkte waren eine einzige aktive Zellbearbeitung, `Tab`-/`Umschalt+Tab`-Navigation, klare Ebenen für Tabellen-, Zeilen-, Spalten- und Zellselektion, ARIA-Grid-Semantik sowie atomare Zell- und Strukturänderungen.
+Claude Code reviewed the domain model, `WhiteboardCanvas`, `ElementView`, `AnnotationEditor`, `SelectionToolbar`, the store contract and the existing tests. The review recommended a table as a single canvas element with an internal, versioned structure instead of many nested canvas elements. The named focus areas were a single active cell edit, `Tab`/`Shift+Tab` navigation, clear levels for table, row, column and cell selection, ARIA grid semantics, and atomic cell and structure changes.
 
-Als Risiken wurden elementgranulare P2P-Konflikte, viele `foreignObject`-Instanzen, Fokusverlust durch `Tab`, eine überladene kontextbezogene Werkzeugleiste sowie fehlende SVG-, draw.io- und Diagram-as-Code-Pfade genannt. Die Entscheidungen stehen als TB-01 bis TB-06 in `docs/concerns.md`. Die Umsetzung verwendet native SVG-Primitiven für die Lesedarstellung, ein einzelnes Textarea für die aktive Zelle und ein strukturiertes `TableDocument` mit höchstens 500 Zellen.
+Risks named: element-granular P2P conflicts, many `foreignObject` instances, focus loss through `Tab`, an overloaded context-sensitive toolbar, and missing SVG, draw.io and diagram-as-code paths. The decisions are recorded as TB-01 to TB-06 in `docs/concerns.md`. The implementation uses native SVG primitives for the read view, a single textarea for the active cell, and a structured `TableDocument` with at most 500 cells.
 
-Claude Code konnte das GitHub-Issue wegen seines begrenzten lokalen Toolmodus nicht selbst lesen; Codex glich das Review anschließend gegen Issue #58 ab. Antigravity lieferte wegen des sichtbaren Quotenlimits kein Arbeitsergebnis.
+Claude Code could not read the GitHub issue itself because of its limited local tool mode; Codex then compared the review against issue #58. Antigravity delivered no work result because of the visible quota limit.

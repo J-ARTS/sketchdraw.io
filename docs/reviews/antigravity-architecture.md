@@ -1,272 +1,272 @@
-# Unabhängiges Architektur-Review (Antigravity) zu Issue #6 (Epic #4)
+# Independent architecture review (Antigravity) of issue #6 (epic #4)
 
-- **Prüfer / Rolle:** Google Antigravity (`logic`, `interface`, `iam`, `devops`)
-- **Modell & Modus:** Gemini 4 Argon (High), lesender Plan-/Review-Modus (`/plan`)
-- **Geprüfter Stand:** Eingebettete Zielentwürfe aus [AGENTS.md](../../AGENTS.md), [docs/architecture.md](../../docs/architecture.md), [docs/contracts.md](../../docs/contracts.md), [docs/sprints.md](../../docs/sprints.md), [docs/concerns.md](../../docs/concerns.md) und [src/domain/types.ts](../../src/domain/types.ts).
-- **Hinweis zur Durchführung:** Reine statische Entwurfs- und Vertragsprüfung des bereitgestellten Textstands. Es wurden **keine** Tools, Shell-Befehle, Builds, Linter oder Laufzeittests ausgeführt und keine Dateien verändert. Die geprüften Produktdateien sind Zielentwürfe und noch nicht implementiert.
-
----
-
-## 1. Gesamtbewertung des Architekturentwurfs
-
-Der Entwurf in [docs/architecture.md](../../docs/architecture.md) und [docs/contracts.md](../../docs/contracts.md) setzt die sechs Kernfähigkeiten aus [AGENTS.md](../../AGENTS.md) sauber in einen modularen TypeScript-Monolithen mit strikter Trennung zwischen Domänenmodell (`src/domain/`), Vue-Renderer (`src/renderer/`), privilegierter Electron-Hülle (`electron/`) und Adaptern (`src/codec/`, `src/interop/`, `src/catalog/`, `src/mcp/`, `src/collaboration/`) um.
-
-Bevor die parallele Implementierung von Sprint 1 (#8, #9, #10) startet, bestehen jedoch **zehn konkrete vertragliche und sicherheitsrelevante Lücken**, die durch Codex in [docs/concerns.md](../../docs/concerns.md) und [docs/contracts.md](../../docs/contracts.md) entschieden und fixiert werden sollten, damit keine stillen Architekturentscheidungen zwischen Domäne und UI entstehen.
+- **Reviewer / role:** Google Antigravity (`logic`, `interface`, `iam`, `devops`)
+- **Model & mode:** Gemini 4 Argon (High), read-only plan / review mode (`/plan`)
+- **Reviewed state:** Embedded target drafts from [AGENTS.md](../../AGENTS.md), [docs/architecture.md](../../docs/architecture.md), [docs/contracts.md](../../docs/contracts.md), [docs/sprints.md](../../docs/sprints.md), [docs/concerns.md](../../docs/concerns.md) and [src/domain/types.ts](../../src/domain/types.ts).
+- **Note on execution:** Purely static review of drafts and contracts of the supplied text state. **No** tools, shell commands, builds, linters or runtime tests were run and no files were changed. The reviewed product files are target drafts and not yet implemented.
 
 ---
 
-## 2. Priorisierte konkrete Bedenken (Trigger, Auswirkung, Alternative, Validierung)
+## 1. Overall assessment of the architecture draft
 
-### AG-01 (P0 / Kritisch) — `DocumentCommand` (`update`) kann optionale Referenzen über JSON nicht löschen und überschreibt `ElementStyle` vollständig
+The draft in [docs/architecture.md](../../docs/architecture.md) and [docs/contracts.md](../../docs/contracts.md) cleanly maps the six core capabilities from [AGENTS.md](../../AGENTS.md) onto a modular TypeScript monolith with a strict separation between the domain model (`src/domain/`), the Vue renderer (`src/renderer/`), the privileged Electron shell (`electron/`) and adapters (`src/codec/`, `src/interop/`, `src/catalog/`, `src/mcp/`, `src/collaboration/`).
 
-- **Betroffener Bereich:** Domain-Types & Commands ([`SketchElement`](../../src/domain/types.ts), [`ElementStyle`](../../src/domain/types.ts), [`DocumentCommand`](../../src/domain/types.ts), [docs/contracts.md](../../docs/contracts.md))
+Before the parallel implementation of sprint 1 (#8, #9, #10) starts, however, there are **ten concrete contractual and security-relevant gaps** that should be decided and fixed by Codex in [docs/concerns.md](../../docs/concerns.md) and [docs/contracts.md](../../docs/contracts.md), so that no silent architecture decisions arise between domain and UI.
+
+---
+
+## 2. Prioritized concrete concerns (trigger, impact, alternative, validation)
+
+### AG-01 (P0 / Critical) — `DocumentCommand` (`update`) cannot delete optional references via JSON and overwrites `ElementStyle` completely
+
+- **Affected area:** Domain types & commands ([`SketchElement`](../../src/domain/types.ts), [`ElementStyle`](../../src/domain/types.ts), [`DocumentCommand`](../../src/domain/types.ts), [docs/contracts.md](../../docs/contracts.md))
 - **Trigger:**
-  1. Ein Nutzer oder Agent löst ein Element aus einem Container (`parentId` soll entfernt werden), koppelt ein Connector-Ende ab (`from` oder `to` soll entfernt werden) oder löscht `text` / `documentationUrl`. Das `update`-Command nutzt `patch: Partial<Omit<SketchElement, 'id' | 'kind'>>`. Bei der Übertragung über JSON (Electron IPC, MCP, P2P) werden Schlüssel mit dem Wert `undefined` durch `JSON.stringify` entfernt (`{ parentId: undefined }` wird zu `{}`).
-  2. Ein `update`-Command ändert nur eine Stil-Eigenschaft (z. B. `style.fill`), muss aber laut Typdefinition immer das komplette [`ElementStyle`](../../src/domain/types.ts)-Objekt übergeben.
-  3. Wenn beim Löschen eines verbundenen Shapes laut [docs/contracts.md](../../docs/contracts.md) gilt: *„betroffene Connectoren verlieren gelöschte Referenzen und behalten ihre sichtbaren Endpunkte"*, fehlt dem Connector ohne `from`/`to` die Information, wo sein abgekoppelter Endpunkt liegt, sofern `points` nicht mindestens Start- und Endpunkt im Element-Koordinatensystem speichert.
-- **Auswirkung:** Optionale Eigenschaften (`parentId`, `from`, `to`, `assetId`, `documentationUrl`, `text`) lassen sich über IPC/MCP/P2P nicht zurücksetzen. Partielle Stil-Updates überschreiben bei nebenläufigen Änderungen andere Stil-Felder. Abgekoppelte Connectoren sind geometrisch unterbestimmt.
+  1. A user or agent removes an element from a container (`parentId` should be removed), disconnects a connector end (`from` or `to` should be removed) or deletes `text` / `documentationUrl`. The `update` command uses `patch: Partial<Omit<SketchElement, 'id' | 'kind'>>`. When transmitted via JSON (Electron IPC, MCP, P2P), keys with the value `undefined` are removed by `JSON.stringify` (`{ parentId: undefined }` becomes `{}`).
+  2. An `update` command changes only one style property (e.g. `style.fill`), but according to the type definition must always pass the complete [`ElementStyle`](../../src/domain/types.ts) object.
+  3. When a connected shape is deleted, [docs/contracts.md](../../docs/contracts.md) states: *"betroffene Connectoren verlieren gelöschte Referenzen und behalten ihre sichtbaren Endpunkte"* (affected connectors lose the deleted references and keep their visible endpoints). The connector without `from`/`to` then lacks the information where its detached endpoint lies, unless `points` stores at least the start and end point in the element coordinate system.
+- **Impact:** Optional properties (`parentId`, `from`, `to`, `assetId`, `documentationUrl`, `text`) cannot be reset via IPC / MCP / P2P. Partial style updates overwrite other style fields in concurrent changes. Detached connectors are geometrically underdetermined.
 - **Alternative:**
-  1. Eigenen Typ `ElementPatch` in [src/domain/types.ts](../../src/domain/types.ts) definieren, der `style?: Partial<ElementStyle>` nutzt und für optionale Felder explizit `null` als Lösch-Sentinel erlaubt (`parentId?: string | null`, `from?: Endpoint | null`, `to?: Endpoint | null`, `text?: string | null`, `documentationUrl?: string | null`, `metadata?: Record<string, string | null> | null`).
-  2. Für `kind: 'connector'` vertraglich festlegen, dass `points` immer mindestens zwei Punkte (Start- und Endpunkt relativ zu `x, y`) enthält; beim Löschen eines referenzierten Ziel-Elements wird die jeweilige [`Endpoint`](../../src/domain/types.ts)-Referenz (`from`/`to`) auf `undefined` gesetzt, während die letzte berechnete Endpunkt-Koordinate in `points` erhalten bleibt.
-- **Validierung:** Unit-Test in `tests/unit/domain/`: JSON-Roundtrip (`JSON.parse(JSON.stringify(command))`) eines `update`-Commands, das `parentId` und `from` via `null` entfernt und nur `style.stroke` ändert; Löschen eines mit einem Connector verbundenen Shapes und Prüfung der verbleibenden Connector-Geometrie.
+  1. Define a dedicated type `ElementPatch` in [src/domain/types.ts](../../src/domain/types.ts) that uses `style?: Partial<ElementStyle>` and explicitly allows `null` as a delete sentinel for optional fields (`parentId?: string | null`, `from?: Endpoint | null`, `to?: Endpoint | null`, `text?: string | null`, `documentationUrl?: string | null`, `metadata?: Record<string, string | null> | null`).
+  2. For `kind: 'connector'`, contractually specify that `points` always contains at least two points (start and end point relative to `x, y`); when a referenced target element is deleted, the respective [`Endpoint`](../../src/domain/types.ts) reference (`from`/`to`) is set to `undefined`, while the last calculated endpoint coordinate in `points` is retained.
+- **Validation:** Unit test in `tests/unit/domain/`: JSON round trip (`JSON.parse(JSON.stringify(command))`) of an `update` command that removes `parentId` and `from` via `null` and changes only `style.stroke`; deletion of a shape connected to a connector and verification of the remaining connector geometry.
 
 ---
 
-### AG-02 (P0 / Kritisch) — Ungeklärte Koordinatensemantik bei `parentId` (Container-Verschachtelung)
+### AG-02 (P0 / Critical) — Unresolved coordinate semantics for `parentId` (container nesting)
 
-- **Betroffener Bereich:** Domain-Types & Geometrie ([`SketchElement`](../../src/domain/types.ts), [docs/contracts.md](../../docs/contracts.md))
-- **Trigger:** Ein Container (`kind: 'container'`) mit enthaltenen Kind-Elementen (`parentId === container.id`) wird verschoben, skaliert oder gedreht, oder ein Element wird per `update` in einen Container hinein- bzw. herausbewegt.
-- **Auswirkung:** In [src/domain/types.ts](../../src/domain/types.ts) ist für `points` dokumentiert (`Element-local points, not screen coordinates`), für `x` und `y` eines Elements mit `parentId` jedoch nicht, ob sie relativ zum Parent-Container oder absolut im Dokument-Koordinatensystem (World Space) gespeichert werden. Treffen `src/domain/`, `src/renderer/` und `src/interop/` (draw.io nutzt standardmäßig Parent-relative Koordinaten) hier unterschiedliche Annahmen, springen Elemente beim Reparenting, Connectoren zwischen Elementen in verschiedenen Containern berechnen falsche Ankerpunkte, und das Verschieben eines Containers verhält sich zwischen UI und Code-Syntax inkonsistent.
+- **Affected area:** Domain types & geometry ([`SketchElement`](../../src/domain/types.ts), [docs/contracts.md](../../docs/contracts.md))
+- **Trigger:** A container (`kind: 'container'`) with contained child elements (`parentId === container.id`) is moved, scaled or rotated, or an element is moved into or out of a container by `update`.
+- **Impact:** [src/domain/types.ts](../../src/domain/types.ts) documents for `points` (`Element-local points, not screen coordinates`), but for `x` and `y` of an element with `parentId` it does not say whether they are stored relative to the parent container or absolute in the document coordinate system (world space). If `src/domain/`, `src/renderer/` and `src/interop/` (draw.io uses parent-relative coordinates by default) make different assumptions here, elements jump on reparenting, connectors between elements in different containers compute wrong anchor points, and moving a container behaves inconsistently between UI and code syntax.
 - **Alternative:**
-  - In [docs/contracts.md](../../docs/contracts.md) explizit festlegen: `x` und `y` in [`SketchElement`](../../src/domain/types.ts) sind **immer absolute Dokumentkoordinaten (World Space)**; `rotation` für `kind: 'container'` wird auf `0` beschränkt.
-  - Vertraglich festlegen, ob ein `update` von `x`/`y` auf einem `container` innerhalb von [`applyCommand`](../../docs/contracts.md) alle Nachfahren automatisch um `(\Delta x, \Delta y)` mitverschiebt (empfohlen, damit auch Agenten-/Code-Updates konsistent bleiben) oder ob der Aufrufer alle Nachfahren im selben `update`-Command mitführen muss.
-- **Validierung:** Unit-Test für mehrstufig verschachtelte Container (Container A → Container B → Shape C mit Connector zu Shape D außerhalb): Verschieben von Container A, Reparenting von Shape C und Prüfung aller Weltkoordinaten sowie der Azyklizitätsprüfung (`A -> B -> A` muss mit Validierungsfehler abgewiesen werden).
+  - Specify explicitly in [docs/contracts.md](../../docs/contracts.md): `x` and `y` in [`SketchElement`](../../src/domain/types.ts) are **always absolute document coordinates (world space)**; `rotation` for `kind: 'container'` is restricted to `0`.
+  - Contractually define whether an `update` of `x`/`y` on a `container` inside [`applyCommand`](../../docs/contracts.md) automatically moves all descendants by `(\Delta x, \Delta y)` (recommended, so that agent / code updates also stay consistent) or whether the caller must carry all descendants along in the same `update` command.
+- **Validation:** Unit test for multi-level nested containers (container A → container B → shape C with a connector to shape D outside): moving container A, reparenting shape C and checking all world coordinates as well as the acyclicity check (`A -> B -> A` must be rejected with a validation error).
 
 ---
 
-### AG-03 (P0 / Kritisch) — Lokale Persistenz: [`DesktopBridge`](../../src/domain/types.ts) kann weder bestehende Dateien direkt speichern noch externe Dateikonflikte erkennen
+### AG-03 (P0 / Critical) — Local persistence: [`DesktopBridge`](../../src/domain/types.ts) can neither save existing files directly nor detect external file conflicts
 
-- **Betroffener Bereich:** Lokale Persistenz & Electron-IPC ([`DesktopBridge`](../../src/domain/types.ts), [docs/architecture.md](../../docs/architecture.md), [docs/contracts.md](../../docs/contracts.md))
+- **Affected area:** Local persistence & Electron IPC ([`DesktopBridge`](../../src/domain/types.ts), [docs/architecture.md](../../docs/architecture.md), [docs/contracts.md](../../docs/contracts.md))
 - **Trigger:**
-  1. [docs/architecture.md](../../docs/architecture.md) fordert: *„Speichern ist atomar mit nachvollziehbaren Fehlern; Überschreiben neuerer Dateiversionen ist ein Konflikt."*
-  2. [`DesktopBridge`](../../src/domain/types.ts) definiert jedoch nur `openDocument(): Promise<{ text: string; name: string } | null>` und `saveDocument(text: string, suggestedName: string): Promise<{ name: string } | null>`. Es wird weder ein opakes Datei-Handle/Token für die geöffnete Zieldatei noch ein Versions-Token (`mtimeMs` / Content-Hash) übergeben, und Rückgabewerte kennen keinen strukturierten Konflikt- oder I/O-Fehlerzustand (`null` ist nicht von „Nutzer hat Dialog abgebrochen" unterscheidbar).
-- **Auswirkung:** Entweder öffnet jedes `Strg/Cmd+S` erneut einen „Speichern unter"-Dateidialog, oder der Electron-Main-Prozess hält implizit einen globalen Dateipfad ohne Versionsabgleich, wodurch extern (z. B. durch `git pull` oder einen Texteditor) geänderte Dateien stillschweigend überschrieben werden. Gleichzeitig darf der Renderer aus Sicherheitsgründen keine freien Dateisystempfade an den Main-Prozess senden (Arbitrary-File-Write-Risiko).
+  1. [docs/architecture.md](../../docs/architecture.md) requires: *"Speichern ist atomar mit nachvollziehbaren Fehlern; Überschreiben neuerer Dateiversionen ist ein Konflikt."* (Saving is atomic with traceable errors; overwriting newer file versions is a conflict.)
+  2. [`DesktopBridge`](../../src/domain/types.ts), however, defines only `openDocument(): Promise<{ text: string; name: string } | null>` and `saveDocument(text: string, suggestedName: string): Promise<{ name: string } | null>`. Neither an opaque file handle / token for the opened target file nor a version token (`mtimeMs` / content hash) is passed, and return values know no structured conflict or I/O error state (`null` cannot be distinguished from "user cancelled the dialog").
+- **Impact:** Either every `Ctrl/Cmd+S` opens a new "Save as" file dialog again, or the Electron main process implicitly holds a global file path without a version check, so that files changed externally (e.g. by `git pull` or a text editor) are silently overwritten. At the same time, for security reasons, the renderer must not send free file system paths to the main process (arbitrary file write risk).
 - **Alternative:**
-  - Der Electron-Main-Prozess verwaltet eine Map freigegebener Dateipfade pro Session hinter einem opaken `fileHandleId: string` und berechnet beim Lesen/Schreiben ein `diskVersionToken: string` (z. B. SHA-256-Hash + `mtimeMs`).
-  - Erweiterung von [`DesktopBridge`](../../src/domain/types.ts) in [src/domain/types.ts](../../src/domain/types.ts):
+  - The Electron main process manages a map of released file paths per session behind an opaque `fileHandleId: string` and computes a `diskVersionToken: string` on read / write (e.g. SHA-256 hash + `mtimeMs`).
+  - Extension of [`DesktopBridge`](../../src/domain/types.ts) in [src/domain/types.ts](../../src/domain/types.ts):
     - `openDocument(): Promise<{ text: string; name: string; fileHandleId: string; diskVersionToken: string } | null>`
     - `saveDocument(options: { text: string; suggestedName: string; fileHandleId?: string; expectedDiskVersionToken?: string; saveAs?: boolean }): Promise<{ status: 'saved'; name: string; fileHandleId: string; diskVersionToken: string } | { status: 'cancelled' } | { status: 'conflict' | 'error'; message: string }>`
-  - Atomares Schreiben im Main-Prozess über eine temporäre Datei im selben Zielverzeichnis (`<filename>.<random>.tmp`), `fileHandle.sync()` (`fsync`) und anschließendes atomares `fs.promises.rename()`.
-- **Validierung:** Electron-/Persistenz-Test (#8): Datei öffnen, Zieldatei extern auf dem Dateisystem verändern, `saveDocument` mit dem ursprünglichen `expectedDiskVersionToken` aufrufen → Rückgabe muss `status: 'conflict'` sein und die extern geänderte Datei muss unversehrt bleiben.
+  - Atomic writing in the main process via a temporary file in the same target directory (`<filename>.<random>.tmp`), `fileHandle.sync()` (`fsync`) and subsequent atomic `fs.promises.rename()`.
+- **Validation:** Electron / persistence test (#8): open a file, change the target file externally on the file system, call `saveDocument` with the original `expectedDiskVersionToken` → the return must be `status: 'conflict'` and the externally changed file must remain intact.
 
 ---
 
-### AG-04 (P0 / Kritisch) — Replikation & IAM (C-002): Ungeprüfte CRDTs vs. validiertes Command-Protokoll und Rollen-Durchsetzung beim Empfang
+### AG-04 (P0 / Critical) — Replication & IAM (C-002): unchecked CRDTs vs. validated command protocol and role enforcement on receipt
 
-- **Betroffener Bereich:** Strict P2P & IAM (`src/collaboration/`, [docs/architecture.md](../../docs/architecture.md), C-002 in [docs/concerns.md](../../docs/concerns.md))
+- **Affected area:** Strict P2P & IAM (`src/collaboration/`, [docs/architecture.md](../../docs/architecture.md), C-002 in [docs/concerns.md](../../docs/concerns.md))
 - **Trigger:**
-  1. Ein verbundener Peer mit der Rolle `viewer` manipuliert seinen lokalen Client und sendet Schreiboperationen (`add`, `update`, `delete`, `replace`) oder Rollenänderungen über den WebRTC DataChannel.
-  2. Zwei `editor`-Peers verschieben gleichzeitig Container ineinander (`A -> B` auf Peer 1, `B -> A` auf Peer 2) oder löschen ein Element, während der andere Peer einen Connector daran bindet.
-- **Auswirkung:** Bei binärer CRDT-Replikation (z. B. Yjs-Update-Streams) konvergieren zwar einzelne Felder, aber dokumentweite Invarianten (Azyklizität von `parentId`, Referenzintegrität von `from`/`to`, Schema-Limits) sowie feingranulare Rollenprüfungen werden umgangen, sofern nicht jedes Update auf ein Schatten-Dokument angewendet und bei Fehlern die gesamte CRDT-Session verworfen wird. Zudem entstünde mit `Y.Doc` ein zweiter Zustands-Store neben [`SketchDocument`](../../src/domain/types.ts) (Widerspruch zu C-003).
-- **Alternative:** Einsatz eines **validierten, kryptografisch signierten Command-Protokolls** (detaillierte Begründung und Protokollentwurf siehe Abschnitt 3) mit Ed25519-Signaturprüfung, vom Session-`owner` ausgestellten `RoleGrant`-Zertifikaten (`owner` | `editor` | `viewer`) und deterministischer Anwendung über [`applyCommand`](../../docs/contracts.md).
-- **Validierung:** Zwei-Peer-Sicherheits- und Konflikttest (#14):
-  1. Authentifizierter `viewer`-Peer sendet signiertes `DocumentCommand` → Empfänger lehnt vor [`applyCommand`](../../docs/contracts.md) mit `ERR_ROLE_FORBIDDEN` ab.
-  2. Zwei `editor`-Peers erzeugen nebenläufig einen Container-Zyklus (`A -> B` und `B -> A`) → das in der deterministischen Ordnung erste Command gewinnt, das zweite wird von [`applyCommand`](../../docs/contracts.md) wegen Zyklusbildung abgewiesen; beide Peers konvergieren auf denselben gültigen [`SketchDocument`](../../src/domain/types.ts)-Zustand.
+  1. A connected peer with the role `viewer` manipulates its local client and sends write operations (`add`, `update`, `delete`, `replace`) or role changes via the WebRTC DataChannel.
+  2. Two `editor` peers simultaneously move containers into each other (`A -> B` on peer 1, `B -> A` on peer 2) or delete an element while the other peer binds a connector to it.
+- **Impact:** With binary CRDT replication (e.g. Yjs update streams), individual fields do converge, but document-wide invariants (acyclicity of `parentId`, referential integrity of `from`/`to`, schema limits) and fine-grained role checks are bypassed, unless every update is applied to a shadow document and the whole CRDT session is discarded on errors. In addition, `Y.Doc` would create a second state store alongside [`SketchDocument`](../../src/domain/types.ts) (contradicting C-003).
+- **Alternative:** Use a **validated, cryptographically signed command protocol** (detailed rationale and protocol draft in section 3) with Ed25519 signature checking, `RoleGrant` certificates issued by the session `owner` (`owner` | `editor` | `viewer`), and deterministic application via [`applyCommand`](../../docs/contracts.md).
+- **Validation:** Two-peer security and conflict test (#14):
+  1. An authenticated `viewer` peer sends a signed `DocumentCommand` → the receiver rejects it with `ERR_ROLE_FORBIDDEN` before [`applyCommand`](../../docs/contracts.md).
+  2. Two `editor` peers concurrently create a container cycle (`A -> B` and `B -> A`) → the first command in the deterministic order wins, the second is rejected by [`applyCommand`](../../docs/contracts.md) because of cycle formation; both peers converge to the same valid [`SketchDocument`](../../src/domain/types.ts) state.
 
 ---
 
-### AG-05 (P1 / Hoch) — Undo/Redo-Architektur bei Multi-Actor-Betrieb (Mensch, Code, MCP-Agent, Peer) und Transaktionsbündelung
+### AG-05 (P1 / High) — Undo/redo architecture in multi-actor operation (human, code, MCP agent, peer) and transaction bundling
 
-- **Betroffener Bereich:** Commands & Undo/Redo ([`DocumentCommand`](../../src/domain/types.ts), [`CommandContext`](../../src/domain/types.ts), [docs/contracts.md](../../docs/contracts.md))
+- **Affected area:** Commands & undo/redo ([`DocumentCommand`](../../src/domain/types.ts), [`CommandContext`](../../src/domain/types.ts), [docs/contracts.md](../../docs/contracts.md))
 - **Trigger:**
-  1. Eine Benutzerinteraktion (z. B. Komponente aus Katalog ziehen, automatisch mit bestehendem Element verbinden und Z-Order anpassen) erfordert mehrere atomare Operationen (`add` + `update` + `reorder`), aber [`DocumentCommand`](../../src/domain/types.ts) besitzt keinen `batch`-Typ.
-  2. Der menschliche Nutzer führt eine Änderung durch (Revision 1 → 2), anschließend fügt ein MCP-Agent oder Peer ein Element hinzu (Revision 2 → 3), und der Nutzer betätigt `Undo`.
-  3. Das Dokument enthält mehrere Bilder (`SketchAsset.dataUrl`), und der Undo-Stack speichert bei jeder Änderung vollständige [`SketchDocument`](../../src/domain/types.ts)-Kopien.
-- **Auswirkung:** Ohne `batch`-Command zerfällt eine logische Geste in mehrere Undo-Schritte. Ein naiver Snapshot-Rollback bei `Undo` überschreibt zwischenzeitliche Änderungen von MCP-Agenten oder Peers. Vollständige Dokument-Snapshots führen bei eingebetteten Bildern zu hohem Speicherverbrauch, wenn `assets` nicht strukturell geteilt oder als inverse Deltas geführt werden.
+  1. A user interaction (e.g. dragging a component from the catalog, automatically connecting it to an existing element and adjusting the z-order) requires several atomic operations (`add` + `update` + `reorder`), but [`DocumentCommand`](../../src/domain/types.ts) has no `batch` type.
+  2. The human user makes a change (revision 1 → 2), then an MCP agent or peer adds an element (revision 2 → 3), and the user presses `Undo`.
+  3. The document contains several images (`SketchAsset.dataUrl`), and the undo stack stores complete [`SketchDocument`](../../src/domain/types.ts) copies on every change.
+- **Impact:** Without a `batch` command, one logical gesture falls apart into several undo steps. A naive snapshot rollback on `Undo` overwrites intermediate changes by MCP agents or peers. Full document snapshots lead to high memory consumption with embedded images if `assets` is not structurally shared or kept as inverse deltas.
 - **Alternative:**
-  1. [`DocumentCommand`](../../src/domain/types.ts) um `{ type: 'batch'; commands: DocumentCommand[] }` erweitern (atomare Ausführung: schlägt ein Teil-Command fehl, bleibt das Ausgangsdokument unverändert).
-  2. Eine Funktion `applyCommandWithInverse(document: SketchDocument, command: DocumentCommand): { document: SketchDocument; inverse: DocumentCommand }` in `src/domain/index.ts` bereitstellen.
-  3. Undo/Redo im Session-Controller als **invertierende Vorwärts-Transaktion** implementieren: Ein lokales Undo wendet das gespeicherte `inverse`-Command des jeweiligen Akteurs über [`applyCommand`](../../docs/contracts.md) auf den aktuellen Dokumentstand an und erhöht `revision` um 1, anstatt auf einen veralteten Gesamtsnapshot zurückzuspringen.
-- **Validierung:** Unit-Test in `tests/unit/domain/` (#9): (a) `batch`-Command mit fehlerhaftem drittem Teilschritt lässt Ausgangsdokument unverändert; (b) `human`-Edit → `agent`-Edit → `human`-Undo erhält den `agent`-Edit und inkrementiert `revision` von 2 auf 3.
+  1. Extend [`DocumentCommand`](../../src/domain/types.ts) with `{ type: 'batch'; commands: DocumentCommand[] }` (atomic execution: if one partial command fails, the original document remains unchanged).
+  2. Provide a function `applyCommandWithInverse(document: SketchDocument, command: DocumentCommand): { document: SketchDocument; inverse: DocumentCommand }` in `src/domain/index.ts`.
+  3. Implement undo/redo in the session controller as an **inverting forward transaction**: a local undo applies the stored `inverse` command of the respective actor via [`applyCommand`](../../docs/contracts.md) to the current document state and increases `revision` by 1, instead of jumping back to an outdated overall snapshot.
+- **Validation:** Unit test in `tests/unit/domain/` (#9): (a) a `batch` command with a faulty third partial step leaves the original document unchanged; (b) `human` edit → `agent` edit → `human` undo keeps the `agent` edit and increments `revision` from 2 to 3.
 
 ---
 
-### AG-06 (P1 / Hoch) — Diagram-as-Code (`src/codec/`) und Canvas-Konflikte: Verlust von Assets/ComponentSets bei `replace` (C-003)
+### AG-06 (P1 / High) — Diagram-as-code (`src/codec/`) and canvas conflicts: loss of assets / component sets on `replace` (C-003)
 
-- **Betroffener Bereich:** Canvas/Code-Synchronisation ([`parseDiagram`](../../docs/contracts.md), [`DocumentCommand`](../../src/domain/types.ts), C-003 in [docs/concerns.md](../../docs/concerns.md))
-- **Trigger:** Ein Dokument enthält eingebettete Bild-Assets (`assets`) oder importierte `componentSets` mit SVG-Icons. Der Nutzer bearbeitet den Diagramm-Quelltext im Code-Panel, woraufhin [`parseDiagram(source: string)`](../../docs/contracts.md) aufgerufen und das Ergebnis auf das Dokument angewendet wird; oder während eines ungespeicherten Text-Entwurfs (`draft`) ändert ein Agent/Canvas-Nutzer das Dokument.
-- **Auswirkung:** Da eine menschenlesbare, Mermaid-ähnliche Syntax keine megabytegroßen Base64-`dataUrl`-Blobs oder vollständigen Katalog-SVGs inline enthalten soll, kann `parseDiagram(source: string)` ohne Kenntnis des bestehenden Dokuments kein vollständiges [`SketchDocument`](../../src/domain/types.ts) erzeugen, das die Validierung von `assetId`- und `componentType`-Referenzen besteht. Zudem fehlt im Vertrag die Konflikt-Schnittstelle, wenn `draftBaseRevision !== session.revision`.
+- **Affected area:** Canvas / code synchronization ([`parseDiagram`](../../docs/contracts.md), [`DocumentCommand`](../../src/domain/types.ts), C-003 in [docs/concerns.md](../../docs/concerns.md))
+- **Trigger:** A document contains embedded image assets (`assets`) or imported `componentSets` with SVG icons. The user edits the diagram source in the code panel, whereupon [`parseDiagram(source: string)`](../../docs/contracts.md) is called and the result is applied to the document; or during an unsaved text draft (`draft`) an agent / canvas user changes the document.
+- **Impact:** Since a human-readable, Mermaid-like syntax is not supposed to contain megabyte-sized base64 `dataUrl` blobs or complete catalog SVGs inline, `parseDiagram(source: string)` cannot, without knowledge of the existing document, produce a complete [`SketchDocument`](../../src/domain/types.ts) that passes validation of `assetId` and `componentType` references. In addition, the contract lacks the conflict interface for the case `draftBaseRevision !== session.revision`.
 - **Alternative:**
-  1. Signatur in `src/codec/index.ts` erweitern zu `parseDiagram(source: string, contextDocument?: SketchDocument): ParseResult` (übernimmt `id`, `assets` und `componentSets` aus `contextDocument`, sofern im Text referenziert) und zusätzlich einen Helper `diffDocumentToCommand(prev: SketchDocument, next: SketchDocument): DocumentCommand` bereitstellen, der gezielte `batch`-Commands (`add`/`update`/`delete`/`reorder`) statt eines blinden Komplett-`replace` erzeugt.
-  2. Im Session-Controller für den Code-Editor den Zustand `{ draftText: string; baseRevision: number; isDirty: boolean; diagnostics: ParseDiagnostic[] }` führen. Weicht `baseRevision` bei der Übernahme von `session.revision` ab, wird kein automatisches Überschreiben ausgeführt, sondern ein typisierter `CodeSyncConflict` (mit Liste der auf Canvas vs. im Text geänderten Element-IDs) an die UI gemeldet.
-- **Validierung:** Unit-Test (#11): Dokument mit `image`-Element (`assetId`) und Custom-Component formatieren (`formatDiagram`), im Text ein Element-Label ändern, mit `parseDiagram(text, baseDoc)` parsen → `assets`, `componentSets` und unveränderte Element-IDs bleiben erhalten; zweiter Test prüft die Ablehnung/Konfliktmeldung bei veralteter `baseRevision`.
+  1. Extend the signature in `src/codec/index.ts` to `parseDiagram(source: string, contextDocument?: SketchDocument): ParseResult` (takes `id`, `assets` and `componentSets` from `contextDocument`, insofar as they are referenced in the text) and additionally provide a helper `diffDocumentToCommand(prev: SketchDocument, next: SketchDocument): DocumentCommand` that generates targeted `batch` commands (`add`/`update`/`delete`/`reorder`) instead of a blind full `replace`.
+  2. In the session controller for the code editor, maintain the state `{ draftText: string; baseRevision: number; isDirty: boolean; diagnostics: ParseDiagnostic[] }`. If `baseRevision` deviates from `session.revision` on applying, no automatic overwrite is performed; instead a typed `CodeSyncConflict` (with a list of the element IDs changed on the canvas vs. in the text) is reported to the UI.
+- **Validation:** Unit test (#11): format a document with an `image` element (`assetId`) and a custom component (`formatDiagram`), change an element label in the text, parse with `parseDiagram(text, baseDoc)` → `assets`, `componentSets` and unchanged element IDs are preserved; a second test checks the rejection / conflict message for an outdated `baseRevision`.
 
 ---
 
-### AG-07 (P1 / Hoch) — Sicherer lokaler MCP-Zugriff: Authentifizierung der lokalen Desktop-Brücke, CAS-Pflicht und Prompt-Injection-Abwehr
+### AG-07 (P1 / High) — Secure local MCP access: authentication of the local desktop bridge, mandatory CAS and prompt-injection defense
 
-- **Betroffener Bereich:** MCP & lokale Sicherheit (`src/mcp/`, `electron/`, [docs/architecture.md](../../docs/architecture.md))
+- **Affected area:** MCP & local security (`src/mcp/`, `electron/`, [docs/architecture.md](../../docs/architecture.md))
 - **Trigger:**
-  1. Der stdio-MCP-Adapter (`src/mcp/`) verbindet sich zur Laufzeit mit der geöffneten Electron-App über eine lokale Brücke. Wenn diese Brücke ein unauthentifizierter localhost-Port oder ein ungeschützter IPC-Socket ist, können beliebige lokale Prozesse oder Browser-Webseiten (via lokaler Requests) auf geöffnete Architekturdiagramme zugreifen.
-  2. Ein externer Agent liest ein Diagramm (Revision `N`), berechnet Änderungen und ruft ein Schreib-Tool auf, ohne `expectedRevision: N` mitzusenden, während der Nutzer im Canvas bereits Revision `N+1` erzeugt hat.
-  3. Ein fremdes importiertes Diagramm enthält in `SketchElement.text` oder `metadata` bösartige Anweisungen (Indirect Prompt Injection), die ein lesender Agent als Systembefehl interpretiert.
-- **Auswirkung:** Unbefugter lokaler Lese-/Schreibzugriff auf Diagramme, Überschreiben von Nutzeränderungen durch langsame Agenten-Runs oder ungewollte destruktive Änderungen durch Prompt-Injection.
+  1. The stdio MCP adapter (`src/mcp/`) connects at runtime to the open Electron app via a local bridge. If this bridge is an unauthenticated localhost port or an unprotected IPC socket, arbitrary local processes or browser web pages (via local requests) can access open architecture diagrams.
+  2. An external agent reads a diagram (revision `N`), computes changes and calls a write tool without sending `expectedRevision: N`, while the user has already produced revision `N+1` in the canvas.
+  3. A foreign imported diagram contains malicious instructions in `SketchElement.text` or `metadata` (indirect prompt injection) that a reading agent interprets as a system command.
+- **Impact:** Unauthorized local read / write access to diagrams, overwriting of user changes by slow agent runs or unwanted destructive changes through prompt injection.
 - **Alternative:**
-  1. **Lokaler Transport & Capability-Auth:** Die Brücke zwischen Electron-Main und dem stdio-MCP-Prozess nutzt einen Unix Domain Socket (macOS/Linux, Dateirechte `0600`) bzw. eine Named Pipe (Windows, ACL auf aktuellen User beschränkt) und verlangt beim Handshake ein kurzlebiges, kryptografisches 256-Bit-Capability-Token, das die erlaubten Scopes (`read` | `write`) und freigegebenen `documentId`s definiert.
-  2. **Zwingendes Compare-and-Set (CAS):** Alle mutierenden MCP-Tools verlangen `documentId` und `expectedRevision: number` als Pflichtparameter. Bei `expectedRevision !== currentRevision` wird die Änderung abgewiesen und ein strukturierter Konflikt (`{ error: 'REVISION_CONFLICT', currentRevision }`) zurückgegeben.
-  3. **Daten-Kapselung:** MCP-Lese-Tools markieren alle aus Diagrammen stammenden Freitexte explizit als untrusted Nutzdaten und erlauben ausschließlich das Erzeugen validierter [`DocumentCommand`](../../src/domain/types.ts)-Payloads (keine Datei-, Shell- oder Netzwerk-Operationen).
-- **Validierung:** Integrationstest (#13): (a) Zugriff auf die lokale Brücke ohne gültiges Token oder mit `read`-Only-Token bei einem Schreibbefehl wird abgewiesen; (b) Schreibbefehl mit veralteter `expectedRevision` liefert `REVISION_CONFLICT`; (c) gültiger Agenten-Schreibbefehl erscheint in der UI und lässt sich vom Nutzer per Undo rückgängig machen.
+  1. **Local transport & capability auth:** The bridge between Electron main and the stdio MCP process uses a Unix domain socket (macOS / Linux, file permissions `0600`) or a named pipe (Windows, ACL restricted to the current user) and requires during the handshake a short-lived, cryptographic 256-bit capability token that defines the permitted scopes (`read` | `write`) and released `documentId`s.
+  2. **Mandatory compare-and-set (CAS):** All mutating MCP tools require `documentId` and `expectedRevision: number` as mandatory parameters. If `expectedRevision !== currentRevision`, the change is rejected and a structured conflict (`{ error: 'REVISION_CONFLICT', currentRevision }`) is returned.
+  3. **Data encapsulation:** MCP read tools explicitly mark all free text originating from diagrams as untrusted payload and permit only the generation of validated [`DocumentCommand`](../../src/domain/types.ts) payloads (no file, shell or network operations).
+- **Validation:** Integration test (#13): (a) access to the local bridge without a valid token, or with a `read`-only token for a write command, is rejected; (b) a write command with an outdated `expectedRevision` returns `REVISION_CONFLICT`; (c) a valid agent write command appears in the UI and can be undone by the user via undo.
 
 ---
 
-### AG-08 (P1 / Hoch) — Strict P2P ohne STUN/TURN: WebRTC Non-Trickle ICE-Gathering, mDNS-Grenzen und Pairing-Token-Ablauf (C-001)
+### AG-08 (P1 / High) — Strict P2P without STUN/TURN: WebRTC non-trickle ICE gathering, mDNS limits and pairing token expiry (C-001)
 
-- **Betroffener Bereich:** Strict P2P Transport (`src/collaboration/`, [docs/architecture.md](../../docs/architecture.md), C-001 in [docs/concerns.md](../../docs/concerns.md))
-- **Trigger:** Bei `new RTCPeerConnection({ iceServers: [] })` ohne Signaling-Server müssen sämtliche ICE-Kandidaten im manuell ausgetauschten Offer/Answer-Paket enthalten sein (Non-Trickle ICE). In der Praxis treten dabei drei Effekte auf:
-  1. `iceGatheringState === 'complete'` kann durch virtuelle Netzwerkinterfaces (Docker, VPN-Adapter, WSL) 10–30 Sekunden blockieren.
-  2. Chromium/Electron generiert für lokale Schnittstellen häufig `.local`-mDNS-Kandidaten, die in manchen Unternehmens-LANs oder über VPN-Interfaces ohne Multicast-Routing nicht aufgelöst werden.
-  3. Dauert der manuelle Copy/Paste-Austausch von Offer und Answer durch den Menschen länger als das interne WebRTC-ICE-Timeout, schlägt der DTLS-Handshake fehl, ohne dass die Ursache für den Nutzer erkennbar ist.
-- **Auswirkung:** P2P-Verbindungen schlagen selbst im selben LAN/VPN fehl oder hängen beim Erstellen des Einladungscodes, und der Nutzer erhält keine klare Diagnose.
+- **Affected area:** Strict P2P transport (`src/collaboration/`, [docs/architecture.md](../../docs/architecture.md), C-001 in [docs/concerns.md](../../docs/concerns.md))
+- **Trigger:** With `new RTCPeerConnection({ iceServers: [] })` and no signaling server, all ICE candidates must be contained in the manually exchanged offer / answer package (non-trickle ICE). In practice three effects occur:
+  1. `iceGatheringState === 'complete'` can be blocked for 10–30 seconds by virtual network interfaces (Docker, VPN adapters, WSL).
+  2. Chromium / Electron often generates `.local` mDNS candidates for local interfaces, which are not resolved in some corporate LANs or over VPN interfaces without multicast routing.
+  3. If the manual copy/paste exchange of offer and answer by the human takes longer than the internal WebRTC ICE timeout, the DTLS handshake fails without the cause being recognizable to the user.
+- **Impact:** P2P connections fail even within the same LAN / VPN or hang when creating the invitation code, and the user receives no clear diagnosis.
 - **Alternative:**
-  1. **Gathering mit Timeout-Guard:** ICE-Gathering wartet auf `iceGatheringState === 'complete'`, bricht aber kontrolliert nach einem Timeout (z. B. 3.000 ms) ab, sobald mindestens ein direkter `host`-Kandidat gesammelt wurde.
-  2. **Kompaktes, signiertes Pairing-Paket mit Ablaufzeit:** Das ausgetauschte Token enthält neben dem komprimierten SDP den Ed25519-Public-Key, den DTLS-Fingerprint, einen Zeitstempel (`issuedAt`, `expiresAt`) sowie eine Diagnose-Zusammenfassung der gefundenen Kandidatentypen (`lan-ipv4`, `ipv6`, `mdns-only`).
-  3. **Sichtbare Verbindungszustandsmaschine:** Explizite Zustände (`gathering-candidates` → `awaiting-peer-answer` → `verifying-fingerprint` → `connected` | `failed-unreachable` | `failed-timeout`) im Collaboration-Vertrag, damit die UI Verbindungsgrenzen gemäß C-001 klar anzeigen kann.
-- **Validierung:** Zwei-Peer-Test (#14) mit `iceServers: []`: (a) erfolgreicher Verbindungsaufbau inklusive Fingerprint-Verifikation; (b) simulierter nicht erreichbarer Peer / abgelaufenes Answer-Token führt deterministisch in den Zustand `failed-unreachable` bzw. `failed-timeout` mit klarer Fehlermeldung.
+  1. **Gathering with timeout guard:** ICE gathering waits for `iceGatheringState === 'complete'`, but aborts in a controlled way after a timeout (e.g. 3,000 ms) as soon as at least one direct `host` candidate has been collected.
+  2. **Compact, signed pairing package with expiry time:** The exchanged token contains, in addition to the compressed SDP, the Ed25519 public key, the DTLS fingerprint, a timestamp (`issuedAt`, `expiresAt`) and a diagnostic summary of the candidate types found (`lan-ipv4`, `ipv6`, `mdns-only`).
+  3. **Visible connection state machine:** explicit states (`gathering-candidates` → `awaiting-peer-answer` → `verifying-fingerprint` → `connected` | `failed-unreachable` | `failed-timeout`) in the collaboration contract, so that the UI can clearly show connection limits according to C-001.
+- **Validation:** Two-peer test (#14) with `iceServers: []`: (a) successful connection setup including fingerprint verification; (b) a simulated unreachable peer / expired answer token deterministically leads to the state `failed-unreachable` or `failed-timeout` with a clear error message.
 
 ---
 
-### AG-09 (P2 / Mittel) — Unbegrenztes Wachstum von [`SketchDocument.assets`](../../src/domain/types.ts) und fehlendes Metadata-Update-Command
+### AG-09 (P2 / Medium) — Unbounded growth of [`SketchDocument.assets`](../../src/domain/types.ts) and missing metadata update command
 
-- **Betroffener Bereich:** Domain-Types & Commands ([`SketchDocument`](../../src/domain/types.ts), [`DocumentCommand`](../../src/domain/types.ts))
+- **Affected area:** Domain types & commands ([`SketchDocument`](../../src/domain/types.ts), [`DocumentCommand`](../../src/domain/types.ts))
 - **Trigger:**
-  1. Ein Nutzer fügt Bilder (`kind: 'image'`) mit `SketchAsset.dataUrl` hinzu und löscht die Bild-Elemente später wieder via `{ type: 'delete', ids }`. In [docs/contracts.md](../../docs/contracts.md) ist nicht geregelt, ob verwaiste Einträge in `document.assets` entfernt werden.
-  2. Dokumentweite Metadaten (`SketchDocument.metadata`) sollen aktualisiert werden, aber [`DocumentCommand`](../../src/domain/types.ts) kennt nur `rename` (für `title`) und `set-component-sets`, jedoch kein Command für `metadata`.
-- **Auswirkung:** Gelöschte Bilder verbleiben dauerhaft als Base64-Blobs in der `.sketchdraw`-Datei und blähen Speicher, Persistenz und P2P-Synchronisation auf. Dokument-Metadaten können nur über ein vollständiges `replace` des Dokuments geändert werden.
+  1. A user adds images (`kind: 'image'`) with `SketchAsset.dataUrl` and later deletes the image elements again via `{ type: 'delete', ids }`. [docs/contracts.md](../../docs/contracts.md) does not specify whether orphaned entries in `document.assets` are removed.
+  2. Document-wide metadata (`SketchDocument.metadata`) should be updated, but [`DocumentCommand`](../../src/domain/types.ts) only knows `rename` (for `title`) and `set-component-sets`, but no command for `metadata`.
+- **Impact:** Deleted images remain permanently as base64 blobs in the `.sketchdraw` file and bloat storage, persistence and P2P synchronization. Document metadata can only be changed via a complete `replace` of the document.
 - **Alternative:**
-  1. Bei `{ type: 'delete', ids }` in [`applyCommand`](../../docs/contracts.md) automatisch nicht mehr von verbleibenden Elementen referenzierte `assets` aus `document.assets` bereinigen (das durch `applyCommandWithInverse` erzeugte inverse `add`-Command enthält die gelöschten [`SketchAsset`](../../src/domain/types.ts)-Objekte, sodass Undo verlustfrei funktioniert).
-  2. [`DocumentCommand`](../../src/domain/types.ts) um `{ type: 'set-metadata'; metadata: Record<string, string | null> }` erweitern.
-- **Validierung:** Unit-Test: Bild-Element samt Asset hinzufügen → Element löschen (`document.assets` ist leer) → Undo ausführen (Bild-Element und Asset sind wiederhergestellt).
+  1. On `{ type: 'delete', ids }` in [`applyCommand`](../../docs/contracts.md), automatically clean up from `document.assets` those assets that are no longer referenced by remaining elements (the inverse `add` command generated by `applyCommandWithInverse` contains the deleted [`SketchAsset`](../../src/domain/types.ts) objects, so that undo works losslessly).
+  2. Extend [`DocumentCommand`](../../src/domain/types.ts) with `{ type: 'set-metadata'; metadata: Record<string, string | null> }`.
+- **Validation:** Unit test: add an image element with an asset → delete the element (`document.assets` is empty) → perform undo (image element and asset are restored).
 
 ---
 
-### AG-10 (P2 / Mittel) — Fehlende konkrete Validierungsgrenzen (`DOMAIN_LIMITS`) und Fehlerklasse für [`validateDocument`](../../docs/contracts.md) (C-004)
+### AG-10 (P2 / Medium) — Missing concrete validation limits (`DOMAIN_LIMITS`) and error class for [`validateDocument`](../../docs/contracts.md) (C-004)
 
-- **Betroffener Bereich:** Eingabevalidierung & Interop ([docs/contracts.md](../../docs/contracts.md), [`ValidationIssue`](../../src/domain/types.ts), C-004 in [docs/concerns.md](../../docs/concerns.md))
-- **Trigger:** [`validateDocument(input: unknown)`](../../docs/contracts.md) und [`deserializeDocument(text: string)`](../../docs/contracts.md) sollen laut [docs/contracts.md](../../docs/contracts.md) strukturierte Validierungsfehler werfen und Größen-, Element-, Text- sowie Verschachtelungslimits prüfen. In [src/domain/types.ts](../../src/domain/types.ts) sind diese Limits und die geworfene Fehlerstruktur jedoch noch nicht als exportierte Konstanten/Klassen festgelegt.
-- **Auswirkung:** UI (`src/renderer/`), Domain (`src/domain/`) und Interop (`src/interop/`) legen abweichende Grenzwerte zugrunde oder können geworfene Validierungsfehler nicht typisiert nach [`ValidationIssue`](../../src/domain/types.ts) auswerten.
-- **Alternative:** In `src/domain/` eine Fehlerklasse `DomainValidationError extends Error { readonly issues: ValidationIssue[] }` sowie ein konstantes Objekt `DOMAIN_LIMITS` exportieren:
+- **Affected area:** Input validation & interop ([docs/contracts.md](../../docs/contracts.md), [`ValidationIssue`](../../src/domain/types.ts), C-004 in [docs/concerns.md](../../docs/concerns.md))
+- **Trigger:** According to [docs/contracts.md](../../docs/contracts.md), [`validateDocument(input: unknown)`](../../docs/contracts.md) and [`deserializeDocument(text: string)`](../../docs/contracts.md) are supposed to throw structured validation errors and check size, element, text and nesting limits. In [src/domain/types.ts](../../src/domain/types.ts), however, these limits and the thrown error structure are not yet defined as exported constants / classes.
+- **Impact:** UI (`src/renderer/`), domain (`src/domain/`) and interop (`src/interop/`) apply deviating limits or cannot evaluate thrown validation errors in a typed way according to [`ValidationIssue`](../../src/domain/types.ts).
+- **Alternative:** Export in `src/domain/` an error class `DomainValidationError extends Error { readonly issues: ValidationIssue[] }` and a constant object `DOMAIN_LIMITS`:
   - `MAX_DOCUMENT_JSON_BYTES: 25 * 1024 * 1024` (25 MiB)
   - `MAX_ELEMENTS: 10_000`
   - `MAX_CONTAINER_DEPTH: 32`
-  - `MAX_ID_LENGTH: 128` (nur sichere ASCII-Zeichen `^[a-zA-Z0-9._:-]+$`)
+  - `MAX_ID_LENGTH: 128` (only safe ASCII characters `^[a-zA-Z0-9._:-]+$`)
   - `MAX_TEXT_LENGTH: 50_000`
   - `MAX_POINTS_PER_ELEMENT: 10_000`
-  - `MAX_ASSET_BYTES: 10 * 1024 * 1024` (10 MiB, strikte Prüfung des `data:image/(png|jpeg|webp);base64,...`-Präfixes)
+  - `MAX_ASSET_BYTES: 10 * 1024 * 1024` (10 MiB, strict check of the `data:image/(png|jpeg|webp);base64,...` prefix)
   - `MAX_COORDINATE_ABS: 1_000_000`, `MAX_DIMENSION: 1_000_000`
-  - Verbot der Schlüssel `__proto__`, `constructor`, `prototype` in allen `Record`-Strukturen (`metadata`, `assets`) schon beim JSON-Reviver in [`deserializeDocument`](../../docs/contracts.md).
-  - URL-Allowlist für `documentationUrl`: ausschließlich `https:` und `http:` (Verbot von `javascript:`, `data:`, `file:`, `vbscript:`).
-- **Validierung:** Unit-Test-Suite mit Grenz- und Negativfällen (überdimensioniertes JSON, `__proto__`-Payload, `NaN`/`Infinity`, `javascript:`-Link, tiefer Container-Baum > 32 Ebenen).
+  - Prohibition of the keys `__proto__`, `constructor`, `prototype` in all `Record` structures (`metadata`, `assets`), already in the JSON reviver of [`deserializeDocument`](../../docs/contracts.md).
+  - URL allowlist for `documentationUrl`: only `https:` and `http:` (prohibiting `javascript:`, `data:`, `file:`, `vbscript:`).
+- **Validation:** Unit test suite with boundary and negative cases (oversized JSON, `__proto__` payload, `NaN`/`Infinity`, `javascript:` link, deep container tree of more than 32 levels).
 
 ---
 
-## 3. Begründete Architekturempfehlung: CRDT vs. Validiertes, signiertes Command-Protokoll (zu C-002)
+## 3. Reasoned architecture recommendation: CRDT vs. validated, signed command protocol (on C-002)
 
-### Empfehlung
-Für Sketchdraw wird **ein validiertes, kryptografisch signiertes Command-Protokoll mit deterministischer Konfliktauflösung** empfohlen – **kein** direktes binäres CRDT-Protokoll (wie ungeprüfte Yjs-Update-Streams) als kanonische Replikationsschicht.
+### Recommendation
+For Sketchdraw, **a validated, cryptographically signed command protocol with deterministic conflict resolution** is recommended – **not** a direct binary CRDT protocol (such as unchecked Yjs update streams) as the canonical replication layer.
 
-### Gegenüberstellung und Begründung
+### Comparison and rationale
 
-| Kriterium | Ungeprüftes CRDT (z. B. Yjs-Update-Stream) | Validiertes, signiertes Command-Protokoll (Empfehlung) |
+| Criterion | Unchecked CRDT (e.g. Yjs update stream) | Validated, signed command protocol (recommendation) |
 | --- | --- | --- |
-| **Kanonisches Modell (C-003)** | Erfordert ein paralleles `Y.Doc` neben [`SketchDocument`](../../src/domain/types.ts); Risiko von Divergenz zwischen CRDT-State und Domain-State. | Arbeitet direkt auf [`SketchDocument`](../../src/domain/types.ts) und [`DocumentCommand`](../../src/domain/types.ts). Eine einzige Wahrheit für UI, Code, MCP und P2P. |
-| **Dokument-Invarianten** | Nebenläufige `parentId`-Änderungen (`A -> B` und `B -> A`) konvergieren in CRDTs auf Feldebene, erzeugen aber **ungültige Container-Zyklen** oder dangling Connector-Referenzen. | Jedes Command durchläuft [`applyCommand`](../../docs/contracts.md). Verletzt ein konkurrierendes Command nach den vorangegangenen Schritten die Azyklizität oder Referenzintegrität, wird es deterministisch abgewiesen. |
-| **IAM & Rollenprüfung (C-002)** | Binäre CRDT-Deltas sind schwer vorab auf granulare Rollenberechtigungen (`viewer` vs. `editor` vs. `owner`) und Größenlimits zu prüfen. | Jedes Paket ist ein `SignedCommandEnvelope` mit Ed25519-Signatur des Senders. Der Empfänger prüft Signatur und `RoleGrant` (`owner`/`editor`) **vor** dem Aufruf von [`applyCommand`](../../docs/contracts.md). |
-| **Lokales Undo/Redo & MCP** | Yjs-UndoManager kollidiert leicht mit externen Voll-/Teil-Updates aus Diagram-as-Code und MCP. | Identische Command- und Inverse-Command-Semantik für Mensch, Code-Editor, MCP-Agent und P2P-Peer. |
-| **Abhängigkeiten & Angriffsfläche** | Zusätzliche komplexe CRDT-Laufzeit und binäre Parser-Angriffsfläche für untrusted Peer-Inputs. | Reines TypeScript auf Basis der bestehenden Domain-Validierung und WebCrypto (`Ed25519`, `SHA-256`). |
+| **Canonical model (C-003)** | Requires a parallel `Y.Doc` alongside [`SketchDocument`](../../src/domain/types.ts); risk of divergence between CRDT state and domain state. | Works directly on [`SketchDocument`](../../src/domain/types.ts) and [`DocumentCommand`](../../src/domain/types.ts). A single source of truth for UI, code, MCP and P2P. |
+| **Document invariants** | Concurrent `parentId` changes (`A -> B` and `B -> A`) converge in CRDTs at field level, but produce **invalid container cycles** or dangling connector references. | Every command runs through [`applyCommand`](../../docs/contracts.md). If a conflicting command violates acyclicity or referential integrity after the preceding steps, it is deterministically rejected. |
+| **IAM & role checks (C-002)** | Binary CRDT deltas are hard to check in advance for granular role permissions (`viewer` vs. `editor` vs. `owner`) and size limits. | Every packet is a `SignedCommandEnvelope` with the sender's Ed25519 signature. The receiver checks signature and `RoleGrant` (`owner`/`editor`) **before** calling [`applyCommand`](../../docs/contracts.md). |
+| **Local undo/redo & MCP** | The Yjs UndoManager easily collides with external full / partial updates from diagram-as-code and MCP. | Identical command and inverse-command semantics for human, code editor, MCP agent and P2P peer. |
+| **Dependencies & attack surface** | Additional complex CRDT runtime and binary parser attack surface for untrusted peer inputs. | Pure TypeScript based on the existing domain validation and WebCrypto (`Ed25519`, `SHA-256`). |
 
-### Funktionsweise des empfohlenen Command-Protokolls (`src/collaboration/`)
-1. **Authentifizierte Session & Rollenbindung:**
-   - Beim Pairing tauschen die Peers ihre Ed25519-Public-Keys gebunden an den DTLS-Fingerprint aus und bestätigen den gemeinsamen kurzen SAS-Fingerprint.
-   - Der Session-Ersteller (`owner`) signiert für jeden Peer ein `RoleGrant` (`{ sessionId, peerId, peerPublicKey, role: 'owner' | 'editor' | 'viewer', issuedAt }`).
-2. **Signierte Command-Envelopes:**
-   - Jede Schreibänderung wird als `SignedCommandEnvelope` übertragen: `{ sessionId, commandId, actorId, lamportClock, baseRevision, command: DocumentCommand, signature }`.
-   - `viewer`-Peers dürfen ausschließlich flüchtige `PresenceMessage`-Pakete (Cursor/Viewport) senden; eingehende `SignedCommandEnvelope`-Pakete eines `viewer` werden sofort am Eingangs-Gatekeeper verworfen.
-3. **Deterministische Ordnung & Reconnect:**
-   - Der Session-`owner` (bzw. bei mehreren Editoren eine deterministische Total-Order nach `(lamportClock, actorId)`) ordnet konkurrierende Commands in eine eindeutige Sequenz.
-   - Konkurrierende Element-Patches (`update`) auf unterschiedlichen Elementen oder unterschiedlichen Feldern desselben Elements kommutieren; bei Konflikt auf demselben Feld gewinnt deterministisch das höhere Tupel `(lamportClock, actorId)`. Wurde ein Ziel-Element durch ein früher eingeordnetes `delete` bereits gelöscht, wird ein nachfolgendes `update` auf diesem Element verworfen.
-   - Nach jedem angewendeten Command-Schritt lässt sich über `SHA-256(serializeDocument(doc))` die Zustandsgleichheit zwischen Peers prüfen. Bei Reconnect synchronisieren Peers fehlende Commands ab der letzten gemeinsamen Sequenz oder übernehmen einen vom `owner` signierten und lokal via [`validateDocument`](../../docs/contracts.md) geprüften Snapshot.
-
----
-
-## 4. Begrenzter Implementierungsplan für #8 (Setup/Persistenz) und #9 (Domain/Commands/Undo)
-
-> **Wichtiger Vorbehalt:** Dieser Plan beschreibt die vorgeschlagene Umsetzung für Antigravity in Sprint 1 (#8 und #9). Vor Beginn der Implementierung entscheidet Codex über die in Abschnitt 2 genannten Vertragspräzisierungen (insb. AG-01, AG-02, AG-03, AG-05, AG-10) und gibt die Verträge in [docs/contracts.md](../../docs/contracts.md) frei. Es werden keine stillen Vertragsänderungen vorgenommen.
-
-### 4.1 Abgrenzung der Zuständigkeiten in Sprint 1
-- **Antigravity (#8 & #9):** Projekt-/Build-/Test-Grundgerüst (`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`), Electron-Main- und Preload-Prozess (`electron/`), sichere lokale Datei-Persistenz inkl. Browser-Fallback-Adapter sowie die reine Domain-Engine (`src/domain/`) samt Unit- und Electron-Persistenz-Tests (`tests/unit/domain/`, `tests/electron/`).
-- **Claude Code (#10):** Vue-3-Renderer, Canvas-/Whiteboard-Interaktion und UI-Komponenten (`src/renderer/`) sowie UI-Tests (`tests/ui/`).
-- **Codex (#6, #7, Sprint-Koordination):** Freigabe der gemeinsamen Verträge in [docs/contracts.md](../../docs/contracts.md) und [src/domain/types.ts](../../src/domain/types.ts), Abnahme der Testnachweise und Pflege von Graphify / Work-Ledger.
+### How the recommended command protocol works (`src/collaboration/`)
+1. **Authenticated session & role binding:**
+   - During pairing, the peers exchange their Ed25519 public keys, bound to the DTLS fingerprint, and confirm the shared short SAS fingerprint.
+   - The session creator (`owner`) signs a `RoleGrant` for each peer (`{ sessionId, peerId, peerPublicKey, role: 'owner' | 'editor' | 'viewer', issuedAt }`).
+2. **Signed command envelopes:**
+   - Every write change is transmitted as a `SignedCommandEnvelope`: `{ sessionId, commandId, actorId, lamportClock, baseRevision, command: DocumentCommand, signature }`.
+   - `viewer` peers may send only volatile `PresenceMessage` packets (cursor / viewport); incoming `SignedCommandEnvelope` packets from a `viewer` are discarded immediately at the entry gatekeeper.
+3. **Deterministic order & reconnect:**
+   - The session `owner` (or, with several editors, a deterministic total order by `(lamportClock, actorId)`) orders concurrent commands into a unique sequence.
+   - Concurrent element patches (`update`) on different elements or different fields of the same element commute; in the event of a conflict on the same field, the higher tuple `(lamportClock, actorId)` deterministically wins. If a target element has already been deleted by an earlier-ordered `delete`, a subsequent `update` on this element is discarded.
+   - After each applied command step, state equality between peers can be checked via `SHA-256(serializeDocument(doc))`. On reconnect, peers synchronize missing commands from the last common sequence or adopt a snapshot signed by the `owner` and checked locally via [`validateDocument`](../../docs/contracts.md).
 
 ---
 
-### 4.2 Arbeitspaket #9: Domain-Engine, Validierung, Commands & Transaktions-Undo (`src/domain/`)
+## 4. Limited implementation plan for #8 (setup / persistence) and #9 (domain / commands / undo)
 
-#### Geplante Dateistruktur (`src/domain/`)
-1. **[src/domain/types.ts](../../src/domain/types.ts)** *(nur nach Abstimmung/Freigabe durch Codex anpassen)*:
-   - Ergänzung der abgestimmten Vertragstypen (falls von Codex freigegeben: `ElementPatch` mit Nullability für optionale Felder + `Partial<ElementStyle>`, `batch`-Command, `DomainValidationError`, `DOMAIN_LIMITS`).
-2. **`src/domain/limits.ts` [NEU]**:
-   - Zentrale Grenzwerte (`DOMAIN_LIMITS`) für JSON-Bytegröße, Elementanzahl, Textlängen, Koordinatenbereich, Container-Tiefe, Asset-Größen und erlaubte URL-Schemata (`https:`, `http:`).
-3. **`src/domain/validation.ts` [NEU]**:
-   - Laufzeit-Validierung `validateDocument(input: unknown): SketchDocument` ohne externe Schema-Abhängigkeiten oder mit leichtgewichtigem, deterministischem Validator.
-   - Schutz vor Prototype Pollution (`__proto__`, `constructor`, `prototype`), Prüfung auf endliche Zahlen (`Number.isFinite`), nicht-negative `width`/`height`, normalisierte `anchor`-Koordinaten (`0 <= x, y <= 1`), eindeutige stabile IDs, Existenz von `assetId`- und `from`/`to`-Referenzen sowie Zykluserkennung in `parentId`-Ketten (DFS mit Tiefenlimit).
-4. **`src/domain/factory.ts` [NEU]**:
-   - `createDocument(title?: string): SketchDocument` (erzeugt leeres Dokument der `schemaVersion: 1` mit stabiler ID und Standardwerten).
-   - `createElement(kind: ElementKind, overrides?: Partial<SketchElement>): SketchElement` (setzt valide Standardgeometrie, Default-[`ElementStyle`](../../src/domain/types.ts) und elementtypspezifische Pflichtfelder).
-5. **`src/domain/commands.ts` [NEU]**:
-   - `applyCommand(document: SketchDocument, command: DocumentCommand): SketchDocument` (reine Funktion ohne Mutation des Eingabe-Dokuments).
-   - Atomare Ausführung für `add`, `update`, `delete` (inkl. kaskadierendem Löschen von Container-Nachfahren und sauberem Bereinigen betroffener Connector-Referenzen), `reorder` (Prüfung auf vollständige Permutation vorhandener Element-IDs), `rename`, `set-component-sets` und `replace`.
-   - Jedes Ergebnis durchläuft vor Rückgabe die Invariantenprüfung; bei Fehlern bleibt das Ausgangsdokument unverändert.
-6. **`src/domain/history.ts` [NEU]**:
-   - Transaktionsbasierter Session-/History-Controller (`DocumentSession` + Undo/Redo-Stack für abgeschlossene Command-Transaktionen, getrennt von flüchtigen Pointermove-Vorschauen, inkl. `expectedRevision`-Prüfung).
-7. **`src/domain/serialization.ts` [NEU]**:
-   - `serializeDocument(document: SketchDocument): string` (deterministisches JSON mit stabil sortierten Objekt-Schlüsseln und 2-Space-Formatierung für Git-Freundlichkeit).
-   - `deserializeDocument(text: string): SketchDocument` (Byte-Limit-Prüfung vor `JSON.parse`, sicherer JSON-Reviver gegen `__proto__` und anschließendes `validateDocument`).
-8. **`src/domain/index.ts` [NEU]**:
-   - Öffentlicher Barrel-Export exakt gemäß [docs/contracts.md](../../docs/contracts.md).
+> **Important caveat:** This plan describes the proposed implementation for Antigravity in sprint 1 (#8 and #9). Before implementation begins, Codex decides on the contract clarifications named in section 2 (in particular AG-01, AG-02, AG-03, AG-05, AG-10) and releases the contracts in [docs/contracts.md](../../docs/contracts.md). No silent contract changes are made.
+
+### 4.1 Division of responsibilities in sprint 1
+- **Antigravity (#8 & #9):** project / build / test skeleton (`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`), Electron main and preload process (`electron/`), secure local file persistence including browser fallback adapter, and the pure domain engine (`src/domain/`) together with unit and Electron persistence tests (`tests/unit/domain/`, `tests/electron/`).
+- **Claude Code (#10):** Vue 3 renderer, canvas / whiteboard interaction and UI components (`src/renderer/`) as well as UI tests (`tests/ui/`).
+- **Codex (#6, #7, sprint coordination):** release of the shared contracts in [docs/contracts.md](../../docs/contracts.md) and [src/domain/types.ts](../../src/domain/types.ts), acceptance of the test evidence and maintenance of Graphify / work ledger.
 
 ---
 
-### 4.3 Arbeitspaket #8: Projekt-Setup, Electron-Hülle & Sichere lokale Persistenz (`electron/`)
+### 4.2 Work package #9: domain engine, validation, commands & transaction undo (`src/domain/`)
 
-#### Geplante Dateistruktur (`electron/` & Root-Konfiguration)
-1. **`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts` [NEU]**:
-   - Minimale, reproduzierbare Konfiguration für TypeScript (`strict: true`), Vue 3, Vite, Electron und Vitest.
-   - Skripte: `typecheck`, `test:unit`, `build`, `dev:browser`, `dev:electron`.
-2. **`electron/main.ts` [NEU]**:
-   - Erstellt `BrowserWindow` mit gehärteten Sicherheitsvorgaben gemäß [docs/architecture.md](../../docs/architecture.md):
+#### Planned file structure (`src/domain/`)
+1. **[src/domain/types.ts](../../src/domain/types.ts)** *(adapt only after coordination / release by Codex)*:
+   - Addition of the agreed contract types (if released by Codex: `ElementPatch` with nullability for optional fields + `Partial<ElementStyle>`, `batch` command, `DomainValidationError`, `DOMAIN_LIMITS`).
+2. **`src/domain/limits.ts` [NEW]**:
+   - Central limit values (`DOMAIN_LIMITS`) for JSON byte size, element count, text lengths, coordinate range, container depth, asset sizes and permitted URL schemes (`https:`, `http:`).
+3. **`src/domain/validation.ts` [NEW]**:
+   - Runtime validation `validateDocument(input: unknown): SketchDocument` without external schema dependencies or with a lightweight, deterministic validator.
+   - Protection against prototype pollution (`__proto__`, `constructor`, `prototype`), checking for finite numbers (`Number.isFinite`), non-negative `width`/`height`, normalized `anchor` coordinates (`0 <= x, y <= 1`), unique stable IDs, existence of `assetId` and `from`/`to` references, and cycle detection in `parentId` chains (DFS with depth limit).
+4. **`src/domain/factory.ts` [NEW]**:
+   - `createDocument(title?: string): SketchDocument` (creates an empty document of `schemaVersion: 1` with a stable ID and default values).
+   - `createElement(kind: ElementKind, overrides?: Partial<SketchElement>): SketchElement` (sets valid default geometry, default [`ElementStyle`](../../src/domain/types.ts) and element-type-specific mandatory fields).
+5. **`src/domain/commands.ts` [NEW]**:
+   - `applyCommand(document: SketchDocument, command: DocumentCommand): SketchDocument` (pure function without mutation of the input document).
+   - Atomic execution for `add`, `update`, `delete` (including cascading deletion of container descendants and clean cleanup of affected connector references), `reorder` (check for a complete permutation of existing element IDs), `rename`, `set-component-sets` and `replace`.
+   - Every result runs through the invariant check before being returned; on errors the original document remains unchanged.
+6. **`src/domain/history.ts` [NEW]**:
+   - Transaction-based session / history controller (`DocumentSession` + undo/redo stack for completed command transactions, separate from transient pointer-move previews, including `expectedRevision` check).
+7. **`src/domain/serialization.ts` [NEW]**:
+   - `serializeDocument(document: SketchDocument): string` (deterministic JSON with stably sorted object keys and 2-space formatting for Git friendliness).
+   - `deserializeDocument(text: string): SketchDocument` (byte-limit check before `JSON.parse`, safe JSON reviver against `__proto__` and subsequent `validateDocument`).
+8. **`src/domain/index.ts` [NEW]**:
+   - Public barrel export exactly according to [docs/contracts.md](../../docs/contracts.md).
+
+---
+
+### 4.3 Work package #8: project setup, Electron shell & secure local persistence (`electron/`)
+
+#### Planned file structure (`electron/` & root configuration)
+1. **`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts` [NEW]**:
+   - Minimal, reproducible configuration for TypeScript (`strict: true`), Vue 3, Vite, Electron and Vitest.
+   - Scripts: `typecheck`, `test:unit`, `build`, `dev:browser`, `dev:electron`.
+2. **`electron/main.ts` [NEW]**:
+   - Creates a `BrowserWindow` with hardened security settings according to [docs/architecture.md](../../docs/architecture.md):
      - `contextIsolation: true`
      - `sandbox: true`
      - `nodeIntegration: false`
      - `webSecurity: true`
-   - Blockiert unerlaubte Navigation (`will-navigate`) und neue Fenster (`setWindowOpenHandler`), setzt restriktive Content-Security-Policy (keine Remote-Skripte, kein `unsafe-eval`).
-3. **`electron/ipc-handlers.ts` & `electron/persistence.ts` [NEU]**:
-   - Prüft bei jedem IPC-Aufruf den `event.senderFrame` (nur lokales Hauptfenster erlaubt) sowie die Payload-Struktur und Größenlimits.
-   - `openDocument`: Nativer `dialog.showOpenDialog` (`.sketchdraw`, `.json`), Größenprüfung vor dem Lesen, Validierung via `deserializeDocument`, Rückgabe an den Renderer.
-   - `saveDocument` / `exportFile`: Nativer `dialog.showSaveDialog` (bzw. Speichern auf registriertem Datei-Handle mit Konfliktprüfung gegen externe Änderungen, falls AG-03 angenommen wird), Validierung des zu speichernden Inhalts, **atomares Schreiben** über temporäre Datei im Zielverzeichnis + `fsync` + `rename`.
-   - `openExternal`: Strikte URL-Parser-Prüfung (`https:` / `http:` Allowlist) vor Übergabe an `shell.openExternal`.
-4. **`electron/preload.ts` [NEU]**:
-   - Exponiert über `contextBridge.exposeInMainWorld('sketchdraw', ...)` ausschließlich die benannten Methoden von [`DesktopBridge`](../../src/domain/types.ts); kein rohes `ipcRenderer` im Renderer.
-5. **`src/platform/browser-bridge.ts` [NEU]**:
-   - Expliziter Browser-Test-/Entwicklungsadapter für [`DesktopBridge`](../../src/domain/types.ts) (Dateiauswahl via `<input type="file">` und Download via Blob), klar getrennt von nativen Electron-Tests.
+   - Blocks unauthorized navigation (`will-navigate`) and new windows (`setWindowOpenHandler`), sets a restrictive content security policy (no remote scripts, no `unsafe-eval`).
+3. **`electron/ipc-handlers.ts` & `electron/persistence.ts` [NEW]**:
+   - Checks `event.senderFrame` on every IPC call (only the local main window is allowed) as well as the payload structure and size limits.
+   - `openDocument`: native `dialog.showOpenDialog` (`.sketchdraw`, `.json`), size check before reading, validation via `deserializeDocument`, return to the renderer.
+   - `saveDocument` / `exportFile`: native `dialog.showSaveDialog` (or saving to a registered file handle with a conflict check against external changes, if AG-03 is accepted), validation of the content to be saved, **atomic writing** via a temporary file in the target directory + `fsync` + `rename`.
+   - `openExternal`: strict URL parser check (`https:` / `http:` allowlist) before handing over to `shell.openExternal`.
+4. **`electron/preload.ts` [NEW]**:
+   - Exposes via `contextBridge.exposeInMainWorld('sketchdraw', ...)` exclusively the named methods of [`DesktopBridge`](../../src/domain/types.ts); no raw `ipcRenderer` in the renderer.
+5. **`src/platform/browser-bridge.ts` [NEW]**:
+   - Explicit browser test / development adapter for [`DesktopBridge`](../../src/domain/types.ts) (file selection via `<input type="file">` and download via Blob), clearly separated from native Electron tests.
 
 ---
 
-### 4.4 Geplanter Verifikationsplan für #8 und #9 (noch nicht ausgeführt)
+### 4.4 Planned verification plan for #8 and #9 (not yet executed)
 
-Sobald Codex die Verträge freigibt und die Implementierun
+As soon as Codex releases the contracts and the implementation [the source text is truncated here, mid-word]
 
 ---
 
-## Integrator-Vermerk
+## Integrator note
 
-Unveränderte inhaltliche Antwort aus dem echten Antigravity-CLI-Lauf `antigravity-architecture-002`; lokale Linkziele normalisiert. Geprüft wurde ein von Codex bereitgestellter Dateisnapshot, keine Laufzeit. Der zurückgegebene Text endet im Verifikationsplan unvollständig; die Empfehlungen werden als Review-Eingang weiterbearbeitet, nicht als fertige Implementierung gewertet. Die CLI meldete für diesen nichtleeren Bericht 0 Sekunden und 0 Tokens; diese Telemetrie ist unplausibel und wird im Ledger als unbekannt geführt. Die Prozessdauer wurde unabhängig gemessen.
+Unchanged substantive response from the real Antigravity CLI run `antigravity-architecture-002`; local link targets normalized. The file reviewed was a snapshot provided by Codex, not a runtime. The returned text ends incompletely in the verification plan; the recommendations are processed further as review input, not treated as a finished implementation. The CLI reported 0 seconds and 0 tokens for this non-empty report; this telemetry is implausible and is recorded in the ledger as unknown. The process duration was measured independently.

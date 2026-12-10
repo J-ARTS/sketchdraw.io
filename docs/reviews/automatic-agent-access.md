@@ -1,35 +1,35 @@
-# Automatischer lokaler Agentenzugriff – Abnahmenachweis
+# Automatic local agent access – acceptance evidence
 
 Ticket: [#30](https://github.com/J-ARTS/de.sketchdraw.io/issues/30)
 
-Datum: 17.10.2026
+Date: 17.10.2026
 
-Koordination, Implementierung und Testverantwortung: OpenAI Codex als vom Nutzer erlaubte vorübergehende Übernahme. Die regulären Zuständigkeiten von Claude Code für UI und Antigravity für Schnittstelle/IAM bleiben dokumentiert.
+Coordination, implementation and test responsibility: OpenAI Codex as the temporary takeover permitted by the user. The regular responsibilities of Claude Code for UI and Antigravity for interface/IAM remain documented.
 
-## Bestätigtes Produktverhalten
+## Confirmed product behavior
 
-- Der sichtbare Agenten-/Freigabebereich und seine manuellen Read-/Write-/Widerrufsfunktionen sind entfernt.
-- Eine lokale Electron-`DocumentAuthority` registriert automatisch einen internen Schreib-Grant. Main veröffentlicht die aktuelle Capability und die exakte gebündelte MCP-Clientkonfiguration in einer privaten Laufzeitdatei.
-- Die öffentlichen MCP-Werkzeuge akzeptieren eine optionale `documentId`. Ohne ID verwenden sie das aktuelle lokale Dokument; eine fremde ID wird abgewiesen.
-- Der stdio-Adapter verbindet nach `ACCESS_DENIED`, `ACCESS_REVOKED` oder `SESSION_CHANGED` einmal gegen die aktuelle Laufzeitdatei neu. `OUTCOME_UNKNOWN` wird nicht automatisch wiederholt.
-- Dokumentwechsel und App-Neustart rotieren Grant, App-Epoche und Capability ohne Freigabedialog. Die Browseransicht exponiert keinen Host; der P2P-Gastmodus besitzt keine lokale Authority und entfernt deshalb den automatischen Zugriff.
-- Mutual-HMAC, private Unix-Sockets beziehungsweise Windows-Loopback, Revisionsprüfung, Command-ID-Deduplizierung, Größen-/Parallelitätsgrenzen und der fehlende Shell-/Dateipfadzugriff bleiben erhalten.
+- The visible agent/approval area and its manual read/write/revocation functions have been removed.
+- A local Electron `DocumentAuthority` automatically registers an internal write grant. Main publishes the current capability and the exact bundled MCP client configuration in a private runtime file.
+- The public MCP tools accept an optional `documentId`. Without an ID they use the current local document; a foreign ID is rejected.
+- The stdio adapter reconnects once against the current runtime file after `ACCESS_DENIED`, `ACCESS_REVOKED` or `SESSION_CHANGED`. `OUTCOME_UNKNOWN` is not automatically retried.
+- Document change and app restart rotate grant, app epoch and capability without an approval dialog. The browser view exposes no host; the P2P guest mode has no local authority and therefore removes the automatic access.
+- Mutual HMAC, private Unix sockets or Windows loopback, revision check, command ID deduplication, size/concurrency limits and the absence of shell/file-path access remain intact.
 
-## Prüfungen
+## Checks
 
-| Prüfung | Umgebung | Ergebnis |
+| Check | Environment | Result |
 | --- | --- | --- |
-| `npm run typecheck` | macOS arm64, Node/npm aus Projektumgebung | bestanden |
-| `npm run test:unit` | Vitest, einschließlich Runtime-Datei, Host, Renderer-Sitzung und MCP | 27 Dateien, 285 Tests bestanden |
-| `node --test tests/unit/*.test.mjs` | Release-/Prozessprüfungen | 58/58 bestanden |
-| `npm run build` | Renderer, Electron Main/Preload und MCP | bestanden; bestehender Größenhinweis für Renderer-/MCP-Bundle |
-| Playwright UI mit getrenntem Ausgabeordner | Chromium | 19/19 bestanden |
-| Playwright Electron mit getrenntem Ausgabeordner | echte gebaute Desktop-App | 6/6 bestanden |
-| Automatischer MCP-Produkttest | echter SDK-stdio-Client gegen Electron | sechs Tools, Lesen, Schreiben, sichtbare Human-Weiterbearbeitung, Dokumentwechsel-Reconnect und App-Neustart bestanden |
-| P2P-Suite | zwei Chromium-Kontexte und sandboxed Electron | 3/3 bestanden; Browser-/Gastgrenzen erhalten |
+| `npm run typecheck` | macOS arm64, Node/npm from the project environment | passed |
+| `npm run test:unit` | Vitest, including runtime file, host, renderer session and MCP | 27 files, 285 tests passed |
+| `node --test tests/unit/*.test.mjs` | release/process checks | 58/58 passed |
+| `npm run build` | renderer, Electron main/preload and MCP | passed; existing size notice for renderer/MCP bundle |
+| Playwright UI with separate output folder | Chromium | 19/19 passed |
+| Playwright Electron with separate output folder | real built desktop app | 6/6 passed |
+| Automatic MCP product test | real SDK stdio client against Electron | six tools, reading, writing, visible human follow-up edit, document-change reconnect and app restart passed |
+| P2P suite | two Chromium contexts and sandboxed Electron | 3/3 passed; browser/guest boundaries preserved |
 
-Ein vorheriger gemeinsamer Playwright-Lauf meldete ausschließlich fehlende Trace-Artefakte, weil ein paralleler UI-Lauf denselben Standard-Ausgabeordner verwendete. Die vollständigen Wiederholungen mit getrennten Ausgabeordnern bestanden. Dieser Befund ist kein Produktfehler.
+An earlier shared Playwright run reported only missing trace artifacts, because a parallel UI run used the same default output folder. The complete repetitions with separate output folders passed. This finding is not a product error.
 
-## Nachweisgrenzen
+## Evidence limits
 
-Die lokalen Prüfungen bestätigen das Verhalten auf macOS arm64. Cross-Platform-Verhalten der stabilen Laufzeitpfade ist unit-getestet; der neue integrierte Commit benötigt anschließend die normale GitHub-CI für native Windows-, macOS- und Linux-Bestätigung. Der Bericht enthält keine Capability, Dokumentdaten, geschätzte Tokenzahl, Kostenangabe oder offiziellen Benchmark-Claim.
+The local checks confirm the behavior on macOS arm64. Cross-platform behavior of the stable runtime paths is unit-tested; the new integrated commit then needs the normal GitHub CI for native Windows, macOS and Linux confirmation. The report contains no capability, document data, estimated token count, cost statement or official benchmark claim.

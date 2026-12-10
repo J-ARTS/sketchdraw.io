@@ -1,7 +1,7 @@
-# Interop-Fixtures
+# Interop fixtures
 
-`native.drawio` und `native.svg` sind am 17.10.2026 von Codex handgeschriebene, unabhängige Fremdformat-Referenzen. Sie wurden nicht mit dem Sketchdraw-Exporter erzeugt und nicht aus einer draw.io-/Browser-Oberfläche exportiert. Die komprimierte Variante wird im Test direkt aus dem unabhängigen mxGraphModel mit raw DEFLATE gebildet.
+`native.drawio` and `native.svg` are independent foreign-format references, handwritten by Codex on 17.10.2026. They were not created with the Sketchdraw exporter and not exported from a draw.io or browser interface. The compressed variant is formed in the test directly from the independent mxGraphModel with raw DEFLATE.
 
-Die Tests fixieren Geometrie, Unicode, Container/Portkoordinaten, Connectoranker, Transformreihenfolge, lokale use-Expansion sowie Kurven. Diese Herkunft ist kein Nachweis einer bestandenen Fremdprogrammabnahme. Tatsächlich in diagrams.net geöffnete/geänderte Dateien und eine unabhängige Browserdarstellung sind noch durch die Gesamtintegration nachzutragen.
+The tests fix geometry, Unicode, container/port coordinates, connector anchors, transform order, local use expansion and curves. This origin is not evidence of a passed foreign-program acceptance. Files actually opened and changed in diagrams.net, and an independent browser rendering, still need to be added during the overall integration.
 
-`external/drawio-library-icons.drawio` ist am 22.11.2026 von Claude Code von Hand nachgebaut (#280): Zellen in der Schreibweise von draw.io, die Icons der draw.io-Bibliotheken nur beim Namen nennen (Azure `img/lib/azure2/…`, Kubernetes `mxgraph.kubernetes.icon2` mit `prIcon`), dazu ein unbekanntes Azure-Icon, ein Clipart, ein Bild von einer Web-Adresse und zwei Verbindungen. Die Datei stammt nicht aus draw.io und enthält keine Inhalte aus einer Datei des Owners.
+`external/drawio-library-icons.drawio` was rebuilt by hand by Claude Code on 22.11.2026 (#280): cells in draw.io's notation, the icons of the draw.io libraries referenced only by name (Azure `img/lib/azure2/…`, Kubernetes `mxgraph.kubernetes.icon2` with `prIcon`), plus an unknown Azure icon, a clipart, an image from a web address and two connections. The file does not originate from draw.io and contains no content from a file of the owner.

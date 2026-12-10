@@ -1,43 +1,43 @@
-# #217 – konkurrierende Cachehalter: isolierter Nachweis
+# #217 – competing cache holders: isolated proof
 
-Geprüft am 16.11.2026 um09:08:46 UTC durch Codex `/root/live_correction_review`; delegierter Scope in Kommentar6912104646. Fable-Implementierungslauf lief parallel. Ausschließlich ein begrenzter Fall unter `/tmp`, echte Produktfunktionen und `fake-indexeddb` im Arbeitsspeicher. Keine Produkt-/Testdateiänderung, App, native UI, Tenant-, Profil-, Runtime-, GitHub-, Ledger- oder Graphaktion.
+Checked on 16.11.2026 at 09:08:46 UTC by Codex `/root/live_correction_review`; delegated scope in comment 6912104646. Fable implementation run was in progress in parallel. Exclusively a limited case under `/tmp`, real product functions and `fake-indexeddb` in memory. No product/test file change, no app, native UI, tenant, profile, runtime, GitHub, ledger or graph action.
 
-## Ergebnis: materieller Befund bestätigt (P2)
+## Result: material finding confirmed (P2)
 
-Zwei aktive Persistenzhandles verwenden denselben Cache-Schlüssel. Der zweite Attach löscht die Datenbank und schließt dadurch die Datenbankverbindung des ersten Handles. Dessen nächste gültige Dokumentänderung wird zwar in der Authority committed, kann aber nicht mehr persistiert werden. Der erste Handle meldet einen Persistence-Fehler; die anschließende explizite Recovery enthält die Änderung nicht.
+Two active persistence handles use the same cache key. The second attach deletes the database and thereby closes the database connection of the first handle. Its next valid document change is indeed committed in the authority, but can no longer be persisted. The first handle reports a persistence error; the subsequent explicit recovery does not contain the change.
 
-Ablauf des einzigen ausgeführten Falls:
+Sequence of the only executed case:
 
-1. Zwei reale CRDT-Controller und Authorities starten mit exakt demselben synthetischen Dokument: gleicher ID, Titel `Shared initial state`, Inhalt und Revision0.
-2. Ersten Cache attachen und `ready` abwarten. Zweiten Cache unter demselben Schlüssel attachen und `ready` abwarten. Beide Handles bleiben aktiv.
-3. Über das echte Authority-Binding der ersten Instanz den Titel auf `Unsaved edit in still-active first instance` ändern. Antwort `committed`, Revision1.
-4. Erster Handle meldet nach `loading`/`ready` nun `error` mit der InvalidStateError-Nachricht von fake-indexeddb. Zweiter Handle bleibt bei `ready`; keine Authority meldet einen Fatalfehler. Beide Authority-Snapshots sind weiterhin lesbar, der erste enthält die neue Änderung.
-5. Beide Handles regulär zerstören. Echte `createPersistedCrdtController`-Recovery auf demselben Schlüssel liefert `recovered:true`, aber weiterhin `Shared initial state`. Die gültige ungespeicherte Änderung der ersten Instanz fehlt im Recovery-Zustand.
+1. Two real CRDT controllers and authorities start with exactly the same synthetic document: same ID, title `Shared initial state`, content and revision 0.
+2. Attach the first cache and wait for `ready`. Attach the second cache under the same key and wait for `ready`. Both handles remain active.
+3. Via the real authority binding of the first instance, change the title to `Unsaved edit in still-active first instance`. Response `committed`, revision 1.
+4. First handle now reports `error` after `loading`/`ready` with the InvalidStateError message from fake-indexeddb. Second handle remains at `ready`; no authority reports a fatal error. Both authority snapshots are still readable; the first contains the new change.
+5. Destroy both handles regularly. Real `createPersistedCrdtController` recovery on the same key returns `recovered:true`, but still `Shared initial state`. The valid unsaved change of the first instance is missing from the recovery state.
 
-Ausführung `node /tmp/sketchdraw-217-concurrency-probe/probe.cjs`: **Exit0 bedeutet erfolgreiche Fehlerreproduktion, keine Korrekturfreigabe**. Start09:08:46.363Z, Ende09:08:46.475Z. Kein weiterer Fall oder Testlauf.
+Execution `node /tmp/sketchdraw-217-concurrency-probe/probe.cjs`: **exit 0 means successful error reproduction, not a correction approval**. Start 09:08:46.363Z, end 09:08:46.475Z. No further case or test run.
 
-## Ursache und Reichweite
+## Cause and scope
 
-- `src/crdt/persistence.ts:61–67`: Jeder normale Attach ruft `clearDocument(name)` auf und bindet danach den neuen Mirror.
-- `node_modules/y-indexeddb/src/y-indexeddb.js:49`: clearDocument nutzt deleteDB.
-- `node_modules/lib0/indexeddb.js:45–50`: bestehende Datenbankverbindungen schließen bei versionchange.
-- `node_modules/y-indexeddb/src/y-indexeddb.js:107–110`: Der ältere Handle behält eine nicht-null db-Referenz und versucht bei seiner nächsten Änderung eine Transaktion auf der inzwischen geschlossenen Verbindung.
-- `src/crdt/persistence.ts:51–53`: forward meldet den Fehler und beendet den Cache-Handle. Im Renderer wird dieses Ereignis derzeit nicht als Nutzerstatus beobachtet.
+- `src/crdt/persistence.ts:61–67`: every normal attach calls `clearDocument(name)` and then binds the new mirror.
+- `node_modules/y-indexeddb/src/y-indexeddb.js:49`: clearDocument uses deleteDB.
+- `node_modules/lib0/indexeddb.js:45–50`: existing database connections close on versionchange.
+- `node_modules/y-indexeddb/src/y-indexeddb.js:107–110`: the older handle keeps a non-null db reference and tries, on its next change, a transaction on the meanwhile closed connection.
+- `src/crdt/persistence.ts:51–53`: forward reports the error and ends the cache handle. In the renderer this event is currently not observed as user status.
 
-Die Einbahnspiegelung schützt die lebenden Authorities im geprüften Fall. Der konkrete Restfehler ist verlorene Recovery-Fortschreibung einer weiterhin aktiven Instanz nach konkurrierendem Attach. Daraus wird weder ein erneuter AUTHORITY_DIVERGED-Befund noch ein tatsächlicher Datenverlust im Nutzer-Tenant oder ein nativer Mehrfensterlauf abgeleitet.
+The one-way mirroring protects the living authorities in the case examined. The concrete residual error is lost recovery persistence of a still active instance after a competing attach. From this, neither a renewed AUTHORITY_DIVERGED finding nor an actual data loss in the user tenant nor a native multi-window run is derived.
 
-Der neue Fremdverbindungstest in `tests/unit/crdt.spec.ts` prüft den Controller der neu angehängten Instanz und beendet danach den fremden Handle. Eine weitere Änderung über diesen noch aktiven älteren Handle und deren Recovery-Ergebnis fehlen. Die neue Regression sollte genau den oben ausgeführten Fall aufnehmen. Cache-Besitz und konkurrierende Generationen müssen bewusst geregelt werden: keine still geschlossene alte Verbindung mit weiter gültigem Persistence-Versprechen. Die Korrektur darf den alten Cache nicht wieder in die maßgebliche Datei-/Git-Authority einspielen.
+The new foreign-connection test in `tests/unit/crdt.spec.ts` checks the controller of the newly attached instance and then ends the foreign handle. A further change via this still active older handle and its recovery result are missing. The new regression should cover exactly the case executed above. Cache ownership and competing generations must be deliberately regulated: no silently closed old connection with a persistence promise that remains valid. The correction must not feed the old cache back into the authoritative file/Git authority.
 
-## Snapshot und Belege
+## Snapshot and evidence
 
-Alle **28 gebündelten Produktquelldateien** wurden vor und nach dem Bundlebau sowie nach dem Lauf gehasht: unverändert. Auch die erfassten y-indexeddb/lib0/yjs/fake-indexeddb-Abhängigkeiten blieben unverändert. Der Befund gilt exakt für diesen Zwischenstand; ein späterer Fable-Endstand erfordert gesonderten Abgleich.
+All **28 bundled product source files** were hashed before and after the bundle build as well as after the run: unchanged. The captured y-indexeddb/lib0/yjs/fake-indexeddb dependencies also remained unchanged. The finding applies exactly to this intermediate state; a later Fable final state requires a separate reconciliation.
 
-- Persistence-SHA256: `727cd5490975d45d8d25e2581290cff0555b19d00e17850256c5d7035c4242fd`
-- Ausgeführtes Bundle-SHA256: `cd343b7556f1b1a0f86a427b3432f86bd0f7a10c2a59a1ebbae5aed391057a95`
-- Ergebnis-SHA256: `35a1f9da3f9887f122551fa6a6236a44353d00c86adcad66a9aa9e6ef844a15c`
+- Persistence SHA-256: `727cd5490975d45d8d25e2581290cff0555b19d00e17850256c5d7035c4242fd`
+- Executed bundle SHA-256: `cd343b7556f1b1a0f86a427b3432f86bd0f7a10c2a59a1ebbae5aed391057a95`
+- Result SHA-256: `35a1f9da3f9887f122551fa6a6236a44353d00c86adcad66a9aa9e6ef844a15c`
 - Harness: `/tmp/sketchdraw-217-concurrency-probe/probe.ts`
-- Ergebnis: `/tmp/sketchdraw-217-concurrency-probe/result.json`
-- Vollständige Hashgrenze: `/tmp/sketchdraw-217-concurrency-probe/source-manifest.json`
-- Ausgeführtes Bundle bleibt lokal: `/tmp/sketchdraw-217-concurrency-probe/probe.cjs`
+- Result: `/tmp/sketchdraw-217-concurrency-probe/result.json`
+- Full hash limit: `/tmp/sketchdraw-217-concurrency-probe/source-manifest.json`
+- Executed bundle remains local: `/tmp/sketchdraw-217-concurrency-probe/probe.cjs`
 
-Keine endgültige #217-, native MCP-/Quit-, Neustart- oder Tenant-Abnahme aus diesem Teilauftrag.
+No final #217, native MCP/quit, restart or tenant acceptance from this partial assignment.

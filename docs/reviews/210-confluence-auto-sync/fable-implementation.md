@@ -1,126 +1,126 @@
-# #210 Confluence-Live-Sync – Umsetzungsbericht (Claude Code)
+# #210 Confluence live sync – implementation report (Claude Code)
 
-- Ticket: #210 (Bezug: #208 Live-Abnahme, #209 Codec-Verlust)
-- Ausführendes Werkzeug / Modell: Claude Code (Claude Agent SDK), `claude-fable-5-2`
-- Run-ID: mir nicht zugewiesen – bitte durch Codex im Ledger zuordnen
-- Basis: `main` 96c0039, Branch `codex/210-confluence-live-sync`, Stand: lokal, nicht committet
-- Zeit / Tokens / Kosten: nicht gemessen (unbekannt)
-- Status: implementiert und lokal mit Unit-Tests geprüft; **nicht** gegen einen echten Tenant, **nicht** in Electron und **nicht** im Browser ausgeführt (siehe „Nicht ausgeführt“). Kein Abschluss, keine Aussage über #208.
+- Ticket: #210 (reference: #208 live acceptance, #209 codec loss)
+- Executing tool / model: Claude Code (Claude Agent SDK), `claude-fable-5-2`
+- Run ID: not assigned to me – please assign in the ledger via Codex
+- Base: `main` 96c0039, branch `codex/210-confluence-live-sync`, state: local, not committed
+- Time / tokens / cost: not measured (unknown)
+- Status: implemented and checked locally with unit tests; **not** run against a real tenant, **not** in Electron and **not** in the browser (see "Not run"). Not closed, no statement about #208.
 
-## Ergebnis in Kürze
+## Summary
 
-Ein lokal gespeichertes Diagramm lässt sich im bestehenden Plugin-Dialog (Jira → „Diagramm live in Confluence“) ausdrücklich mit einer Confluence-Seite verknüpfen. Danach rendert die laufende Desktop-App nach jeder Änderung **alle** Diagrammseiten als PNG und veröffentlicht sie über das Atlassian-Plugin – ohne weiteres „Senden“:
+A locally saved diagram can be explicitly linked to a Confluence page in the existing plugin dialog (Jira → "Diagramm live in Confluence" (Diagram live in Confluence)). After that, the running desktop app renders **all** diagram pages as PNG after every change and publishes them via the Atlassian plugin – without any further „Senden“ (send) step:
 
-- lokale Änderungen (auch Undo, Code, Agenten) mit 3 s Sammelzeit,
-- Versionen, die über den vorhandenen Git-Watcher/Auto-Pull eintreffen, sobald sie geladen sind,
-- nach dem Öffnen des Diagramms einmal als Abgleich (Neustart-Fall).
+- local changes (including undo, code, agents) with a 3 s collection window,
+- versions arriving via the existing Git watcher/auto-pull, as soon as they are loaded,
+- once after opening the diagram as a reconciliation (restart case).
 
-Jede Diagrammseite ist ein eigener, versionierter Anhang mit festem Dateinamen. Die Seite selbst wird nur angefasst, um Bilder des Diagramms einzufügen oder zu entfernen; alles andere bleibt zeichengenau erhalten. Der alte manuelle „Senden“-Pfad schreibt nur noch, wenn die Seite dabei nichts verliert.
+Each diagram page is its own versioned attachment with a fixed file name. The page itself is only touched to insert or remove images of the diagram; everything else remains preserved character for character. The old manual „Senden“ (send) path only writes now if the page loses nothing in the process.
 
-## Architektur
+## Architecture
 
-| Teil | Datei | Aufgabe |
+| Part | File | Task |
 | --- | --- | --- |
-| Verwalteter Abschnitt | `src/domain/confluence-live.ts` | Findet eigene `<ac:image>`-Elemente über den Anhangsnamen und plant das kleinste Einfügen/Entfernen. Kein Parsen-und-Neuschreiben der Seite; unklares Markup → `unsafe`, es wird nicht geschrieben. |
-| Verlustprüfung | `src/domain/atlassian.ts` (`confluenceStorageLoss`) | Benennt, was der Annotation-Codec (#209) aus einer Seite entfernen würde. |
-| Verträge | `src/domain/plugins.ts` | `ConfluenceLiveLink` im Settings-Snapshot, `setConfluenceLiveLink`, `publishConfluenceLive` (beide optional in `PluginBridge`). |
-| Ausführung | `electron/plugin-service.ts` | Verknüpfung im Profil, serialisierte Veröffentlichung, Bindung an Datei/Diagramm/Profil/Site/Konto, Fehlerklassen, Verlustschutz für „Senden“. |
-| IPC | `electron/main.ts`, `electron/preload.ts` | Zwei neue Aktionen über den vorhandenen Plugin-Kanal. |
-| Rendering | `src/renderer/lib/confluence-live-image.ts` | Bestehender SVG-Export je Seite (ohne eingebettetes Dokument) auf weißem Blatt mit Titelzeile; PNG über Canvas. |
-| Steuerung | `src/renderer/state/confluence-live-sync.ts` | Sammeln, eine Veröffentlichung zur Zeit, Wiederholung mit Pausen, Kontextwechsel. |
-| Store | `src/renderer/state/whiteboard.ts`, `contract.ts` | Auslöser, Kontext (wer darf wann veröffentlichen), Status in `state.confluenceLive`. |
-| UI | `src/renderer/components/PluginSettings.vue`, `i18n/en.ts` | Verknüpfen, Status, „Jetzt synchronisieren“, Lösen, Hinweise. |
+| Managed section | `src/domain/confluence-live.ts` | Finds own `<ac:image>` elements via the attachment name and plans the smallest insertion/removal. No parse-and-rewrite of the page; unclear markup → `unsafe`, nothing is written. |
+| Loss check | `src/domain/atlassian.ts` (`confluenceStorageLoss`) | Names what the annotation codec (#209) would remove from a page. |
+| Contracts | `src/domain/plugins.ts` | `ConfluenceLiveLink` in the settings snapshot, `setConfluenceLiveLink`, `publishConfluenceLive` (both optional in `PluginBridge`). |
+| Execution | `electron/plugin-service.ts` | Link in the profile, serialised publication, binding to file/diagram/profile/site/account, error classes, loss protection for „Senden“ (send). |
+| IPC | `electron/main.ts`, `electron/preload.ts` | Two new actions over the existing plugin channel. |
+| Rendering | `src/renderer/lib/confluence-live-image.ts` | Existing SVG export per page (without embedded document) on a white sheet with a title line; PNG via canvas. |
+| Control | `src/renderer/state/confluence-live-sync.ts` | Collecting, one publication at a time, retry with pauses, context changes. |
+| Store | `src/renderer/state/whiteboard.ts`, `contract.ts` | Triggers, context (who may publish when), status in `state.confluenceLive`. |
+| UI | `src/renderer/components/PluginSettings.vue`, `i18n/en.ts` | Link, status, "Jetzt synchronisieren" (Sync now), unlink, notes. |
 
-### Ablauf einer Veröffentlichung (Hauptprozess)
+### Flow of a publication (main process)
 
-1. Seite lesen (`GET /wiki/api/v2/pages/{id}?body-format=storage`).
-2. Je Diagrammseite: Anhang per Name suchen (`GET …/pages/{id}/attachments?filename=`). Der hochgeladene Inhalt trägt seinen SHA-256 im Versionskommentar; stimmt er, wird nichts hochgeladen. Sonst `PUT /wiki/rest/api/content/{id}/child/attachment` (multipart, `X-Atlassian-Token: nocheck`, `minorEdit=true`) → neue Version desselben Anhangs.
-3. Nur wenn die Seite nicht genau die Seiten des Diagramms zeigt: Ruhefenster (1,5 s), Seite erneut lesen, **Text und Version müssen unverändert sein**, dann `PUT /wiki/api/v2/pages/{id}` (`status: current`, Version N+1), danach lesen und prüfen, dass die Bilder ankamen.
-4. Erst dann `synced`. Ergebnis wird im Profil vermerkt (nur wenn tatsächlich etwas übertragen wurde).
+1. Read the page (`GET /wiki/api/v2/pages/{id}?body-format=storage`).
+2. For each diagram page: look up the attachment by name (`GET …/pages/{id}/attachments?filename=`). The uploaded content carries its SHA-256 in the version comment; if it matches, nothing is uploaded. Otherwise `PUT /wiki/rest/api/content/{id}/child/attachment` (multipart, `X-Atlassian-Token: nocheck`, `minorEdit=true`) → new version of the same attachment.
+3. Only if the page does not show exactly the diagram's pages: quiet window (1.5 s), read the page again, **text and version must be unchanged**, then `PUT /wiki/api/v2/pages/{id}` (`status: current`, version N+1), then read again and check that the images arrived.
+4. Only then `synced`. The result is recorded in the profile (only if something was actually transferred).
 
-Dateinamen: `sketchdraw-<12 Hex aus Diagramm-ID>-<12 Hex aus Seiten-ID>.png`. Zwei Geräte mit derselben Verknüpfung treffen dieselben Anhänge; der Inhalts-Hash wird aus dem SVG gebildet und ist geräteunabhängig.
+File names: `sketchdraw-<12 hex from diagram ID>-<12 hex from page ID>.png`. Two devices with the same link meet the same attachments; the content hash is formed from the SVG and is device-independent.
 
-### Autorität und Abbruch
+### Authority and abort
 
-- Die Verknüpfung liegt **nur** im aktiven Profil (`plugins.json` in den App-Daten), mit kanonischem Dateipfad, Diagramm-ID, Site-URL und Seiten-ID. Nichts davon steht im Diagramm. Eine kopierte Profilvorlage erbt keine Verknüpfungen; die alte Ordner-Konfigurationsdatei kann keine einschleusen.
-- Jede Anfrage einer laufenden Veröffentlichung prüft vor dem Absenden und nach jeder Wartezeit: Projekt-Generation, aktives Profil, aktives Dokument, Plugin aktiv, Site-URL, Konto (E-Mail und Token-Eintrag), Verknüpfung unverändert, Dienst nicht beendet. Sonst `cancelled`, ohne weitere Anfrage.
-- Renderer: Gast/Raum, ungespeichert, anderes Diagramm unter demselben Dateinamen, andere Site, deaktiviertes Plugin, wartende externe Änderung, Speicherkonflikt und laufende Dokumentwechsel veröffentlichen nicht. Ein Ergebnis aus altem Kontext wird verworfen.
-- Es wandern ausschließlich PNG-Bytes (Signatur und Größe geprüft, max. 10 MB, max. 100 Seiten). Kein SVG, kein eingebettetes Dokument, keine Kommentare/Aufgaben.
+- The link is stored **only** in the active profile (`plugins.json` in the app data), with canonical file path, diagram ID, site URL and page ID. None of this is stored in the diagram. A copied profile template does not inherit links; the old folder configuration file cannot introduce any.
+- Every request of a running publication checks before sending and after every wait: project generation, active profile, active document, plugin active, site URL, account (email and token entry), link unchanged, service not terminated. Otherwise `cancelled`, without any further request.
+- Renderer: guest/room, unsaved, other diagram under the same file name, other site, disabled plugin, pending external change, save conflict and running document changes do not publish. A result from an old context is discarded.
+- Only PNG bytes travel (signature and size checked, max. 10 MB, max. 100 pages). No SVG, no embedded document, no comments/tasks.
 
-### Wiederholung
+### Retry
 
-`retry` (Netz, 409, 429, 5xx, Seite wird bearbeitet, Antwort verloren) → 5 s, 15 s, 45 s, 2 min, 5 min, dann Stopp mit Fehlerstatus. Neu gestartet wird durch die nächste Änderung, „Jetzt synchronisieren“ oder das `online`-Ereignis. `failed` (401/403/404, fremdes Diagramm, unlesbares Markup) wiederholt nicht von selbst; weitere Bearbeitungen fragen höchstens einmal pro Minute erneut an. Verlorene Antworten werden nicht blind wiederholt: der nächste Lauf liest zuerst den Zustand in Confluence.
+`retry` (network, 409, 429, 5xx, page is being edited, response lost) → 5 s, 15 s, 45 s, 2 min, 5 min, then stop with error status. Restarted by the next change, "Jetzt synchronisieren" (Sync now) or the `online` event. `failed` (401/403/404, foreign diagram, unreadable markup) does not retry by itself; further edits ask again at most once per minute. Lost responses are not retried blindly: the next run reads the state in Confluence first.
 
-## Recherche Atlassian
+## Atlassian research
 
-- Live Docs laufen über Pages v2; Inhalt kann sich innerhalb einer Version ändern (Ankündigung, von Codex vorgegeben; von mir gegengelesen).
-- CONFCLOUD-83848: Updates mit Draft-Status erzeugen keine Version → hier wird nur `status: current` geschrieben.
-- Anhänge: v1 „Create or update attachment“ legt bei vorhandenem Namen eine neue Version an und verlangt `X-Atlassian-Token: nocheck` (offizielle v1-Dokumentation).
-- **Nicht belegt:** ob eine offene Live-Doc-Ansicht nach einer neuen Anhangsversion das neue Bild ohne Seitenänderung zeigt. Berichte dazu widersprechen sich (ein Entwicklerbericht: neue Bytes erscheinen; CONFCLOUD-71173: Vorschau kann nach API-Upload brechen). Siehe Bedenken B1.
+- Live Docs run via Pages v2; content can change within a version (announcement, given by Codex; read back by me).
+- CONFCLOUD-83848: updates with draft status do not create a version → here only `status: current` is written.
+- Attachments: v1 "Create or update attachment" creates a new version if the name already exists and requires `X-Atlassian-Token: nocheck` (official v1 documentation).
+- **Not proven:** whether an open Live Doc view shows the new image after a new attachment version without a page change. Reports contradict each other (one developer report: new bytes appear; CONFCLOUD-71173: preview can break after an API upload). See concern B1.
 
-Quellen: https://community.developer.atlassian.com/t/please-test-update-your-confluence-cloud-apps-to-function-in-live-docs-by-may-30-2025/89849 · https://jira.atlassian.com/browse/CONFCLOUD-83848 · https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/ · https://community.developer.atlassian.com/t/uploading-a-new-version-of-an-attachment-breaks-the-image-preview/46980 · https://github.com/178inaba/atlio/issues/111
+Sources: https://community.developer.atlassian.com/t/please-test-update-your-confluence-cloud-apps-to-function-in-live-docs-by-may-30-2025/89849 · https://jira.atlassian.com/browse/CONFCLOUD-83848 · https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/ · https://community.developer.atlassian.com/t/uploading-a-new-version-of-an-attachment-breaks-the-image-preview/46980 · https://github.com/178inaba/atlio/issues/111
 
-## Bedenken
+## Concerns
 
-| Nr. | Fehlerfall | Auswirkung | Stand / Alternative | Vorgeschlagene Prüfung |
+| No. | Failure case | Impact | Status / alternative | Proposed check |
 | --- | --- | --- | --- | --- |
-| B1 | Die Seite zeigt nach einer neuen Anhangsversion weiter das alte Bild (festgehaltene Version `ri:version-at-save`/Media-ID oder Cache des Live-Editors). | Das eigentliche Nutzerziel wäre trotz `synced` nicht sichtbar. | **Offen, nur am Tenant klärbar.** Alternative: nach jedem Upload das eigene Bild-Element neu schreiben (dann wieder Seitenänderung je Bearbeitung, siehe B2) – bewusst nicht gebaut, solange das Verhalten unbekannt ist. | Tenant: Diagramm ändern, Seite neu laden **und** eine offene Live-Doc-Sitzung beobachten; `storage`-Body auf `ri:version-at-save` prüfen. |
-| B2 | Jemand tippt genau zwischen letztem Lesen und `PUT` der Seite. | Diese Eingabe kann verloren gehen; die REST-API bietet dafür keinen Schutz. | Gemindert: Seitenänderung nur beim Einrichten und bei hinzugefügten/entfernten Diagrammseiten; Ruhefenster, Vollvergleich des Textes, Versionsprüfung, 409 → Wiederholung. Restrisiko bleibt (Größenordnung eine Anfragelaufzeit). Alternative: Abschnitt nie automatisch einfügen, Nutzer platziert das Bild einmal selbst. | Tenant: während des Verknüpfens im Live Doc tippen; erwartet „wird gerade bearbeitet“ und kein Verlust. |
-| B3 | Confluence akzeptiert das Markup nicht oder benennt den Anhang um (`<ac:image ac:align ac:layout ac:alt ac:width><ri:attachment ri:filename/></ac:image>` auf Blockebene). | Einrichten endet mit Wiederholung/Fehler statt Bild. | Annahme aus dem Storage-Format, nicht am Tenant geprüft. | Tenant: Erstveröffentlichung auf der leeren Seite 164037, danach Body lesen. |
-| B4 | v2-Anhangsliste liefert keinen Kommentar oder ignoriert `filename`. | Kein Erkennen des eigenen Uploads über den Hash. | Rückfall eingebaut: im Profil vermerkte Version je Datei; im schlechtesten Fall eine zusätzliche Version pro Anlass, keine Schleife. | Tenant: zweimal ohne Änderung „Jetzt synchronisieren“ → keine neue Anhangsversion. |
-| B5 | Veröffentlicht wird der bestätigte Arbeitsstand, auch wenn er noch nicht gespeichert ist. | Confluence kann kurz weiter sein als Datei/Git; nach dem nächsten Öffnen gleicht sich das an. | Entspricht „nach lokalen Änderungen“. Alternative: erst beim Speichern veröffentlichen – Produktentscheidung. | Entscheidung im Ticket. |
-| B6 | Gelöschte Diagrammseite. | Bild verschwindet von der Seite, der Anhang bleibt in der Anhangsliste. | Bewusst kein automatisches Löschen fremd sichtbarer Daten. | – |
-| B7 | SVG wird als Bild gerastert und kann die App-Schriften nicht laden. | Textumbruch kann leicht vom Canvas abweichen. | Wie beim bestehenden SVG-Export (`FONT_RENDERING_DEPENDENT`). PNG max. 4096 px Kantenlänge, 2× Dichte. | Sichtprüfung der AWS-Referenz. |
-| B8 | Verknüpfung hängt am Dateipfad. | Nach Verschieben oder „Speichern unter“ ist neu zu verknüpfen; jedes Gerät verknüpft selbst. | Gewollt (kein stilles Senden für Kopien oder fremde Geräte). | – |
-| B9 | Der Verlustschutz für „Senden“ ist streng. | Die meisten echten Seiten (Fett, Links, Tabellen, Bilder, auch der Diagrammabschnitt) lassen sich nicht mehr überschreiben. | Gewollt; **#209 ist damit nicht gelöst**, nur entschärft. Neuer Metadaten-Schlüssel `sketchdraw.atlassian.pageBodyHash`; ältere Elemente ohne Hash werden über Version und aktuelle Seite geprüft. | – |
-| B10 | Zwei App-Instanzen (kein Single-Instance-Lock). | Eine Veröffentlichung der einen ändert `plugins.json`; die andere meldet danach „extern geändert“ (#181) und sperrt Einstellungen bis zum Neustart. | Gemindert: geschrieben wird nur, wenn wirklich etwas übertragen wurde. Alternative: Sync-Vermerke in eigener Datei. | Zwei Instanzen, eine veröffentlicht. |
-| B11 | Bei aktiver Verknüpfung wird je Dokument-Snapshot ein Fingerabdruck (`JSON.stringify` von Titel, Seiten, Elementen) gebildet. | Mehraufwand bei sehr großen Diagrammen, auch durch den 5-s-Jira-Abgleich. | Verhindert dafür jedes unnötige Rendern. | Messung an großem Diagramm. |
-| B12 | Der Sync-Status ist nur im Plugin-Dialog sichtbar. | Ein Dauerfehler fällt außerhalb des Dialogs nicht auf. | Bewusst keine Dauer-Notices; Vorschlag: Statuspunkt in der Dokumentkarte (eigenes `ui`-Ticket). | – |
+| B1 | The page keeps showing the old image after a new attachment version (retained version `ri:version-at-save`/media ID or cache of the live editor). | The actual user goal would not be visible despite `synced`. | **Open, can only be clarified on the tenant.** Alternative: after each upload rewrite the own image element (then a page change again per edit, see B2) – deliberately not built while the behaviour is unknown. | Tenant: change diagram, reload page **and** observe an open Live Doc session; check the `storage` body for `ri:version-at-save`. |
+| B2 | Someone types exactly between the last read and the `PUT` of the page. | That input can be lost; the REST API offers no protection for it. | Mitigated: page change only when setting up and when diagram pages are added/removed; quiet window, full text comparison, version check, 409 → retry. Residual risk remains (order of magnitude one request duration). Alternative: never insert the section automatically; the user places the image once themselves. | Tenant: type in the Live Doc while linking; expected „wird gerade bearbeitet“ (is currently being edited) and no loss. |
+| B3 | Confluence does not accept the markup or renames the attachment (`<ac:image ac:align ac:layout ac:alt ac:width><ri:attachment ri:filename/></ac:image>` at block level). | Setup ends with retry/error instead of an image. | Assumption from the storage format, not checked on the tenant. | Tenant: first publication on the empty page 164037, then read the body. |
+| B4 | The v2 attachment list returns no comment or ignores `filename`. | No recognition of the own upload via the hash. | Fallback built in: version recorded in the profile per file; in the worst case one additional version per occasion, no loop. | Tenant: "Jetzt synchronisieren" (Sync now) twice without change → no new attachment version. |
+| B5 | The confirmed working state is published, even if it is not yet saved. | Confluence can be briefly ahead of file/Git; this resolves itself on the next opening. | Corresponds to "after local changes". Alternative: publish only on saving – product decision. | Decision in the ticket. |
+| B6 | Deleted diagram page. | Image disappears from the page; the attachment remains in the attachment list. | Deliberately no automatic deletion of foreign visible data. | – |
+| B7 | SVG is rasterised as an image and cannot load the app fonts. | Text wrapping can deviate slightly from the canvas. | As with the existing SVG export (`FONT_RENDERING_DEPENDENT`). PNG max. 4096 px edge length, 2× density. | Visual check of the AWS reference. |
+| B8 | Link depends on the file path. | After moving or "Save as" the link must be re-established; each device links itself. | Intended (no silent sending for copies or foreign devices). | – |
+| B9 | The loss protection for „Senden“ (send) is strict. | Most real pages (bold, links, tables, images, also the diagram section) can no longer be overwritten. | Intended; **#209 is thereby not solved, only mitigated.** New metadata key `sketchdraw.atlassian.pageBodyHash`; older elements without hash are checked via version and current page. | – |
+| B10 | Two app instances (no single-instance lock). | One publication of one changes `plugins.json`; the other then reports "extern geändert" (changed externally) (#181) and locks settings until restart. | Mitigated: writing happens only if something was really transferred. Alternative: sync notes in a separate file. | Two instances, one publishes. |
+| B11 | With an active link, a fingerprint (`JSON.stringify` of title, pages, elements) is formed per document snapshot. | Additional cost for very large diagrams, also through the 5-s Jira check. | Prevents any unnecessary rendering. | Measurement on a large diagram. |
+| B12 | The sync status is only visible in the plugin dialog. | A persistent error does not stand out outside the dialog. | Deliberately no permanent notices; suggestion: status point in the document card (own `ui` ticket). | – |
 
-## Prüfungen
+## Checks
 
-Umgebung: macOS (Darwin 23.6), Vitest 5.0.5, Arbeitsstand wie oben.
+Environment: macOS (Darwin 23.6), Vitest 5.0.5, working state as above.
 
-| Prüfung | Befehl | Ergebnis |
+| Check | Command | Result |
 | --- | --- | --- |
-| Typprüfung (4 Projekte) | `npm run typecheck` | bestanden |
-| Gesamte Unit-Suite | `npx vitest run --config vitest.config.ts` | bestanden: 118 Dateien, 1198 Tests |
-| Neue Tests einzeln | `npx vitest run tests/unit/domain/confluence-live.spec.ts tests/unit/confluence-live-service.spec.ts tests/unit/renderer/confluence-live-image.spec.ts tests/unit/renderer/confluence-live-store.spec.ts` | bestanden: 9 + 19 + 3 + 16 |
-| Gegenprobe | Auslöser im Store bzw. Job-Prüfung im Dienst vorübergehend entfernt | 11 Tests schlugen wie erwartet fehl; Änderung zurückgenommen |
-| AWS-Referenz aus #208 | Einmal-Test: `aws-bedrock-agentcore.sketchdraw.json` seitenweise gerendert und mit dem strengen XML-Parser gelesen | bestanden; Testdatei wieder entfernt |
-| i18n | `npx vitest run tests/unit/renderer/i18n-coverage.spec.ts` | bestanden |
+| Type check (4 projects) | `npm run typecheck` | passed |
+| Entire unit suite | `npx vitest run --config vitest.config.ts` | passed: 118 files, 1198 tests |
+| New tests individually | `npx vitest run tests/unit/domain/confluence-live.spec.ts tests/unit/confluence-live-service.spec.ts tests/unit/renderer/confluence-live-image.spec.ts tests/unit/renderer/confluence-live-store.spec.ts` | passed: 9 + 19 + 3 + 16 |
+| Counter-check | Trigger in the store or job check in the service temporarily removed | 11 tests failed as expected; change reverted |
+| AWS reference from #208 | One-off test: `aws-bedrock-agentcore.sketchdraw.json` rendered page by page and read with the strict XML parser | passed; test file removed again |
+| i18n | `npx vitest run tests/unit/renderer/i18n-coverage.spec.ts` | passed |
 
-Abgedeckt (Auswahl): lokale Änderung → neues gerendertes Bild; Git-Reload → neues Bild; ungespeicherte Arbeit + externe Änderung → Pause, kein Überschreiben; mehrere Seiten, hinzugefügte/entfernte Seiten; Verknüpfung übersteht Neustart; Fremdinhalt zeichengenau erhalten (inkl. CDATA-Attrappe, verschobene/skalierte Bilder); gleichzeitige Bearbeitung (Text ändert sich ohne Version, 409); verlorene Antworten bei Upload und Seitenänderung ohne Doppelversion; 401/404/429/503/Netz; Profil-, Dokument-, Konto-, Site-Wechsel und Deaktivieren während einer laufenden Veröffentlichung; Gast, ungespeichert, fremdes Diagramm; nur PNG; echter HTTP-Durchlauf gegen lokalen Server (Multipart, Header, JSON).
+Covered (selection): local change → new rendered image; Git reload → new image; unsaved work + external change → pause, no overwriting; multiple pages, added/removed pages; link survives restart; foreign content preserved character for character (including a CDATA dummy, moved/scaled images); concurrent editing (text changes without version, 409); lost responses on upload and page change without double version; 401/404/429/503/network; profile, document, account, site change and deactivation during a running publication; guest, unsaved, foreign diagram; PNG only; real HTTP run against a local server (multipart, headers, JSON).
 
-### Nicht ausgeführt
+### Not run
 
-- **Echter Tenant** (bei Codex): kein einziger Aufruf gegen Atlassian.
-- **`tests/ui/confluence-live.spec.ts`** (neu, Playwright): geschrieben, **nie gestartet** – Playwright war in dieser Sitzung gesperrt. Er ist der einzige Test für das echte Rastern im Fenster (`rasterizeSvgToPng`) und die Dialogbedienung; in den Unit-Tests ist das Rastern ersetzt. Bitte als ungeprüft behandeln.
-- **Electron**: kein Lauf. Ungeprüft bleibt damit die Übergabe der PNG-Bytes (`Uint8Array`) durch contextBridge/IPC. `npm run test:electron` baut zudem nach `dist*`; ich habe das wegen der laufenden App nicht angestoßen. Kein neuer Electron-Test.
-- Höhen-/Layoutmessung im Browser, Dark-Theme-Sichtprüfung, axe für den neuen Abschnitt.
-- Der Neustart über das `online`-Ereignis des Fensters ist implementiert, hat aber keinen Test.
-- `node --test tests/unit/*.test.mjs`, Python-Graphify-Tests, `tools/graphify-update.py`/`graphify-links.py` (nicht mein Bereich bzw. gesperrt).
-- GitHub: `gh` war gesperrt. Ich konnte Issue #210 **nicht lesen** und habe nach dem Auftragstext und `agent-state/tasks/210-confluence-live-sync.md` gearbeitet; nichts kommentiert, kein Label gesetzt.
+- **Real tenant** (at Codex): not a single call against Atlassian.
+- **`tests/ui/confluence-live.spec.ts`** (new, Playwright): written, **never started** – Playwright was blocked in this session. It is the only test for the real rasterisation in the window (`rasterizeSvgToPng`) and for operating the dialog; in the unit tests the rasterisation is replaced. Please treat as unverified.
+- **Electron**: no run. Unverified therefore is the handover of the PNG bytes (`Uint8Array`) via contextBridge/IPC. `npm run test:electron` also builds into `dist*`; I did not trigger this because of the running app. No new Electron test.
+- Height/layout measurement in the browser, dark-theme visual check, axe for the new section.
+- The restart via the window's `online` event is implemented but has no test.
+- `node --test tests/unit/*.test.mjs`, Python Graphify tests, `tools/graphify-update.py`/`graphify-links.py` (not my area or blocked).
+- GitHub: `gh` was blocked. I could **not read** issue #210 and worked from the task text and `agent-state/tasks/210-confluence-live-sync.md`; nothing commented, no label set.
 
-## Geänderte Dateien
+## Changed files
 
-Geändert: `electron/main.ts`, `electron/plugin-service.ts`, `electron/preload.ts`, `src/domain/atlassian.ts`, `src/domain/index.ts`, `src/domain/plugins.ts`, `src/renderer/components/PluginSettings.vue`, `src/renderer/i18n/en.ts`, `src/renderer/state/contract.ts`, `src/renderer/state/whiteboard.ts`
+Changed: `electron/main.ts`, `electron/plugin-service.ts`, `electron/preload.ts`, `src/domain/atlassian.ts`, `src/domain/index.ts`, `src/domain/plugins.ts`, `src/renderer/components/PluginSettings.vue`, `src/renderer/i18n/en.ts`, `src/renderer/state/contract.ts`, `src/renderer/state/whiteboard.ts`
 
-Neu: `src/domain/confluence-live.ts`, `src/renderer/lib/confluence-live-image.ts`, `src/renderer/state/confluence-live-sync.ts`, `tests/unit/domain/confluence-live.spec.ts`, `tests/unit/confluence-live-service.spec.ts`, `tests/unit/renderer/confluence-live-image.spec.ts`, `tests/unit/renderer/confluence-live-store.spec.ts`, `tests/ui/confluence-live.spec.ts`, dieser Bericht.
+New: `src/domain/confluence-live.ts`, `src/renderer/lib/confluence-live-image.ts`, `src/renderer/state/confluence-live-sync.ts`, `tests/unit/domain/confluence-live.spec.ts`, `tests/unit/confluence-live-service.spec.ts`, `tests/unit/renderer/confluence-live-image.spec.ts`, `tests/unit/renderer/confluence-live-store.spec.ts`, `tests/ui/confluence-live.spec.ts`, this report.
 
-Nicht angefasst: `agent-state/work-ledger.json`, `docs/concerns.md`, `graphify-out/`, Abhängigkeiten, Zugangsdaten. Keine Commits.
+Not touched: `agent-state/work-ledger.json`, `docs/concerns.md`, `graphify-out/`, dependencies, credentials. No commits.
 
-## Verhaltensänderungen an Bestehendem
+## Behaviour changes to existing functionality
 
-- `updateConfluencePage` liest die Seite vor dem Schreiben und verweigert bei geänderter Seite oder drohendem Verlust (vorher: blindes Überschreiben).
-- `getConfluencePage` liefert zusätzlich `bodyHash`; eingebundene Seiten merken ihn sich in den Element-Metadaten.
-- Fehler der Atlassian-Anfragen sind intern eine eigene Klasse mit Statuscode; der Text ist unverändert.
-- Leertext der Confluence-Suche im Dialog umformuliert; Suchtreffer haben zwei Aktionen („Live verknüpfen“, „Einbinden“).
+- `updateConfluencePage` reads the page before writing and refuses if the page has changed or loss is imminent (previously: blind overwriting).
+- `getConfluencePage` additionally returns `bodyHash`; linked pages store it in the element metadata.
+- Errors of the Atlassian requests are internally a separate class with status code; the text is unchanged.
+- Empty text of the Confluence search in the dialog reworded; search hits have two actions ("Live verknüpfen" (Link live), "Einbinden" (Embed)).
 
-## Nächste Schritte
+## Next steps
 
-1. Codex: `npm run test:ui -- tests/ui/confluence-live.spec.ts` ausführen und Ergebnis ins Ticket; bei Fehlschlag zurück an Claude Code.
-2. Codex: Tenant-Abnahme an Seite 164037 in dieser Reihenfolge – Verknüpfen (B3), Änderung sichtbar (B1), ohne Änderung keine neue Version (B4), Tippen während des Einrichtens (B2), Git-Pull mit sauberem und mit ungespeichertem Stand, Neustart.
-3. Je nach B1: Entscheidung, ob das Bild-Element nach einem Upload neu geschrieben werden muss.
-4. Bedenken B1–B12 nach `docs/concerns.md`; Produktentscheidung zu B5.
-5. Ledger, Graphify, Issue-Kommentar und Statuslabel durch Codex.
+1. Codex: run `npm run test:ui -- tests/ui/confluence-live.spec.ts` and record the result in the ticket; on failure back to Claude Code.
+2. Codex: tenant acceptance on page 164037 in this order – link (B3), change visible (B1), without change no new version (B4), typing during setup (B2), Git pull with a clean and with an unsaved state, restart.
+3. Depending on B1: decision whether the image element must be rewritten after an upload.
+4. Concerns B1–B12 into `docs/concerns.md`; product decision on B5.
+5. Ledger, Graphify, issue comment and status label by Codex.

@@ -1,91 +1,91 @@
-# #210: Untersuchung des vermeintlichen Live-Hängers (abgebrochen)
+# #210: Investigation of the Supposed Live Hang (aborted)
 
 - Ticket: J-ARTS/de.sketchdraw.io#210
 - Worktree: `/Users/jeremyteichmann/.codex/worktrees/210-confluence-integration/de.sketchdraw.io`
-- Werkzeug / Modell: Claude Code, Claude Fable 5.2 (`claude-fable-5-2`)
-- Datum: 16.11.2026
-- Zeit, Tokens, Kosten: nicht gemessen, unbekannt (der Lauf wurde von Root per SIGINT unterbrochen)
+- Tool / model: Claude Code, Claude Fable 5.2 (`claude-fable-5-2`)
+- Date: 16.11.2026
+- Time, tokens, cost: not measured, unknown (the run was interrupted by Root via SIGINT)
 
-## Ergebnis
+## Result
 
-Es gibt keinen reproduzierten Hänger und keine Korrektur. Laut Root war die Anzeige „Diagramm wird nach Confluence übertragen …" ein veralteter Screenshot- bzw. Accessibility-Stand; die erste Veröffentlichung war um 08:43 Ortszeit bereits bestätigt. Ich schreibe dem Renderer, einem Timeout oder dem Tenant deshalb nichts zu.
+There is no reproduced hang and no correction. According to Root, the display "Diagramm wird nach Confluence übertragen …" (Diagram is being transferred to Confluence …) was an outdated screenshot or accessibility state; the first publication had already been confirmed at 08:43 local time. I therefore do not attribute anything to the renderer, a timeout or the tenant.
 
-Ich habe in diesem Lauf **keine Produkt-, Test- oder Konfigurationsdatei im Worktree geändert**. Die einzige neue Datei im Worktree ist dieser Bericht. Die Stände der fünf geprüften Läufe sind unberührt.
+In this run I did **not change any product, test or configuration file in the worktree**. The only new file in the worktree is this report. The states of the five examined runs are untouched.
 
-## Was ich tatsächlich getan habe
+## What I actually did
 
-**Gelesen (ohne Änderung):**
+**Read (without changes):**
 
 - `src/renderer/lib/confluence-live-image.ts`, `src/renderer/state/confluence-live-sync.ts`, `src/domain/confluence-live.ts`
-- `electron/plugin-service.ts` (Zeilen 392–890 und 1020–1340), Diff von `electron/main.ts` und `electron/preload.ts`
-- `docs/reviews/210-confluence-auto-sync/live-git-fixture.json`, `integrated-live-build.json`, `docs/reviews/208-confluence-live/result.json`, Anfang der Referenz-SVG und der Referenzzeichnung
+- `electron/plugin-service.ts` (lines 392–890 and 1020–1340), diff of `electron/main.ts` and `electron/preload.ts`
+- `docs/reviews/210-confluence-auto-sync/live-git-fixture.json`, `integrated-live-build.json`, `docs/reviews/208-confluence-live/result.json`, beginning of the reference SVG and the reference drawing
 
-**Ein isolierter Lauf im Browser** (Chromium headless über Playwright, eigener Dev-Server des Worktrees auf Port 5184, erfundene Desktop-Bridge, kein Electron, kein Profil, kein Netz nach außen):
+**One isolated run in the browser** (headless Chromium via Playwright, the worktree's own dev server on port 5184, an invented desktop bridge, no Electron, no profile, no outbound network):
 
 ```
 npm run test:ui -- --config /tmp/sketchdraw-210-fable-pw/hang.config.mts
 ```
 
-Ergebnis: 2 von 2 bestanden (7,0 s). Die exakte AWS-Referenzzeichnung wurde über den echten Store-Pfad geöffnet, verknüpft, gerendert und an die erfundene Bridge übergeben.
+Result: 2 of 2 passed (7.0 s). The exact AWS reference drawing was opened via the real store path, linked, rendered and handed to the invented bridge.
 
-| Messpunkt (ms nach Seitenstart) | Seite 1 `page:architecture` | Seite 2 `page:live-doc` |
+| Measurement point (ms after page start) | Page 1 `page:architecture` | Page 2 `page:live-doc` |
 | --- | --- | --- |
-| SVG als Bild gesetzt | 3533 (32 924 Zeichen) | 3596 (9 620 Zeichen) |
-| Bild geladen | 3566 | 3848 |
-| PNG fertig | 3596 | 3874 |
-| Größe in CSS-Pixeln | 1601 × 1304 | 1281 × 1803 |
-| PNG in Gerätepixeln | 3202 × 2608 | 2562 × 3606 |
-| PNG-Bytes | 571 969 | 774 755 |
+| SVG set as image | 3533 (32,924 characters) | 3596 (9,620 characters) |
+| Image loaded | 3566 | 3848 |
+| PNG finished | 3596 | 3874 |
+| Size in CSS pixels | 1601 × 1304 | 1281 × 1803 |
+| PNG in device pixels | 3202 × 2608 | 2562 × 3606 |
+| PNG bytes | 571,969 | 774,755 |
 
-Übergabe an die Bridge bei 3874 ms, Antwort bei 3908 ms. Beide PNGs ließen sich im Browser dekodieren; Status danach „Diagramm in Confluence aktualisiert.", keine Seitenfehler. Das Rendern beider Seiten dauerte zusammen rund 0,35 s.
+Handover to the bridge at 3874 ms, response at 3908 ms. Both PNGs could be decoded in the browser; status afterwards "Diagramm in Confluence aktualisiert." (Diagram updated in Confluence.), no page errors. Rendering both pages together took about 0.35 s.
 
-**Fixture, wie vom Lauf gemessen:** `docs/reviews/208-confluence-live/aws-bedrock-agentcore.sketchdraw.json`, SHA-256 `bdf3038570b04d6b0141faa0bf2405238f2d24ff3923c0754eef1c10f62cc888`, 53 000 Bytes, Dokument `document:aws-bedrock-agentcore-live-doc-208`. Seite 1 hat 60 Elemente (13 Rechtecke, 14 Verbinder, 33 Texte), Seite 2 hat 2 (1 Text, 1 Annotation); keine Assets. Die Datei wurde nur gelesen.
+**Fixture, as measured by the run:** `docs/reviews/208-confluence-live/aws-bedrock-agentcore.sketchdraw.json`, SHA-256 `bdf3038570b04d6b0141faa0bf2405238f2d24ff3923c0754eef1c10f62cc888`, 53,000 bytes, document `document:aws-bedrock-agentcore-live-doc-208`. Page 1 has 60 elements (13 rectangles, 14 connectors, 33 texts), page 2 has 2 (1 text, 1 annotation); no assets. The file was only read.
 
-## Was dieser Lauf nicht belegt
+## What this run does not prove
 
-- Er lief in Chromium headless, nicht in Electron und nicht im gepackten Build.
-- Ein verdecktes oder verstecktes Fenster habe ich nicht nachgestellt.
-- Der Hauptprozess, echtes HTTP und der Tenant waren nicht beteiligt.
-- Im Skript stehen zwei Schalter zum künstlichen Verschlucken der Bild- bzw. `toBlob`-Rückmeldung (`dropImageEvents`, `dropToBlob`). Sie wurden nie ausgeführt; es gibt dazu kein Ergebnis.
+- It ran in headless Chromium, not in Electron and not in the packaged build.
+- I did not reproduce a hidden or concealed window.
+- The main process, real HTTP and the tenant were not involved.
+- The script contains two switches for artificially swallowing the image or `toBlob` callback (`dropImageEvents`, `dropToBlob`). They were never executed; there is no result for them.
 
-## Beobachtungen aus dem Lesen (keine reproduzierten Fehler, keine Änderung)
+## Observations from reading (no reproduced errors, no change)
 
-Diese Punkte bestätigen den unabhängigen Lesebefund. Ich habe keinen davon als Fehlverhalten beobachtet.
+These points confirm the independent reading finding. I did not observe any of them as misbehavior.
 
-1. **Keine Frist im Rasterizer:** `rasterizeSvgToPng` wartet ohne Zeitgrenze auf `image.onload`/`onerror` und auf den `canvas.toBlob`-Rückruf. Bleibt einer aus, bleibt der Lauf in „syncing", und „Jetzt synchronisieren" ist in diesem Zustand deaktiviert.
-2. **Ein Status für zwei Phasen:** Der Scheduler setzt „syncing" vor dem Rendern und behält es bis zur Antwort des Hauptprozesses. Die Oberfläche zeigt nicht, welche Phase läuft.
-3. **Keine Gesamtfrist im Hauptprozess:** Jede Anfrage ist einzeln begrenzt (20 s, Uploads 60 s, über `AbortSignal` am `fetch`). Die Summe eines Laufs mit zwei neuen Bildern kann mehrere Minuten betragen.
-4. **Keinen unbegrenzten Wartepunkt gefunden** in `publishConfluenceLive`/`runLivePublish`, in der Warteschlange `liveQueue` oder im IPC-Pfad; jeder gelesene Pfad endet mit einem Ergebnis. Das ist eine Leseaussage, kein Testnachweis.
+1. **No deadline in the rasterizer:** `rasterizeSvgToPng` waits without time limit for `image.onload`/`onerror` and for the `canvas.toBlob` callback. If one of them never arrives, the run stays in "syncing", and "Jetzt synchronisieren" (Synchronize now) is disabled in this state.
+2. **One status for two phases:** The scheduler sets "syncing" before rendering and keeps it until the response from the main process. The interface does not show which phase is running.
+3. **No overall deadline in the main process:** Each request is individually limited (20 s, uploads 60 s, via `AbortSignal` on the `fetch`). The total of a run with two new images can take several minutes.
+4. **No unlimited wait point found** in `publishConfluenceLive`/`runLivePublish`, in the `liveQueue` or in the IPC path; every path read ends with a result. This is a statement from reading, not a test proof.
 
-Ob daraus eine Änderung folgen soll, entscheidet Root.
+Whether a change should follow from this is Root's decision.
 
-## Dateien
+## Files
 
-**Im Worktree neu:** nur `docs/reviews/210-confluence-auto-sync/fable-live-hang.md` (dieser Bericht).
+**New in the worktree:** only `docs/reviews/210-confluence-auto-sync/fable-live-hang.md` (this report).
 
-`git status --short` zeigte vor dem Schreiben dieses Berichts dieselbe Dateiliste wie zu Beginn des Laufs. Inhaltlich habe ich keine dieser Dateien angefasst.
+`git status --short` showed the same file list before writing this report as at the start of the run. I did not touch any of these files in content.
 
-**Außerhalb des Repos, unter `/tmp/sketchdraw-210-fable-pw/`:**
+**Outside the repo, under `/tmp/sketchdraw-210-fable-pw/`:**
 
-| Datei | Zweck |
+| File | Purpose |
 | --- | --- |
-| `hang.config.mts` | Playwright-Konfiguration: Port 5184, Specs und Ergebnisse unter `/tmp` |
-| `hang/render-repro.spec.cjs` | Reproduktionsskript mit erfundener Bridge und Phasenmessung |
-| `hang-out/fixture-facts.json` | gemessene Fakten der Fixture |
-| `hang-out/render-repro.json` | Messprotokoll des Laufs |
-| `hang-out/render-repro.png` | Screenshot des Dialogs nach dem Lauf (nicht angesehen) |
-| `results-hang/` | Playwright-Ausgabeordner |
+| `hang.config.mts` | Playwright configuration: port 5184, specs and results under `/tmp` |
+| `hang/render-repro.spec.cjs` | Reproduction script with invented bridge and phase measurement |
+| `hang-out/fixture-facts.json` | measured facts of the fixture |
+| `hang-out/render-repro.json` | measurement log of the run |
+| `hang-out/render-repro.png` | screenshot of the dialog after the run (not viewed) |
+| `results-hang/` | Playwright output folder |
 
-**Hashes:** Außer dem Fixture-Hash oben kann ich keine liefern. `shasum` und `git hash-object` wurden vom Berechtigungsmodus abgelehnt, und weitere Testläufe (über die ich Hashes hätte berechnen können) sind untersagt. Root müsste die Hashes der Dateien bei Bedarf selbst bilden.
+**Hashes:** Apart from the fixture hash above, I cannot provide any. `shasum` and `git hash-object` were rejected by the permission mode, and further test runs (from which I could have computed hashes) are prohibited. Root would have to compute the file hashes itself if needed.
 
-## Abgelehnte Befehle in diesem Lauf
+## Rejected commands in this run
 
-`node -e …` (Fixture-Auswertung), `shasum -a 256`, `git hash-object`, eine verkettete `grep | sort | uniq`-Zeile. `graphify` war schon in den früheren Läufen gesperrt und wurde nicht erneut versucht; die Quellen habe ich direkt gelesen.
+`node -e …` (fixture evaluation), `shasum -a 256`, `git hash-object`, a chained `grep | sort | uniq` line. `graphify` had already been blocked in earlier runs and was not tried again; I read the sources directly.
 
-## Offen bei Root
+## Open items for Root
 
-- Pixelprüfung der beiden Bilder im geöffneten LiveDoc und die übrige Tenant-Abnahme.
-- Entscheidung, ob die Beobachtungen 1 bis 3 ein eigenes Folgeticket bekommen.
-- Aufräumen der `/tmp`-Dateien, falls gewünscht.
+- Pixel check of the two images in the opened LiveDoc and the rest of the tenant acceptance.
+- Decision whether observations 1 to 3 get their own follow-up ticket.
+- Cleanup of the `/tmp` files, if desired.
 
-Aus diesem Lauf folgt keine Aussage über Erfolg oder Misserfolg am Tenant.
+No statement about success or failure on the tenant follows from this run.

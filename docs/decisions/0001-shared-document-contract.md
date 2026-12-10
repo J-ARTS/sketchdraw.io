@@ -1,13 +1,13 @@
-# ADR 0001 — Kanonisches Dokument und gemeinsame S1-Verträge
+# ADR 0001 — Canonical document and shared S1 contracts
 
-Status: für S1 beschlossen am 17.10.2026, noch zu implementieren und zu prüfen. Ticket #6, Umsetzung #8/#9/#10. Quelle: Antigravity-Review AG-01/02/03/05/06/09/10 und Codex-Research.
+Status: decided for S1 on 17.10.2026, still to be implemented and verified. Ticket #6, implementation #8/#9/#10. Source: Antigravity review AG-01/02/03/05/06/09/10 and Codex research.
 
-Ein validiertes `SketchDocument` bleibt die gemeinsame persistente Repräsentation. Canvas, Code, Agenten und Peers ändern es über atomare Commands und einen revisionsgeprüften Controller. UI-Panels, Pointervorschauen und ungültige Codeentwürfe sind eigenständige kurzlebige Zustände. Die API und Fehlerfälle sind verbindlich in `docs/contracts.md` und `src/domain/types.ts` v2 festgelegt.
+A validated `SketchDocument` remains the shared persistent representation. Canvas, code, agents and peers change it via atomic commands and a revision-checked controller. UI panels, pointer previews and invalid code drafts are separate, short-lived states. The API and error cases are binding as defined in `docs/contracts.md` and `src/domain/types.ts` v2.
 
-JSON-übertragbare Patches müssen optionale Felder ausdrücklich löschen können. Deshalb bedeutet `null` Löschung; Stile und Metadaten werden feldweise gemischt. Weltkoordinaten vermeiden mehrdeutige Containertransformationen. Container bewegen Nachfahren genau einmal, skalieren und rotieren sie zunächst nicht. Connectors behalten beim Abkoppeln ihre sichtbare Geometrie.
+JSON-transferable patches must be able to explicitly delete optional fields. Therefore `null` means deletion; styles and metadata are merged field by field. World coordinates avoid ambiguous container transformations. Containers move descendants exactly once and, initially, do not scale or rotate them. Connectors keep their visible geometry when they are detached.
 
-Eine Revision ist ein erfolgreicher Command oder Batch. Undo ist eine neue geprüfte Änderung des jeweiligen Actors; es restauriert keinen veralteten Gesamtzustand. Fremde Folgeänderungen bleiben erhalten oder führen zu einem erklärbaren History-Konflikt. Diese konservative Konfliktbehandlung ist der stillen Datenvernichtung vorzuziehen.
+A revision is a successful command or batch. Undo is a new, checked change by the respective actor; it does not restore an outdated overall state. Foreign follow-up changes are preserved or lead to an explainable history conflict. This conservative conflict handling is preferable to silent data loss.
 
-Dateipfade liegen ausschließlich im Electron-Main-Prozess. Der Renderer verwendet opake Handles, erwartete Dateiversionen und strukturierte Resultate. Atomarer Rename verhindert halbe Dateien; externe Konflikte werden durch Versionsvergleich geprüft, ohne einen plattformunabhängigen atomaren Dateisystem-CAS zu behaupten.
+File paths exist exclusively in the Electron main process. The renderer uses opaque handles, expected file versions and structured results. Atomic rename prevents half-written files; external conflicts are detected by version comparison, without claiming a platform-independent atomic filesystem CAS.
 
-Konsequenzen: Alle implementierenden Agenten verwenden dieselben Typen und Exporte. Entwurfsänderungen benötigen einen gemeinsamen Abgleich. Die Entscheidungen gelten erst als bewiesen, wenn die in `docs/contracts.md` beschriebenen Unit-, UI- und Persistenzfehlerfälle ausgeführt wurden.
+Consequences: all implementing agents use the same types and exports. Changes to the design require a shared alignment. The decisions only count as proven once the unit, UI and persistence error cases described in `docs/contracts.md` have been executed.
