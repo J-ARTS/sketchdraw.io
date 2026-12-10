@@ -47,7 +47,7 @@ function boxOf(element: SketchElement): Rect | null {
 }
 
 /** Arrows with a fixed meaning (messages of a sequence diagram) keep exactly the route and ends they have. */
-const isFixedConnector = (connector: SketchElement): boolean => Object.keys(connector.metadata ?? {}).some((key) => key.startsWith('sequence:'));
+export const isFixedConnector = (connector: SketchElement): boolean => Object.keys(connector.metadata ?? {}).some((key) => key.startsWith('sequence:'));
 
 function obstaclesOf(connector: SketchElement, elements: ReadonlyMap<string, SketchElement>): Rect[] {
   const boxes: Rect[] = [];

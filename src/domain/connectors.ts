@@ -16,6 +16,15 @@ export function hasConnectorDetour(element: Partial<Pick<SketchElement, 'metadat
   return element.metadata?.[CONNECTOR_DETOUR_KEY] === '1';
 }
 
+/**
+ * Marks a right-angled arrow whose route the user shaped by hand (dragging a segment). Every other right-angled arrow
+ * between two shapes is routed again from its ends whenever one of its shapes moves.
+ */
+export const CONNECTOR_MANUAL_ROUTE_KEY = 'connector:manual-route';
+export function hasManualRoute(element: Partial<Pick<SketchElement, 'metadata'>>): boolean {
+  return element.metadata?.[CONNECTOR_MANUAL_ROUTE_KEY] === '1';
+}
+
 type CubicSegment = readonly [Point, Point, Point, Point];
 /**
  * A smooth curve through all points: each piece is a cubic Bezier that leaves and arrives along the direction between

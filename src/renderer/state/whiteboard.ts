@@ -5,7 +5,7 @@ import {
   formatTableCells, insertTableRow, insertTableColumn, deleteTableRow, deleteTableColumn,
   duplicateTableRow, duplicateTableColumn, moveTableRow, moveTableColumn, setTableCellText as updateTableCellText,
   tablePlainText,
-  connectorEndMarker, connectorRoutePoints, connectorRoutePointsForRouting, connectorRouting, connectorStartMarker, hasConnectorDetour,
+  connectorEndMarker, connectorRoutePoints, connectorRoutePointsForRouting, connectorRouting, connectorStartMarker, CONNECTOR_MANUAL_ROUTE_KEY, hasConnectorDetour,
   moveElbowedSegment, copyPageContent, DOMAIN_LIMITS, serializeDocument,
   resolveAnchorWorldPoint, worldToElementLocalPoint,
   type ComponentSet, type DocumentCommand, type DocumentSession, type ElementPatch, type OpenDocumentResult,
@@ -1786,6 +1786,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         if (g.connectorSegmentIndex !== undefined) {
           const local = worldToElementLocalPoint(element, point);
           route = moveElbowedSegment(route, g.connectorSegmentIndex, local, g.connectorStubLength, 6 / state.viewport.zoom);
+          // A route shaped by hand stays as it is when a shape moves (see CONNECTOR_MANUAL_ROUTE_KEY).
+          patch.metadata = { [CONNECTOR_MANUAL_ROUTE_KEY]: '1' };
         } else {
           const index = g.connectorPointIndex!;
           if (index === 0 || index === route.length - 1) {
@@ -1829,6 +1831,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
             route[index] = worldToElementLocalPoint(element, point);
           }
         }
+        // Moving an end gives the arrow an automatic route again.
+        if (g.connectorSegmentIndex === undefined) patch.metadata = { [CONNECTOR_MANUAL_ROUTE_KEY]: null };
         Object.assign(patch, connectorGeometryPatch(element, route));
         g.preview = { type: 'update', changes: [{ id: element.id, patch }] };
         state.previewCommand = g.preview;
@@ -2307,7 +2311,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
           return { id: element.id, patch: stylePatchFor(element, value) };
         }
         const route = connectorRoutePointsForRouting(element, value.connectorRouting);
-        return { id: element.id, patch: { ...value, ...connectorGeometryPatch(element, route) } };
+        return { id: element.id, patch: { ...value, ...connectorGeometryPatch(element, route), metadata: { [CONNECTOR_MANUAL_ROUTE_KEY]: null } } };
       }));
     },
     setNumeric(field, value) {

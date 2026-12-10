@@ -126,3 +126,27 @@ describe('route memory of the right-angled detour', () => {
     expect(routeAroundBoxes(start, end, right, left, [wall])).toEqual(first);
   });
 });
+
+describe('right-angled arrows when a shape moves', () => {
+  const a = rect('a', 0, 0, 100, 60), b = rect('b', 300, 200, 100, 60);
+  const anchors: [Point, Point] = [BOTTOM, LEFT];
+  const world = (c: SketchElement) => c.points!.map((p) => ({ x: p.x + c.x, y: p.y + c.y }));
+
+  it('are routed again from their ends, as if drawn at the new place, instead of keeping the bends of the old place', () => {
+    // A stale route with a long loop, as left behind by earlier moves.
+    const loop = [{ x: 50, y: 60 }, { x: 50, y: 400 }, { x: 600, y: 400 }, { x: 600, y: 230 }, { x: 300, y: 230 }];
+    const { document } = withArrow([a, b], arrow('elbowed', anchors, loop));
+    const moved = applyCommand(document, { type: 'update', changes: [{ id: 'b', patch: { x: 250, y: 150 } }] });
+    const result = moved.elements.find((e) => e.id === 'c')!;
+    const expected = withArrow([a, { ...b, x: 250, y: 150 }], arrow('elbowed', anchors, [{ x: 50, y: 60 }, { x: 250, y: 180 }])).arrow;
+    expect(world(result)).toEqual(world(expected));
+    expect(Math.max(...world(result).map((p) => p.y))).toBeLessThan(300);
+  });
+
+  it('keep a route the user shaped by hand', () => {
+    const hand = [{ x: 50, y: 60 }, { x: 50, y: 400 }, { x: 250, y: 400 }, { x: 250, y: 230 }, { x: 300, y: 230 }];
+    const { document } = withArrow([a, b], arrow('elbowed', anchors, hand, { metadata: { 'connector:manual-route': '1' } }));
+    const moved = applyCommand(document, { type: 'update', changes: [{ id: 'b', patch: { x: 320, y: 200 } }] });
+    expect(Math.max(...world(moved.elements.find((e) => e.id === 'c')!).map((p) => p.y))).toBeGreaterThanOrEqual(400);
+  });
+});
