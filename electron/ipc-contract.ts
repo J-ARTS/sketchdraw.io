@@ -41,7 +41,7 @@ export type MenuCommand = 'open' | 'save' | 'save-as' | 'undo' | 'redo';
  */
 export type ExportFormat = 'svg' | 'drawio' | 'mermaid' | 'sketchdraw' | 'components' | 'pptx';
 export type CloseDecision = 'close' | 'cancel';
-export type AppLanguage = 'de' | 'en';
+export type AppLanguage = 'de' | 'en' | 'es' | 'fr' | 'pt';
 
 export const MENU_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'open',
@@ -70,7 +70,7 @@ export const CLOSE_DECISIONS: readonly CloseDecision[] = Object.freeze([
   'cancel',
 ]);
 
-export const APP_LANGUAGES: readonly AppLanguage[] = Object.freeze(['de', 'en']);
+export const APP_LANGUAGES: readonly AppLanguage[] = Object.freeze(['de', 'en', 'es', 'fr', 'pt']);
 
 export const HANDLE_ID_PATTERN = /^hdl_[0-9a-f]{32}$/;
 export const VERSION_TOKEN_PATTERN = /^sha256:[0-9a-f]{64}$/;
@@ -375,7 +375,7 @@ export function sanitizeUserName(input: unknown): string {
   return Array.from(line).slice(0, USER_NAME_MAX_LENGTH).join('').trim();
 }
 
-/** The renderer reports its UI language so native menus and dialogs follow it. Only the two known codes are accepted. */
+/** The renderer reports its UI language so native menus and dialogs follow it. Only the known codes are accepted. */
 export function validateSetLanguageRequest(input: unknown): AppLanguage {
   if (!isPlainRecord(input) || !hasOnlyAllowedKeys(input, new Set(['language']))) {
     throw new Error('Invalid setLanguage payload.');

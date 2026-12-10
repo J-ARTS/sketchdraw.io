@@ -85,7 +85,9 @@ const FONT_FAMILIES: ReadonlySet<NonNullable<ElementStyle['fontFamily']>> = new 
   'scribbled',
 ]);
 const FONT_WEIGHTS: ReadonlySet<NonNullable<ElementStyle['fontWeight']>> = new Set(['normal', 'bold']);
-const TEXT_DECORATIONS: ReadonlySet<NonNullable<ElementStyle['textDecoration']>> = new Set(['none', 'line-through']);
+const TEXT_DECORATIONS: ReadonlySet<NonNullable<TableCellStyle['textDecoration']>> = new Set(['none', 'line-through']);
+const ELEMENT_TEXT_DECORATIONS: ReadonlySet<NonNullable<ElementStyle['textDecoration']>> = new Set(['none', 'line-through', 'underline']);
+const FONT_STYLES: ReadonlySet<NonNullable<ElementStyle['fontStyle']>> = new Set(['normal', 'italic']);
 const LIST_STYLES: ReadonlySet<NonNullable<ElementStyle['listStyle']>> = new Set(['none', 'bullet']);
 const CONNECTOR_ROUTINGS: ReadonlySet<ConnectorRouting> = new Set(['straight', 'elbowed', 'curved']);
 const CONNECTOR_MARKERS: ReadonlySet<ConnectorMarker> = new Set([
@@ -170,6 +172,7 @@ export const STYLE_KEYS: ReadonlySet<string> = new Set([
   'fontFamily',
   'fontWeight',
   'textDecoration',
+  'fontStyle',
   'listStyle',
   'cornerRadius',
   'verticalAlign',
@@ -820,8 +823,14 @@ export function validateStyle(
   }
 
   if (Object.prototype.hasOwnProperty.call(value, 'textDecoration') && value.textDecoration !== undefined) {
-    if (typeof value.textDecoration !== 'string' || !TEXT_DECORATIONS.has(value.textDecoration as NonNullable<ElementStyle['textDecoration']>)) {
-      issues.push({ path: joinPath(path, 'textDecoration'), code: 'INVALID_STYLE_FIELD', message: 'Style textDecoration must be "none" or "line-through".' });
+    if (typeof value.textDecoration !== 'string' || !ELEMENT_TEXT_DECORATIONS.has(value.textDecoration as NonNullable<ElementStyle['textDecoration']>)) {
+      issues.push({ path: joinPath(path, 'textDecoration'), code: 'INVALID_STYLE_FIELD', message: 'Style textDecoration must be "none", "line-through" or "underline".' });
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(value, 'fontStyle') && value.fontStyle !== undefined) {
+    if (typeof value.fontStyle !== 'string' || !FONT_STYLES.has(value.fontStyle as NonNullable<ElementStyle['fontStyle']>)) {
+      issues.push({ path: joinPath(path, 'fontStyle'), code: 'INVALID_STYLE_FIELD', message: 'Style fontStyle must be "normal" or "italic".' });
     }
   }
 

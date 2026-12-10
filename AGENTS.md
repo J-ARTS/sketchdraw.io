@@ -35,6 +35,7 @@ Decisions and implementations must be measured against this vision (e.g. no cent
 
 - Answers and communication in German; code, identifiers and commit messages in English.
 - Keep the existing code style and naming.
+- **Localization:** every new or changed user-visible text is written in German (the source language and the key of `t('…')`) and translated in the same change into all other supported languages: English (`src/renderer/i18n/en.ts`), Spanish (`es.ts`), French (`fr.ts`) and Portuguese (`pt.ts`, Brazil); texts of the native layer (menus, dialogs) go into the dictionaries in `electron/i18n.ts`. Keep `{placeholders}` unchanged, and never leave a language out or fall back to English. `tests/unit/renderer/i18n-coverage.spec.ts` must pass.
 - Limit changes to the respective task and preserve the user's existing changes.
 - For code changes run the matching existing checks and name checks that cannot be run as open items.
 

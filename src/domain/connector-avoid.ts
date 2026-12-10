@@ -1,0 +1,165 @@
+import { anchorDirection, ELBOW_STUB, simplifyElbowedRoute } from './connectors';
+import type { Point, SketchElement } from './types';
+
+/**
+ * Obstacle check for elbowed arrows: an arrow between two shapes must not run across any shape, including the two
+ * it joins. A route that does is replaced by the shortest orthogonal route around the shapes.
+ */
+
+interface Rect { left: number; top: number; right: number; bottom: number }
+
+/** Kinds that are drawn as a box an arrow must not cross. Containers and frames hold their children, so they are no obstacle. */
+const OBSTACLE_KINDS: ReadonlySet<SketchElement['kind']> = new Set(['rectangle', 'ellipse', 'diamond', 'image', 'component', 'sticky-note', 'annotation', 'table', 'web-embed']);
+/** Free space kept between an arrow and the shapes it passes. Smaller than ELBOW_STUB, so the first step out of a shape is always clear. */
+const CLEARANCE = 12;
+/** Inset of a shape's box for the crossing check, so an arrow that only touches a border at its end does not count. */
+const TOUCH_TOLERANCE = 1;
+/** Shapes further than this from the line between the ends are ignored; it keeps the search small on large pages. */
+const SEARCH_MARGIN = 480;
+const BEND_PENALTY = 48;
+const MAX_OBSTACLES = 80;
+
+function boxOf(element: SketchElement): Rect | null {
+  const angle = ((element.rotation % 360) + 360) % 360;
+  if (angle === 0 || angle === 180) return { left: element.x, top: element.y, right: element.x + element.width, bottom: element.y + element.height };
+  if (angle === 90 || angle === 270) {
+    const cx = element.x + element.width / 2, cy = element.y + element.height / 2;
+    return { left: cx - element.height / 2, top: cy - element.width / 2, right: cx + element.height / 2, bottom: cy + element.width / 2 };
+  }
+  return null; // A tilted shape has no exact box; the ends of an arrow lie inside it, so it cannot be checked.
+}
+
+function obstaclesOf(connector: SketchElement, elements: ReadonlyMap<string, SketchElement>): Rect[] {
+  const boxes: Rect[] = [];
+  for (const element of elements.values()) {
+    if (!OBSTACLE_KINDS.has(element.kind) || element.pageId !== connector.pageId) continue;
+    const box = boxOf(element);
+    if (box && box.right > box.left && box.bottom > box.top) boxes.push(box);
+  }
+  return boxes;
+}
+
+const shrink = (box: Rect, by: number): Rect => ({ left: box.left + by, top: box.top + by, right: box.right - by, bottom: box.bottom - by });
+const grow = (box: Rect, by: number): Rect => ({ left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by });
+
+/** Whether the segment passes through the inside of the box (Liang-Barsky clip against the open box). */
+function segmentEntersBox(a: Point, b: Point, box: Rect): boolean {
+  if (box.right <= box.left || box.bottom <= box.top) return false;
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x - box.left], [dx, box.right - a.x], [-dy, a.y - box.top], [dy, box.bottom - a.y]] as const) {
+    if (p === 0) { if (q <= 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t1 - t0 > 1e-9;
+}
+
+/** Whether a route (world points) runs through the inside of any of the boxes. */
+export function routeCrossesBoxes(route: readonly Point[], boxes: readonly Rect[]): boolean {
+  const inner = boxes.map((box) => shrink(box, TOUCH_TOLERANCE));
+  for (let index = 0; index + 1 < route.length; index += 1) {
+    for (const box of inner) if (segmentEntersBox(route[index]!, route[index + 1]!, box)) return true;
+  }
+  return false;
+}
+
+const DIRECTIONS: readonly Point[] = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+
+/** Binary min-heap on a numeric key. */
+class Heap<T> {
+  private items: Array<{ key: number; value: T }> = [];
+  get size(): number { return this.items.length; }
+  push(key: number, value: T): void {
+    const items = this.items; items.push({ key, value });
+    let i = items.length - 1;
+    while (i > 0) { const parent = (i - 1) >> 1; if (items[parent]!.key <= items[i]!.key) break; [items[parent], items[i]] = [items[i]!, items[parent]!]; i = parent; }
+  }
+  pop(): T | undefined {
+    const items = this.items; if (!items.length) return undefined;
+    const top = items[0]!; const last = items.pop()!;
+    if (items.length) {
+      items[0] = last; let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i;
+        if (l < items.length && items[l]!.key < items[m]!.key) m = l;
+        if (r < items.length && items[r]!.key < items[m]!.key) m = r;
+        if (m === i) break; [items[m], items[i]] = [items[i]!, items[m]!]; i = m;
+      }
+    }
+    return top.value;
+  }
+}
+
+/**
+ * Shortest orthogonal route from `start` to `end` that keeps clear of `boxes`, leaving `start` along `fromDirection`
+ * and arriving at `end` against `toDirection`. Fewer bends win over a slightly shorter way. `null` when there is none.
+ */
+export function routeAroundBoxes(start: Point, end: Point, fromDirection: Point, toDirection: Point, boxes: readonly Rect[]): Point[] | null {
+  const exit = { x: start.x + fromDirection.x * ELBOW_STUB, y: start.y + fromDirection.y * ELBOW_STUB };
+  const entry = { x: end.x + toDirection.x * ELBOW_STUB, y: end.y + toDirection.y * ELBOW_STUB };
+  const blocked = boxes.map((box) => grow(box, CLEARANCE));
+  const inside = (p: Point) => blocked.some((box) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom);
+  if (inside(exit) || inside(entry)) return null;
+
+  const xs = new Set<number>([exit.x, entry.x]), ys = new Set<number>([exit.y, entry.y]);
+  for (const box of blocked) { xs.add(box.left); xs.add(box.right); ys.add(box.top); ys.add(box.bottom); }
+  const gx = [...xs].sort((a, b) => a - b), gy = [...ys].sort((a, b) => a - b);
+  const w = gx.length, h = gy.length;
+  const index = (ix: number, iy: number, dir: number) => (iy * w + ix) * 4 + dir;
+  const ixOf = new Map(gx.map((x, i) => [x, i])), iyOf = new Map(gy.map((y, i) => [y, i]));
+  const startIx = ixOf.get(exit.x)!, startIy = iyOf.get(exit.y)!, goalIx = ixOf.get(entry.x)!, goalIy = iyOf.get(entry.y)!;
+  const startDir = DIRECTIONS.findIndex((d) => d.x === fromDirection.x && d.y === fromDirection.y);
+  const goalDir = DIRECTIONS.findIndex((d) => d.x === -toDirection.x && d.y === -toDirection.y);
+  if (startDir < 0 || goalDir < 0) return null;
+
+  const clear = (ax: number, ay: number, bx: number, by: number) => !blocked.some((box) => segmentEntersBox({ x: ax, y: ay }, { x: bx, y: by }, box));
+  const cost = new Float64Array(w * h * 4).fill(Infinity), from = new Int32Array(w * h * 4).fill(-1);
+  const heap = new Heap<number>();
+  const first = index(startIx, startIy, startDir);
+  cost[first] = 0; heap.push(0, first);
+  let found = -1, best = Infinity;
+  while (heap.size) {
+    const state = heap.pop()!;
+    const dir = state & 3, cell = state >> 2, ix = cell % w, iy = (cell - ix) / w;
+    const spent = cost[state]!;
+    if (ix === goalIx && iy === goalIy) {
+      const total = spent + (dir === goalDir ? 0 : BEND_PENALTY);
+      if (total < best) { best = total; found = state; }
+      continue;
+    }
+    if (spent >= best) continue;
+    for (let next = 0; next < 4; next += 1) {
+      if (next === (dir ^ 1)) continue; // no U-turn
+      const d = DIRECTIONS[next]!, nx = ix + d.x, ny = iy + d.y;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      if (!clear(gx[ix]!, gy[iy]!, gx[nx]!, gy[ny]!)) continue;
+      const step = Math.abs(gx[nx]! - gx[ix]!) + Math.abs(gy[ny]! - gy[iy]!);
+      const total = spent + step + (next === dir ? 0 : BEND_PENALTY);
+      const target = index(nx, ny, next);
+      if (total < cost[target]!) { cost[target] = total; from[target] = state; heap.push(total, target); }
+    }
+  }
+  if (found < 0) return null;
+  const path: Point[] = [];
+  for (let state = found; state >= 0; state = from[state]!) { const cell = state >> 2, ix = cell % w; path.push({ x: gx[ix]!, y: gy[(cell - ix) / w]! }); }
+  path.reverse();
+  return simplifyElbowedRoute([start, ...path, end]);
+}
+
+/**
+ * The route of an elbowed arrow after the check: the given route when it crosses no shape, otherwise a route around
+ * the shapes. `route` is in the local space of `connector`; so is the result. `null` leaves the route as it is.
+ */
+export function avoidShapes(connector: SketchElement, route: readonly Point[], elements: ReadonlyMap<string, SketchElement>): Point[] | null {
+  if (!connector.from || !connector.to || route.length < 2 || connector.rotation % 360 !== 0) return null;
+  const world = route.map((p) => ({ x: p.x + connector.x, y: p.y + connector.y }));
+  const start = world[0]!, end = world.at(-1)!;
+  const near = grow({ left: Math.min(start.x, end.x), top: Math.min(start.y, end.y), right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y) }, SEARCH_MARGIN);
+  const boxes = obstaclesOf(connector, elements).filter((box) => box.right > near.left && box.left < near.right && box.bottom > near.top && box.top < near.bottom);
+  if (boxes.length === 0 || boxes.length > MAX_OBSTACLES || !routeCrossesBoxes(world, boxes)) return null;
+  const fromDirection = anchorDirection(connector.from.anchor, { x: 1, y: 0 });
+  const toDirection = anchorDirection(connector.to.anchor, { x: -1, y: 0 });
+  const around = routeAroundBoxes(start, end, fromDirection, toDirection, boxes);
+  return around ? around.map((p) => ({ x: p.x - connector.x, y: p.y - connector.y })) : null;
+}

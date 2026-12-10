@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MESSAGES } from '@/renderer/i18n/de';
 import { EN } from '@/renderer/i18n/en';
+import { ES } from '@/renderer/i18n/es';
+import { FR } from '@/renderer/i18n/fr';
+import { PT } from '@/renderer/i18n/pt';
 import { intlLocale, L, setLocale, t, tm, tn } from '@/renderer/i18n';
 // @ts-expect-error plain ESM tool script without type declarations
 import { collectKeys } from '../../../tools/i18n-keys.mjs';
@@ -14,7 +17,7 @@ function sourceFiles(dir = join(ROOT, 'src'), out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) sourceFiles(path, out);
-    else if (/\.(vue|ts)$/.test(name) && !/i18n[\\/]en\.ts$/.test(path)) out.push(path);
+    else if (/\.(vue|ts)$/.test(name) && !/i18n[\\/](en|es|fr|pt)\.ts$/.test(path)) out.push(path);
   }
   return dir === join(ROOT, 'src') ? out.concat(sourceFiles(join(ROOT, 'electron'))) : out;
 }
@@ -86,5 +89,30 @@ describe('English translation', () => {
     setLocale('de');
     expect(t('Schließen')).toBe('Schließen');
     expect(intlLocale()).toBe('de-DE');
+  });
+});
+
+// Spanish, French and Portuguese: every English entry has a translation with the same placeholders.
+describe.each([['es', ES, 'es-ES', 'Cerrar'], ['fr', FR, 'fr-FR', 'Fermer'], ['pt', PT, 'pt-BR', 'Fechar']] as const)('%s translation', (code, catalogOf, intl, close) => {
+  it('has a translation for every English entry and no stale one', () => {
+    expect(Object.keys(EN).filter((german) => catalogOf[german] === undefined)).toEqual([]);
+    expect(Object.keys(catalogOf).filter((german) => EN[german] === undefined)).toEqual([]);
+  });
+
+  it('keeps every placeholder of the German source', () => {
+    const broken = Object.entries(catalogOf).filter(([german, text]) => placeholders(german).join() !== placeholders(text).join());
+    expect(broken.map(([german]) => german)).toEqual([]);
+  });
+
+  it('is used for texts, parameters, plurals and dates, and falls back to English for unknown ids', () => {
+    setLocale(code);
+    expect(t('Schließen')).toBe(close);
+    expect(t('common.close')).toBe(close);
+    expect(tn(2, '{count} Objekt', '{count} Objekte')).toContain('2');
+    expect(intlLocale()).toBe(intl);
+    expect(t('Nicht übersetzter Text')).toBe('Nicht übersetzter Text');
+    expect(tm('Atlassian antwortete mit 502.')).toContain('502');
+    expect(tm('Atlassian antwortete mit 502.')).not.toBe('Atlassian antwortete mit 502.');
+    setLocale('de');
   });
 });

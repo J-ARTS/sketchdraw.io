@@ -10,7 +10,7 @@ describe('preferences', () => {
   it('falls back to defaults for missing, broken or foreign data', () => {
     expect(loadPreferences(memory())).toEqual(DEFAULT_PREFERENCES);
     expect(loadPreferences(memory('{kaputt'))).toEqual(DEFAULT_PREFERENCES);
-    expect(loadPreferences(memory(JSON.stringify({ theme: 'neon', canvasBackground: 'javascript:1', language: 'fr' })))).toEqual(DEFAULT_PREFERENCES);
+    expect(loadPreferences(memory(JSON.stringify({ theme: 'neon', canvasBackground: 'javascript:1', language: 'ja' })))).toEqual(DEFAULT_PREFERENCES);
     expect(loadPreferences(undefined)).toEqual(DEFAULT_PREFERENCES);
   });
   it('round-trips valid values including English and never restores an unknown language', () => {
@@ -30,7 +30,8 @@ describe('preferences', () => {
     expect(loadPreferences(memory(JSON.stringify({ paperPattern: 'plain' }))).paperPattern).toBe('plain');
     expect(loadPreferences(memory(JSON.stringify({ paperPattern: 'stripes' }))).paperPattern).toBe('dots');
     expect(loadPreferences(memory(JSON.stringify({ language: 'en' }))).language).toBe('en');
-    expect(loadPreferences(memory(JSON.stringify({ language: 'fr' }))).language).toBe('de');
+    for (const code of ['es', 'fr', 'pt']) expect(loadPreferences(memory(JSON.stringify({ language: code }))).language).toBe(code);
+    expect(loadPreferences(memory(JSON.stringify({ language: 'ja' }))).language).toBe('de');
   });
   it('resolves presets per theme and validates colors', () => {
     expect(resolveCanvasBackground('yellow', 'light')).not.toBe(resolveCanvasBackground('yellow', 'dark'));

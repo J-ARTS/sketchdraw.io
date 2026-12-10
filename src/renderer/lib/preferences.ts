@@ -3,11 +3,14 @@ import type { ThemeName } from './theme';
 import { L } from '@/renderer/i18n';
 export const PREFERENCES_KEY = 'sketchdraw.preferences.v1';
 
-export type LanguageCode = 'de' | 'en';
+export type LanguageCode = 'de' | 'en' | 'es' | 'fr' | 'pt';
 /** `available: false` entries are listed but cannot be chosen until their translation exists. */
 export const LANGUAGES: ReadonlyArray<{ code: LanguageCode; label: string; available: boolean }> = [
   { code: 'de', label: 'Deutsch', available: true },
   { code: 'en', label: 'English', available: true },
+  { code: 'es', label: 'Español', available: true },
+  { code: 'fr', label: 'Français', available: true },
+  { code: 'pt', label: 'Português', available: true },
 ];
 
 /** Canvas background presets; each has a tuned variant per theme. `default` keeps the theme's own canvas color. */

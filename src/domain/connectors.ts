@@ -22,7 +22,7 @@ export function connectorEndMarker(element: Pick<SketchElement, 'endMarker'>): C
 const n = (value: number): string => String(Object.is(value, -0) ? 0 : Math.round(value * 1000) / 1000);
 const point = (value: Point): string => `${n(value.x)} ${n(value.y)}`;
 
-function anchorDirection(anchor: Point | undefined, fallback: Point): Point {
+export function anchorDirection(anchor: Point | undefined, fallback: Point): Point {
   if (!anchor) return fallback;
   const distances = [
     { value: anchor.x, direction: { x: -1, y: 0 } },
@@ -33,7 +33,7 @@ function anchorDirection(anchor: Point | undefined, fallback: Point): Point {
   return distances.sort((a, b) => a.value - b.value)[0]!.direction;
 }
 
-const ELBOW_STUB = 24;
+export const ELBOW_STUB = 24;
 
 /**
  * Orthogonal route that leaves the start edge and arrives at the target edge perpendicularly: the first

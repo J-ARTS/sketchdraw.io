@@ -15,6 +15,7 @@ import type {
 } from './types';
 import { areAnnotationDocumentsEqual, cloneAnnotationDocument } from './annotation';
 import { connectorRoutePoints } from './connectors';
+import { avoidShapes } from './connector-avoid';
 import { areTableDocumentsEqual, cloneTableDocument } from './table';
 
 export function normalizeZero(value: number): number {
@@ -136,9 +137,11 @@ export function syncConnectorEndpoints(
   }
 
   const currentPoints = updatedPoints ?? connector.points;
-  const normalizedPoints = connector.connectorRouting === 'elbowed'
+  const elbowedPoints = connector.connectorRouting === 'elbowed'
     ? connectorRoutePoints({ ...connector, points: currentPoints })
     : currentPoints;
+  // An arrow may not run across a shape: a route that does (also one the user dragged there) is led around it.
+  const normalizedPoints = connector.connectorRouting === 'elbowed' ? avoidShapes(connector, elbowedPoints, elementMap) ?? elbowedPoints : elbowedPoints;
   const routeChanged = normalizedPoints.length !== currentPoints.length
     || normalizedPoints.some((point, index) => point.x !== currentPoints[index]?.x || point.y !== currentPoints[index]?.y);
 
@@ -226,6 +229,7 @@ export function cloneStyle(style: ElementStyle): ElementStyle {
   }
   if (style.fontWeight !== undefined) cloned.fontWeight = style.fontWeight;
   if (style.textDecoration !== undefined) cloned.textDecoration = style.textDecoration;
+  if (style.fontStyle !== undefined) cloned.fontStyle = style.fontStyle;
   if (style.listStyle !== undefined) cloned.listStyle = style.listStyle;
   if (style.cornerRadius !== undefined) cloned.cornerRadius = normalizeZero(style.cornerRadius);
   if (style.verticalAlign !== undefined) cloned.verticalAlign = style.verticalAlign;
@@ -245,6 +249,7 @@ export function clonePartialStyle(style: Partial<ElementStyle>): Partial<Element
   if (style.fontFamily !== undefined) cloned.fontFamily = style.fontFamily;
   if (style.fontWeight !== undefined) cloned.fontWeight = style.fontWeight;
   if (style.textDecoration !== undefined) cloned.textDecoration = style.textDecoration;
+  if (style.fontStyle !== undefined) cloned.fontStyle = style.fontStyle;
   if (style.listStyle !== undefined) cloned.listStyle = style.listStyle;
   if (style.cornerRadius !== undefined) cloned.cornerRadius = normalizeZero(style.cornerRadius);
   if (style.verticalAlign !== undefined) cloned.verticalAlign = style.verticalAlign;
@@ -458,6 +463,7 @@ export function areStylesEqual(a: Partial<ElementStyle>, b: Partial<ElementStyle
     a.fontFamily === b.fontFamily &&
     a.fontWeight === b.fontWeight &&
     a.textDecoration === b.textDecoration &&
+    a.fontStyle === b.fontStyle &&
     a.listStyle === b.listStyle &&
     a.cornerRadius === b.cornerRadius &&
     a.verticalAlign === b.verticalAlign

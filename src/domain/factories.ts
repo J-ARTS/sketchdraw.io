@@ -194,6 +194,9 @@ export function createElement(
         ...(overrides.style.textDecoration !== undefined
           ? { textDecoration: overrides.style.textDecoration }
           : baseStyle.textDecoration !== undefined ? { textDecoration: baseStyle.textDecoration } : {}),
+        ...(overrides.style.fontStyle !== undefined
+          ? { fontStyle: overrides.style.fontStyle }
+          : baseStyle.fontStyle !== undefined ? { fontStyle: baseStyle.fontStyle } : {}),
         ...(overrides.style.listStyle !== undefined
           ? { listStyle: overrides.style.listStyle }
           : baseStyle.listStyle !== undefined ? { listStyle: baseStyle.listStyle } : {}),

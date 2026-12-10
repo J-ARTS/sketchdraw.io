@@ -69,7 +69,7 @@ function placedText(el: SketchElement, plainText: string, d: DiagnosticCollector
   const x = align === 'center' ? el.width / 2 : align === 'right' ? el.width - SHAPE_TEXT_SIDE_INSET : free ? 0 : SHAPE_TEXT_SIDE_INSET;
   const step = font * TEXT_LINE_HEIGHT;
   const y = alignedTextTop(verticalAlignOf(el), el.height, lines.length * step, verticalTextInset(el.kind)) + font * .93;
-  return `<text${attrs({ x, y, 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', stroke: 'none', fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${lines.map((line, i) => `<tspan${attrs({ x, y: y + i * step })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
+  return `<text${attrs({ x, y, 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'font-style': el.style.fontStyle === 'italic' ? 'italic' : undefined, 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', stroke: 'none', fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${lines.map((line, i) => `<tspan${attrs({ x, y: y + i * step })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
 }
 /**
  * How far the baseline of a font lies below the top of its line, as a share of the font size (the ascent of the
@@ -111,7 +111,7 @@ function canvasText(el: SketchElement, plainText: string, d: DiagnosticCollector
   const top = chrome ? chrome.label.top : sticky ? 20 : el.kind === 'container' ? 8 : figure ? figure.labelTop : el.kind === 'component' ? el.height * .58
     : alignedTextTop(verticalAlignOf(el), el.height, lines.length * step, verticalTextInset(el.kind));
   const y = top + Math.round(FONT_ASCENT[el.style.fontFamily ?? 'sans'] * font);
-  return `<text${attrs({ 'clip-path': `url(#${clip})`, fill: safeTextColor(el, d), 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start' })}>${lines.map((line, i) => `<tspan${attrs({ x, y: y + i * step })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
+  return `<text${attrs({ 'clip-path': `url(#${clip})`, fill: safeTextColor(el, d), 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'font-style': el.style.fontStyle === 'italic' ? 'italic' : undefined, 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start' })}>${lines.map((line, i) => `<tspan${attrs({ x, y: y + i * step })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
 }
 /** The text of a connector as the canvas draws it (picture 5): on its place along the line, on a field that covers the line. */
 function canvasConnectorText(el: SketchElement, d: DiagnosticCollector): string {
@@ -170,7 +170,7 @@ function nativeText(el: SketchElement, d: DiagnosticCollector, legacyLabel = fal
   const figure = isIconFigure(el) ? figureLayout(el, visibleText.split('\n').length) : null;
   const y = label ? label.top + font * .93 : figure ? figure.labelTop + font * .93 : el.kind === 'connector' ? el.height / 2 : plainComponent ? el.height * .58 + font * .93 : font + inset;
   const text = xmlText(visibleText, d, el);
-  return `<text${attrs({ x, y, 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', ...(el.kind === 'connector' ? { 'dominant-baseline': 'middle', 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 8, 'stroke-linejoin': 'round' } : { stroke: 'none' }), fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${text.split('\n').map((line, i) => `<tspan${attrs({ x, y: y + i * font * 1.2 })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
+  return `<text${attrs({ x, y, 'font-size': font, 'font-family': fontFamilies[el.style.fontFamily ?? 'sans'], 'font-weight': el.style.fontWeight ?? 'normal', 'text-decoration': el.style.textDecoration ?? 'none', 'font-style': el.style.fontStyle === 'italic' ? 'italic' : undefined, 'text-anchor': align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start', ...(el.kind === 'connector' ? { 'dominant-baseline': 'middle', 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 8, 'stroke-linejoin': 'round' } : { stroke: 'none' }), fill: safeTextColor(el, d), opacity: el.style.opacity, 'xml:space': 'preserve' })}>${text.split('\n').map((line, i) => `<tspan${attrs({ x, y: y + i * font * 1.2 })}>${escapeXmlText(line)}</tspan>`).join('')}</text>`;
 }
 function stickyAuthor(el: SketchElement, d: DiagnosticCollector, canvas = false): string {
   if (el.kind !== 'sticky-note' || !el.author) return '';
@@ -674,7 +674,7 @@ function nativeDrawio(document: SketchDocument, d: DiagnosticCollector, embed: b
     const pictured = !legacyLabel && (stage ? el.kind === 'component' : ticketCard || DRAWIO_PICTURE_KINDS.has(el.kind));
     const labelled = pictured && !stage && DRAWIO_LABELLED_PICTURES.has(el.kind);
     const text = labelled ? drawioHtml(xmlText(sourceText, d, el)) : xmlText(sourceText, d, el);
-    const fontStyle = (el.style.fontWeight === 'bold' ? 1 : 0) + (el.style.textDecoration === 'line-through' ? 8 : 0);
+    const fontStyle = (el.style.fontWeight === 'bold' ? 1 : 0) + (el.style.fontStyle === 'italic' ? 2 : 0) + (el.style.textDecoration === 'underline' ? 4 : 0) + (el.style.textDecoration === 'line-through' ? 8 : 0);
     const shapeVariant = effectiveShapeVariant(el);
     const startMarker = el.kind === 'connector' ? connectorStartMarker(el) : 'none';
     const endMarker = el.kind === 'connector' ? connectorEndMarker(el) : 'none';

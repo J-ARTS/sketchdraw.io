@@ -548,6 +548,12 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
         const patch = card ? cardFieldPatch(card, this.textEdit.field, this.textEdit.draft, true) : null;
         if (patch && Object.keys(patch).length) { try { elements = applyCommand(this.document, { type: 'update', changes: [{ id: card!.id, patch }] }).elements; } catch { /* keep the committed elements */ } }
       }
+      // Style changes made while the text is edited (fill, stroke, ...) live in the text draft until it is committed;
+      // the element on the canvas shows them right away, so a color picked in the toolbar is visible at once.
+      else if (this.textEdit?.elementId && !this.textEdit.field) {
+        const style = textStyleChanges(this.textEdit);
+        if (Object.keys(style).length) { try { elements = applyCommand(this.document, { type: 'update', changes: [{ id: this.textEdit.elementId, patch: { style } }] }).elements; } catch { /* keep the committed elements */ } }
+      }
       return elements.filter((e) => e.pageId === this.activePageId);
     },
     get draftElement() { return this.drawing; },
