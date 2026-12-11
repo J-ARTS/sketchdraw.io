@@ -8,7 +8,8 @@ import { SHAPE_VARIANTS } from '../../src/domain';
 import { SERVER_INSTRUCTIONS } from '../../src/mcp/guide';
 
 // #325: the skill is the reference an agent works from. What it lists must be what the tools accept.
-const skill = readFileSync(path.resolve(__dirname, '../../skills/sketchdraw-desktop/SKILL.md'), 'utf8');
+// Windows checks the file out with CRLF line ends; the searches below look for "\n".
+const skill = readFileSync(path.resolve(__dirname, '../../skills/sketchdraw-desktop/SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
 const section = (title: string): string => {
   const start = skill.indexOf(`\n## ${title}\n`);
   expect(start, `section "${title}"`).toBeGreaterThan(-1);
