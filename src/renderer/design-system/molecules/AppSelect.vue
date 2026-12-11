@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import AppIcon from '@/renderer/design-system/atoms/AppIcon.vue';
 import { useAnchoredPopover } from '@/renderer/design-system/composables/use-anchored-popover';
+import { intlLocale } from '@/renderer/i18n';
 
 /**
  * Custom dropdown (WAI-ARIA APG combobox + listbox popover); replaces the native <select> and <datalist> everywhere.
@@ -37,8 +38,9 @@ const { style, place } = useAnchoredPopover(anchor, list, () => open.value, 160)
 
 const visibleOptions = computed<ReadonlyArray<AppSelectOption>>(() => {
   if (!props.editable || !filtering.value) return props.options;
-  const query = props.modelValue.trim().toLocaleLowerCase('de');
-  return query ? props.options.filter((option) => option.label.toLocaleLowerCase('de').includes(query)) : props.options;
+  const locale = intlLocale();
+  const query = props.modelValue.trim().toLocaleLowerCase(locale);
+  return query ? props.options.filter((option) => option.label.toLocaleLowerCase(locale).includes(query)) : props.options;
 });
 const selectedIndex = computed(() => visibleOptions.value.findIndex((option) => option.value === props.modelValue));
 const selectedLabel = computed(() => props.options.find((option) => option.value === props.modelValue)?.label);
@@ -87,14 +89,15 @@ function move(index: number): void { if (index < 0) return; activeIndex.value = 
 
 function matchIndex(prefix: string, from: number): number {
   const options = visibleOptions.value; const total = options.length;
+  const locale = intlLocale();
   for (let offset = 0; offset < total; offset += 1) {
     const index = (from + offset + total) % total;
-    if (enabled(index) && options[index]!.label.toLocaleLowerCase('de').startsWith(prefix)) return index;
+    if (enabled(index) && options[index]!.label.toLocaleLowerCase(locale).startsWith(prefix)) return index;
   }
   return -1;
 }
 function typeAhead(key: string, isOpen: boolean): void {
-  typeahead += key.toLocaleLowerCase('de'); clearTimeout(typeaheadTimer); typeaheadTimer = setTimeout(clearTypeahead, 600);
+  typeahead += key.toLocaleLowerCase(intlLocale()); clearTimeout(typeaheadTimer); typeaheadTimer = setTimeout(clearTypeahead, 600);
   const current = isOpen ? activeIndex.value : selectedIndex.value;
   const cycle = [...typeahead].every((char) => char === typeahead[0]);
   // One character (or the same one repeated) cycles through entries starting with it; a longer prefix is searched from the current entry.

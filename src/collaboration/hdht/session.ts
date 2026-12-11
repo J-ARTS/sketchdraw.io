@@ -41,7 +41,7 @@ function notifyAll<T>(listeners: ReadonlySet<(value: T) => void | Promise<void>>
 }
 
 function copyMessage(message: CollaborationTransportMessage): CollaborationTransportMessage {
-  return { channel: message.channel, data: message.data, peer: { ...message.peer } };
+  return { channel: message.channel, data: new Uint8Array(message.data), peer: { ...message.peer } };
 }
 
 export interface HdhtHostConfig {
@@ -462,7 +462,7 @@ export function createHdhtGuestTransport(config: HdhtGuestConfig): HdhtGuestTran
             if (documentId !== invitation.documentId) { result = { code: 'DOCUMENT_MISMATCH' }; connection.close('DOCUMENT_MISMATCH'); return; }
             clearTimeout(authTimer);
             authenticated = true;
-            authenticatedAt = Date.now();
+            authenticatedAt = now();
             everConnected = true;
             io = connection;
             grantedRole = role;
@@ -494,7 +494,7 @@ export function createHdhtGuestTransport(config: HdhtGuestConfig): HdhtGuestTran
             resolve({ reason: code, authenticated });
             return;
           }
-          resolve({ reason, authenticated, stable: authenticated && Date.now() - authenticatedAt >= STABLE_SESSION_MS });
+          resolve({ reason, authenticated, stable: authenticated && now() - authenticatedAt >= STABLE_SESSION_MS });
         },
       }, timing);
       live = connection;

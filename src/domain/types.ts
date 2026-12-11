@@ -353,6 +353,8 @@ export interface HistoryAvailability {
 export interface DocumentController {
   /** A detached or deeply frozen snapshot; callers cannot mutate controller state. */
   getSnapshot(): DocumentSession;
+  /** Lightweight metadata lookup avoiding full document cloning for consistency checks. */
+  getMeta?(): { revision: number; documentId: string };
   dispatch(command: DocumentCommand, context: CommandContext): DocumentSession;
   undo(actorId: string): DocumentSession;
   redo(actorId: string): DocumentSession;

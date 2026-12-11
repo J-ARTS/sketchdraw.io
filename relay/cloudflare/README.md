@@ -50,7 +50,7 @@ As of the Cloudflare documentation from November 2026 ([Durable Objects – Pric
 - Incoming WebSocket messages count 20:1 as requests; outgoing ones are free. 100.000 requests therefore correspond to around 2 million incoming records per day – across all sessions together.
 - A room runs as long as its session runs. The session participants send a heartbeat every 10 seconds, so a room does not sleep during a session. The memory of the object is billed over time; at the full 128 MB, 13.000 GB-s would be around 28 session hours per day, but a room actually occupies less. This is an estimate, not a measurement.
 - In the free tier the service ends for the day when a quota is exhausted (error instead of a bill). Running sessions then lose their path.
-- The relay is open: whoever speaks the protocol can open a room. The limits in the hub (66 KiB per record, 250 messages/s and 4 MiB/s per connection, 60 s idle, 13 h maximum duration, 40 connections per room) limit the damage, but do not replace access control. If that becomes a problem: place Cloudflare rules (rate limiting, WAF) in front of the Worker.
+- The relay is open by default: whoever speaks the protocol can open a room. The limits in the hub (66 KiB per record, 250 messages/s and 4 MiB/s per connection, 60 s idle, 13 h maximum duration, 40 connections per room) limit the damage, but do not replace access control. Operators can optionally restrict browser origins via the `ALLOWED_ORIGINS` environment variable (comma-separated list of origins; set `REQUIRE_ORIGIN=true` to also reject requests without an `Origin` header) and place Cloudflare WAF / rate-limiting rules in front of the Worker.
 
 ## Local testing and trying out
 

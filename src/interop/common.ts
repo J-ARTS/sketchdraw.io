@@ -1,7 +1,7 @@
 import { Parser } from 'htmlparser2';
 import { createDocument, createElement, DEFAULT_PAGE_ID, serializeDocument, validateDocument, DOMAIN_LIMITS } from '../domain';
 import type { ElementStyle, Point, SketchDocument, SketchElement, ValidationIssue } from '../domain';
-import { validateAsset, utf8ByteLength } from '../domain/validation';
+import { validateAndSerializeDocument, validateAsset, utf8ByteLength } from '../domain/validation';
 import { parseStrictJsonObject } from '../codec/json';
 import { decodeBase64ToUtf8String, encodeUtf8JsonToBase64 } from './compression';
 import { DiagnosticCollector, DeterministicIdMapper, SourceMetadataBudget, computeImportFidelity, extractWarnings, hasWarningDiagnostics } from './diagnostics';
@@ -28,12 +28,16 @@ export function warn(ctx: Pick<ImportContext, 'diagnostics' | 'format'>, node: X
   ctx.diagnostics.add({ code, property, message: `${ctx.format}: ${message}`, severity: 'warning', effect, sourceId: node?.attributes['id'], sourcePath: node?.path ?? '/', });
 }
 export function fail(code: string, message: string): never { throw new InteropError(code, message); }
+const MAX_SCALAR_TOKEN_LENGTH = 128;
 export function number(value: string | undefined, fallback = 0): number {
-  if (value === undefined || value.trim() === '')
+  if (value === undefined)
     return fallback;
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()))
+  const trimmed = value.trim();
+  if (trimmed === '')
+    return fallback;
+  if (trimmed.length > MAX_SCALAR_TOKEN_LENGTH || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed))
     return fail('INVALID_GEOMETRY', 'Geometry contains an invalid number.');
-  const n = Number(value);
+  const n = Number(trimmed);
   if (!Number.isFinite(n) || Math.abs(n) > DOMAIN_LIMITS.MAX_COORDINATE_ABS)
     return fail('LIMIT_EXCEEDED', 'Geometry exceeds the coordinate limit.');
   return Object.is(n, -0) ? 0 : n;
@@ -41,7 +45,10 @@ export function number(value: string | undefined, fallback = 0): number {
 export function length(value: string | undefined, fallback = 0, reference?: number): number {
   if (value === undefined)
     return fallback;
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|pt|pc|mm|cm|in|%)?$/i.exec(value.trim());
+  const trimmed = value.trim();
+  if (trimmed.length > MAX_SCALAR_TOKEN_LENGTH)
+    return fail('UNSUPPORTED_UNIT', 'Unsupported or unresolved geometry unit.');
+  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|pt|pc|mm|cm|in|%)?$/i.exec(trimmed);
   if (!match)
     return fail('UNSUPPORTED_UNIT', 'Unsupported or unresolved geometry unit.');
   const unit = match[2]?.toLowerCase() ?? 'px';
@@ -50,7 +57,7 @@ export function length(value: string | undefined, fallback = 0, reference?: numb
   return number(String(number(match[1]) * ({ px: 1, pt: 96 / 72, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96, '%': (reference ?? 0) / 100 }[unit]!)));
 }
 export function numbers(value: string): number[] {
-  const pieces = value.trim().match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[^\s,]+/gi) ?? [];
+  const pieces = value.trim().match(/[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[^\s,]+/gi) ?? [];
   return pieces.map(v => number(v));
 }
 export const NAMED_COLORS: Readonly<Record<string, string>> = Object.freeze({ black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff', yellow: '#ffff00', gray: '#808080', grey: '#808080', silver: '#c0c0c0', orange: '#ffa500', purple: '#800080', pink: '#ffc0cb', cyan: '#00ffff', magenta: '#ff00ff', navy: '#000080', teal: '#008080', lime: '#00ff00', maroon: '#800000', olive: '#808000', transparent: 'transparent', none: 'transparent' });
@@ -58,13 +65,21 @@ export function color(value: string | undefined, fallback: string, report: () =>
   if (value === undefined)
     return fallback;
   const v = value.trim().toLowerCase();
+  if (v.length > MAX_SCALAR_TOKEN_LENGTH) {
+    report();
+    return fallback;
+  }
   if (/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/.test(v))
     return v;
   if (Object.hasOwn(NAMED_COLORS, v))
     return NAMED_COLORS[v]!;
-  const m = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d*\.?\d+))?\s*\)$/.exec(v);
-  if (m && m.slice(1, 4).every(n => Number(n) <= 255) && (m[4] === undefined || Number(m[4]) <= 1))
-    return v;
+  const m = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(?:\d+(?:\.\d*)?|\.\d+))?\s*\)$/.exec(v);
+  if (m) {
+    const alphaMatch = /,\s*(\d+(?:\.\d*)?|\.\d+)\s*\)$/.exec(v);
+    const alpha = alphaMatch ? Number(alphaMatch[1]) : undefined;
+    if (m.slice(1, 4).every(n => Number(n) <= 255) && (alpha === undefined || alpha <= 1))
+      return v;
+  }
   report();
   return fallback;
 }
@@ -142,8 +157,7 @@ export function finish(ctx: ImportContext, options: ImportOptions, restored?: Sk
   }
   let document: SketchDocument;
   try {
-    document = validateDocument(doc);
-    serializeDocument(document);
+    document = validateAndSerializeDocument(doc).document;
   }
   catch {
     return fail('INVALID_DOCUMENT', 'Converted document violates domain bounds, references or size limits.');
@@ -157,9 +171,9 @@ export function finish(ctx: ImportContext, options: ImportOptions, restored?: Sk
  * format gets a new number and the older ones stay reproducible for that comparison (#272).
  */
 export type ProjectionVersion = 1 | 2 | 3 | 4 | 5 | 6;
-const PROJECTION_VERSIONS: Readonly<Record<InteropFormat, readonly ProjectionVersion[]>> = { svg: [1, 2, 3, 4, 5], drawio: [1, 2, 3, 4, 5, 6], mermaid: [1, 2, 3] };
+const PROJECTION_VERSIONS: Readonly<Record<InteropFormat, readonly ProjectionVersion[]>> = { svg: [1, 2, 3, 4, 5, 6], drawio: [1, 2, 3, 4, 5, 6], mermaid: [1, 2, 3] };
 /** The version an export writes today. */
-export const CURRENT_PROJECTION: Readonly<Record<InteropFormat, ProjectionVersion>> = { svg: 5, drawio: 6, mermaid: 3 };
+export const CURRENT_PROJECTION: Readonly<Record<InteropFormat, ProjectionVersion>> = { svg: 6, drawio: 6, mermaid: 3 };
 export function encodeEnvelope(document: SketchDocument, format: InteropFormat, projectionVersion: ProjectionVersion = CURRENT_PROJECTION[format]): string {
   const json = JSON.stringify({ format: 'sketchdraw-interop', version: 1, projection: `${format}-v${projectionVersion}`, encoding: 'base64-json', document: JSON.parse(serializeDocument(document)) });
   if (utf8ByteLength(json) > L.MAX_EMBEDDED_DOCUMENT_BYTES)

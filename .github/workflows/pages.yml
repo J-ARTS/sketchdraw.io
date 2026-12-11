@@ -40,6 +40,11 @@ jobs:
         with:
           ref: main
 
+      - name: Set up Node.js 22.16.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+
       - name: Build the page
         env:
           GH_TOKEN: ${{ github.token }}

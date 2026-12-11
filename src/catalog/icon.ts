@@ -1257,6 +1257,9 @@ export const GENERIC_FALLBACK_ICON_TREE: SafeSvgRootNode = parsedFallback.tree;
  * Missing or unsupported icons (e.g. legacy icons outside the S2 subset) fall back
  * to GENERIC_FALLBACK_ICON_TREE with a structured warning, without mutating the document.
  */
+const MAX_RESOLVED_ICON_CACHE_ENTRIES = 1024;
+const resolvedIconCache = new Map<string, ResolvedCatalogIcon>();
+
 export function resolveCatalogIcon(iconSvg?: string): ResolvedCatalogIcon {
   if (iconSvg === undefined) {
     return {
@@ -1265,22 +1268,35 @@ export function resolveCatalogIcon(iconSvg?: string): ResolvedCatalogIcon {
     };
   }
 
-  const parsed = parseSafeIconSvg(iconSvg);
-  if (parsed.ok) {
-    return {
-      tree: parsed.tree,
-      isFallback: false,
-    };
+  const cached = resolvedIconCache.get(iconSvg);
+  if (cached) {
+    // Refresh LRU order.
+    resolvedIconCache.delete(iconSvg);
+    resolvedIconCache.set(iconSvg, cached);
+    return cached;
   }
 
-  return {
-    tree: GENERIC_FALLBACK_ICON_TREE,
-    isFallback: true,
-    warning: {
-      code: parsed.code,
-      message: parsed.message,
-    },
-  };
+  const parsed = parseSafeIconSvg(iconSvg);
+  const resolved: ResolvedCatalogIcon = parsed.ok
+    ? {
+        tree: parsed.tree,
+        isFallback: false,
+      }
+    : {
+        tree: GENERIC_FALLBACK_ICON_TREE,
+        isFallback: true,
+        warning: {
+          code: parsed.code,
+          message: parsed.message,
+        },
+      };
+
+  if (resolvedIconCache.size >= MAX_RESOLVED_ICON_CACHE_ENTRIES) {
+    const oldest = resolvedIconCache.keys().next().value;
+    if (oldest !== undefined) resolvedIconCache.delete(oldest);
+  }
+  resolvedIconCache.set(iconSvg, resolved);
+  return resolved;
 }
 
 // Convenient aliases for UI/adapter consumers

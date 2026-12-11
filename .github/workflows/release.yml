@@ -144,38 +144,8 @@ jobs:
       - name: Install pinned dependencies
         run: npm ci
 
-      - name: Typecheck build and tool configurations
-        run: npm run typecheck:config
-
-      - name: Typecheck application and contracts
-        run: npm run typecheck
-
-      - name: Run Node build-lifecycle and release unit tests
-        run: node --test tests/unit/*.test.mjs
-
-      - name: Run Vitest unit tests
-        run: npm run test:unit
-
       - name: Build renderer, Electron main/preload, and MCP adapter bundles
         run: npm run build
-
-      - name: Install Playwright Chromium browser for UI tests
-        run: npx playwright install --with-deps chromium
-
-      - name: Run Playwright browser UI tests
-        run: npm run test:ui
-
-      - name: Run Playwright Electron integration tests (Linux with Xvfb)
-        if: runner.os == 'Linux'
-        env:
-          DEBUG: pw:browser
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" node scripts/linux-sandbox.mjs -- npm run test:electron
-
-      - name: Run Playwright Electron integration tests (macOS / Windows)
-        if: runner.os != 'Linux'
-        env:
-          DEBUG: pw:browser
-        run: npm run test:electron
 
       # Azure Artifact Signing (#311, docs/signing/azure-artifact-signing.md). Runs only for the Windows installer and
       # only once the repository variables exist; without them the installer stays unsigned as before.

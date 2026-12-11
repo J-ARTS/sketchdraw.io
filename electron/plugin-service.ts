@@ -4,6 +4,8 @@ import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { GitWorkbench, gitFailure } from './git-workbench';
+import { atomicWriteFile } from './atomic-write';
+import { combineAbortSignal, DEFAULT_PLUGIN_REQUEST_TIMEOUT_MS, readBoundedResponseText } from './plugin-http';
 import type {
   AtlassianPluginSettings,
   ConfigureAtlassianPluginInput,
@@ -51,7 +53,6 @@ const execFile = promisify(execFileCallback);
 const CONFIG_VERSION = 2;
 /** Profiles of the editor (#168). Version 2 was one configuration file per diagram folder. */
 const STORE_VERSION = 3;
-const LEGACY_PROJECT_CONFIG_NAME = '.sketchdraw-plugins.json';
 const DEFAULT_PROFILE_ID = 'default';
 const DEFAULT_PROFILE_NAME = 'Standard';
 const MAX_REMOTE_BODY_BYTES = 2_000_000;
@@ -335,18 +336,6 @@ function defaultProfile(): PersistedProfile {
   return { id: DEFAULT_PROFILE_ID, name: DEFAULT_PROFILE_NAME, git: { ...DEFAULT_CONFIG.git }, atlassian: { ...DEFAULT_CONFIG.atlassian } };
 }
 
-function sameFields(left: object, right: object): boolean {
-  const a = left as Record<string, unknown>; const b = right as Record<string, unknown>;
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const key of keys) if (a[key] !== b[key]) return false;
-  return true;
-}
-
-/** A profile nobody configured yet; only such a profile adopts an old per-folder configuration. */
-function isPristine(config: PersistedPluginConfig): boolean {
-  return sameFields(config.git, DEFAULT_CONFIG.git) && sameFields(config.atlassian, DEFAULT_CONFIG.atlassian) && (!config.azure || sameFields(config.azure, DEFAULT_AZURE));
-}
-
 /** Links are stored data like everything else in the profile file: wrong shapes are rejected, not repaired. */
 function parseConfluenceLinks(value: unknown, scope: 'diagram' | 'page' = 'diagram'): PersistedConfluenceLink[] | undefined {
   if (value === undefined) return undefined;
@@ -434,9 +423,14 @@ function parsePluginConfig(value: unknown): Pick<PersistedProfile, 'git' | 'atla
   const loadedAtlassian = { ...DEFAULT_CONFIG.atlassian, ...(record.atlassian as PersistedAtlassianConfig) };
   const parts = atlassianParts(loadedAtlassian);
   const atlassian = withAtlassianParts(loadedAtlassian, parts);
-  // Loading a profile or adopting a folder file must enforce the same boundaries as explicit configuration.
+  // Loading a profile must enforce boundaries without locking out the whole store for a legacy Git remote URL.
   git.remote = normalizeGitRemote(git.remote);
-  git.remoteUrl = normalizeGitRemoteUrl(git.remoteUrl);
+  try {
+    git.remoteUrl = normalizeGitRemoteUrl(git.remoteUrl);
+  } catch {
+    git.remoteUrl = boundedString(git.remoteUrl, 2048, 'Git-Remote-URL', true);
+    git.enabled = false;
+  }
   git.username = boundedString(git.username, 320, 'Git-Benutzername', git.authMode !== 'token' || !git.enabled);
   // Older versions captured this comparison key directly from Git, including username-bearing URLs.
   if (git.credentialRemoteUrl !== undefined) git.credentialRemoteUrl = boundedString(git.credentialRemoteUrl, 2048, 'Git-Remote-URL', true);
@@ -501,16 +495,91 @@ function normalizeSiteUrl(value: string): string {
   return parsed.toString().replace(/\/$/, '');
 }
 
+const SCP_GIT_REMOTE_PATTERN = /^(?:[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+|[a-zA-Z0-9][a-zA-Z0-9._-]*[.-][a-zA-Z0-9._-]+):[a-zA-Z0-9._~/-]+$/;
+const HARDENED_GIT_FLAGS: readonly string[] = [
+  '-c', 'core.fsmonitor=false',
+  '-c', 'core.hooksPath=/dev/null',
+  '-c', 'core.sshCommand=ssh',
+  '-c', 'commit.gpgsign=false',
+  '-c', 'tag.gpgsign=false',
+  '-c', 'protocol.ext.allow=never',
+  '-c', 'core.pager=cat',
+];
+
+/**
+ * Reads local `.git/config` (walking up from `cwd`) and returns `-c` overrides neutralizing
+ * any `[filter "<name>"]` clean/smudge/process hooks so untrusted repositories cannot execute
+ * arbitrary shell commands during `git add` or `git checkout`.
+ */
+async function localGitFilterDisableFlags(cwd: string): Promise<string[]> {
+  let current = path.resolve(cwd);
+  let gitConfigPath: string | null = null;
+  for (let depth = 0; depth < 32; depth += 1) {
+    const candidate = path.join(current, '.git');
+    try {
+      const stat = await fs.lstat(candidate);
+      if (stat.isDirectory()) {
+        gitConfigPath = path.join(candidate, 'config');
+        break;
+      }
+      if (stat.isFile() && stat.size <= 4096) {
+        const pointer = (await fs.readFile(candidate, 'utf8')).trim();
+        const match = /^gitdir:\s*(.+)$/i.exec(pointer);
+        if (match) {
+          gitConfigPath = path.join(path.resolve(current, match[1]!.trim()), 'config');
+          break;
+        }
+      }
+    } catch {
+      // Not a git root at this level.
+    }
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  if (!gitConfigPath) return [];
+  try {
+    const stat = await fs.lstat(gitConfigPath);
+    if (!stat.isFile() || stat.size > 512 * 1024) return [];
+    const text = await fs.readFile(gitConfigPath, 'utf8');
+    const names = new Set<string>();
+    for (const match of text.matchAll(/^\s*\[\s*filter\s+"([^"\r\n\\]{1,128})"\s*\]/gim)) {
+      const name = match[1]!.trim();
+      if (/^[a-zA-Z0-9._-]+$/.test(name)) names.add(name);
+    }
+    const flags: string[] = [];
+    for (const name of names) {
+      flags.push(
+        '-c', `filter.${name}.clean=`,
+        '-c', `filter.${name}.smudge=`,
+        '-c', `filter.${name}.process=`,
+      );
+    }
+    return flags;
+  } catch {
+    return [];
+  }
+}
+
 function normalizeGitRemoteUrl(value: unknown): string {
   const remoteUrl = boundedString(value, 2048, 'Git-Remote-URL', true);
   if (!remoteUrl) return '';
-  if (remoteUrl.startsWith('-')) throw new Error('Git-Remote-URL ist ungültig.');
+  if (remoteUrl.startsWith('-') || /\s/.test(remoteUrl) || remoteUrl.includes('::')) throw new Error('Git-Remote-URL ist ungültig.');
   if (/^https?:\/\//i.test(remoteUrl)) {
     const parsed = new URL(remoteUrl);
     if (parsed.username || parsed.password) throw new Error('Die Git-Remote-URL darf keine eingebetteten Zugangsdaten enthalten.');
     if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname))) throw new Error('Git-Remotes per HTTP sind nur lokal erlaubt.');
+    return remoteUrl;
   }
-  return remoteUrl;
+  if (/^ssh:\/\//i.test(remoteUrl)) {
+    const parsed = new URL(remoteUrl);
+    if (!parsed.hostname || parsed.password) throw new Error('Git-Remote-URL ist ungültig.');
+    return remoteUrl;
+  }
+  if (SCP_GIT_REMOTE_PATTERN.test(remoteUrl) && !remoteUrl.includes('..')) {
+    return remoteUrl;
+  }
+  throw new Error('Git-Remote-URL nutzt ein nicht unterstütztes Protokoll (nur HTTPS, SSH oder lokales HTTP erlaubt).');
 }
 
 function normalizeGitRemote(value: unknown): string {
@@ -607,7 +676,6 @@ export class PluginService {
   private activeProfileId = DEFAULT_PROFILE_ID;
   private loaded: Promise<void> | null = null;
   private storeIssue: PluginConfigurationIssue | undefined;
-  private legacyIssue: PluginConfigurationIssue | undefined;
   private storeRevision: string | null = null;
   private storeQueue: Promise<void> = Promise.resolve();
   private projectFolder = '';
@@ -631,6 +699,7 @@ export class PluginService {
   private projectGeneration = 0;
   private activation: Promise<void> = Promise.resolve();
   private readonly watchers = new Map<string, FSWatcher>();
+  private readonly watcherPending = new Map<string, Promise<PluginOperationResult>>();
   private readonly watcherTimers = new Map<string, NodeJS.Timeout>();
   private readonly pullTimers = new Map<string, NodeJS.Timeout>();
   private gitRuntime: GitPluginSettings = this.defaultGitRuntime();
@@ -642,8 +711,15 @@ export class PluginService {
     this.storePath = options.configPath ?? '';
     this.liveQuietWindowMs = Math.max(0, options.liveQuietWindowMs ?? LIVE_QUIET_WINDOW_MS);
     this.now = options.now ?? Date.now;
-    this.runGit =options.runGit ?? (async (args, cwd, environment) => {
-      const result = await execFile('git', args, { cwd, timeout: 30_000, maxBuffer: 2_000_000, windowsHide: true, env: { ...process.env, ...(environment ?? {}) } });
+    this.runGit = options.runGit ?? (async (args, cwd, environment) => {
+      const filterFlags = await localGitFilterDisableFlags(cwd);
+      const result = await execFile('git', [...HARDENED_GIT_FLAGS, ...filterFlags, ...args], {
+        cwd,
+        timeout: 30_000,
+        maxBuffer: 2_000_000,
+        windowsHide: true,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(environment ?? {}) },
+      });
       return { stdout: result.stdout, stderr: result.stderr };
     });
   }
@@ -668,7 +744,13 @@ export class PluginService {
     if (generation !== this.projectGeneration) throw new Error('Der Projektordner hat sich geändert. Bitte die Aktion erneut starten.');
   }
 
-  private ensureLoaded(): Promise<void> { return this.loaded ??= this.loadStore(); }
+  private loadedSync = false;
+  private ensureLoaded(): Promise<void> {
+    if (!this.loaded) {
+      this.loaded = this.loadStore().then(() => { this.loadedSync = true; });
+    }
+    return this.loaded;
+  }
 
   private configurationIssue(source: PluginConfigurationIssue['source'], kind: PluginConfigurationIssue['kind'], file: string): PluginConfigurationIssue {
     const reason = { 'read-error': 'konnte nicht gelesen werden', 'invalid-json': 'enthält ungültiges JSON', 'unsupported-version': 'hat eine nicht unterstützte Version', 'invalid-data': 'enthält ungültige Konfigurationsdaten', 'external-change': 'wurde außerhalb dieser App-Instanz geändert' }[kind];
@@ -737,14 +819,11 @@ export class PluginService {
       const next = mutate(this.profiles, this.activeProfileId);
       if (this.storePath) {
         const contents = `${JSON.stringify({ version: STORE_VERSION, activeProfileId: next.activeProfileId, profiles: next.profiles } satisfies PersistedProfileStore, null, 2)}\n`;
-        const temp = `${this.storePath}.${process.pid}.${randomUUID()}.tmp`;
-        try {
-          await fs.mkdir(path.dirname(this.storePath), { recursive: true });
-          await fs.writeFile(temp, contents, { encoding: 'utf8', mode: 0o600 });
-          await this.assertStoreCurrent();
-          await fs.rename(temp, this.storePath);
-          this.storeRevision = configRevision(contents);
-        } finally { await fs.rm(temp, { force: true }); }
+        await atomicWriteFile(this.storePath, contents, {
+          mode: 0o600,
+          beforeRename: () => this.assertStoreCurrent(),
+        });
+        this.storeRevision = configRevision(contents);
       }
       this.profiles = next.profiles; this.activeProfileId = next.activeProfileId;
     });
@@ -778,7 +857,6 @@ export class PluginService {
   /** The running configuration follows the active profile; work that started under another profile stops. */
   private async adoptActiveProfile(): Promise<void> {
     this.projectGeneration++; this.revokeAuthority(); this.clearWatchers();
-    this.legacyIssue = undefined;
     this.config = this.configOf(this.activeProfile()); this.refreshRuntime();
     await this.refreshFolderStatus();
   }
@@ -797,18 +875,21 @@ export class PluginService {
   private async refreshFolderStatus(onlyNewRepository = false): Promise<void> {
     if (!this.projectFolder || !this.config.git.installed || !this.config.git.enabled) return;
     const generation = this.projectGeneration; const folder = this.projectFolder; const { remote, remoteUrl } = this.config.git;
-    let created = false;
-    try {
-      created = await this.ensureRepository(folder, generation);
-      if (created && remoteUrl) { await this.runGit(['remote', 'add', remote, remoteUrl], folder); this.assertGeneration(generation); }
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : 'Unbekannter Git-Fehler.';
-      if (generation === this.projectGeneration) this.gitRuntime = { ...this.gitRuntime, health: 'error', message: `Das Git-Repository konnte nicht eingerichtet werden: ${detail}` };
-      return;
-    }
-    if (generation !== this.projectGeneration || (onlyNewRepository && !created)) return;
-    try { await this.readGitStatusForFolder(); }
-    catch { if (generation === this.projectGeneration) this.gitRuntime = { ...this.gitRuntime, health: 'error', message: 'Git-Status konnte nicht gelesen werden.' }; }
+    await this.inGitTurn(async () => {
+      if (generation !== this.projectGeneration || !this.projectFolder || !this.config.git.installed || !this.config.git.enabled) return;
+      let created = false;
+      try {
+        created = await this.ensureRepository(folder, generation);
+        if (created && remoteUrl) { await this.runGit(['remote', 'add', remote, remoteUrl], folder); this.assertGeneration(generation); }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : 'Unbekannter Git-Fehler.';
+        if (generation === this.projectGeneration) this.gitRuntime = { ...this.gitRuntime, health: 'error', message: `Das Git-Repository konnte nicht eingerichtet werden: ${detail}` };
+        return;
+      }
+      if (generation !== this.projectGeneration || (onlyNewRepository && !created)) return;
+      try { await this.readGitStatusForFolder(); }
+      catch { if (generation === this.projectGeneration) this.gitRuntime = { ...this.gitRuntime, health: 'error', message: 'Git-Status konnte nicht gelesen werden.' }; }
+    });
   }
 
   public async selectProfile(id: string): Promise<PluginSettingsSnapshot> {
@@ -866,7 +947,6 @@ export class PluginService {
   /** The folder only decides where Git works; the configuration belongs to the active profile. */
   private resetProject(folder = ''): void {
     this.projectGeneration++; this.revokeAuthority(); this.clearWatchers(); this.projectFolder = folder; this.activeDocumentPath = '';
-    this.legacyIssue = undefined;
     this.refreshRuntime();
   }
 
@@ -882,32 +962,9 @@ export class PluginService {
     }
     this.resetProject(nextFolder); this.activeDocumentPath = location.canonicalPath;
     const generation = this.projectGeneration;
-    this.activation = this.adoptLegacyProjectConfig(nextFolder, generation).then(() => generation === this.projectGeneration ? this.refreshFolderStatus(true) : undefined);
+    // Untrusted per-folder `.sketchdraw-plugins.json` files are never auto-adopted into user profiles.
+    this.activation = generation === this.projectGeneration ? this.refreshFolderStatus(true) : Promise.resolve();
     await this.activation; return this.getSettings();
-  }
-
-  /**
-   * Before profiles existed the configuration lay next to the diagram. It is taken over once, into a profile nobody
-   * configured yet; the old file stays where it is.
-   */
-  private async adoptLegacyProjectConfig(folder: string, generation: number): Promise<void> {
-    if (this.storeIssue || !isPristine(this.config)) return;
-    const profileId = this.activeProfileId;
-    const file = path.join(folder, LEGACY_PROJECT_CONFIG_NAME);
-    const result = await this.readConfigFile(file, 'legacy', CONFIG_VERSION);
-    if (generation !== this.projectGeneration || profileId !== this.activeProfileId || !isPristine(this.config)) return;
-    this.legacyIssue = result.issue;
-    if (result.value === undefined) return;
-    let legacy: PersistedPluginConfig;
-    try {
-      legacy = { version: CONFIG_VERSION, ...parsePluginConfig(result.value) };
-      // A file that travels with the folder never brings a live link along: links are made on this device only.
-      delete legacy.atlassian.confluenceLinks;
-      delete legacy.atlassian.confluencePageLinks;
-    } catch { this.legacyIssue = this.configurationIssue('legacy', 'invalid-data', file); return; }
-    if (generation !== this.projectGeneration || profileId !== this.activeProfileId || !isPristine(this.config)) return;
-    try { await this.saveConfig(legacy, profileId); this.revokeAuthority(); } catch { return; }
-    if (generation === this.projectGeneration && profileId === this.activeProfileId) this.refreshRuntime();
   }
 
 
@@ -928,7 +985,7 @@ export class PluginService {
     await this.ensureLoaded();
     if (handleId === null) { this.resetProject(); this.activation = Promise.resolve(); }
     else if (handleId !== undefined) return this.activateDocument(handleId);
-    const issue = this.storeIssue ?? this.legacyIssue;
+    const issue = this.storeIssue;
     const live = this.liveLinkView();
     const pageLinks = this.pageLinkViews();
     const wikiLinks = this.azureWikiLinkViews();
@@ -1200,7 +1257,15 @@ export class PluginService {
     const boundUrl = this.config.git.credentialRemoteUrl || this.config.git.remoteUrl;
     if (!boundUrl || remoteUrl !== boundUrl || !remoteUrl.startsWith('https://')) throw new Error('Der Git-Remote hat sich geändert. Bitte den Token für diesen Remote erneut speichern.');
     const value = Buffer.from(`${this.config.git.username}:${this.credentials.decrypt(encrypted)}`, 'utf8').toString('base64');
-    return { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: `http.${remoteUrl}.extraHeader`, GIT_CONFIG_VALUE_0: `Authorization: Basic ${value}`, GIT_CONFIG_KEY_1: 'http.followRedirects', GIT_CONFIG_VALUE_1: 'false' };
+    return {
+      GIT_CONFIG_COUNT: '3',
+      GIT_CONFIG_KEY_0: `http.${remoteUrl}.extraHeader`,
+      GIT_CONFIG_VALUE_0: `Authorization: Basic ${value}`,
+      GIT_CONFIG_KEY_1: 'http.followRedirects',
+      GIT_CONFIG_VALUE_1: 'false',
+      GIT_CONFIG_KEY_2: 'credential.helper',
+      GIT_CONFIG_VALUE_2: '',
+    };
   }
 
   private async configuredGit(args: string[], cwd: string, authenticated = false): Promise<{ stdout: string; stderr: string }> {
@@ -1228,12 +1293,12 @@ export class PluginService {
     }
     // A multipart body brings its own content type with the boundary. A request that ends because its authority was
     // revoked reports that, not the technical abort.
-    const response = await this.fetchFn(`${base}${pathname}`, { ...init, redirect: 'error', headers: { Accept: 'application/json', ...(options.multipart ? {} : { 'Content-Type': 'application/json' }), Authorization: `Basic ${Buffer.from(`${this.config.atlassian.email}:${this.jiraCredential()}`, 'utf8').toString('base64')}`, ...(init.headers ?? {}) }, signal: options.guard ? AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 20_000), this.authorityAbort.signal]) : AbortSignal.timeout(options.timeoutMs ?? 20_000) }).catch((error: unknown) => { check(); throw error; });
+    const response = await this.fetchFn(`${base}${pathname}`, { ...init, redirect: 'error', headers: { Accept: 'application/json', ...(options.multipart ? {} : { 'Content-Type': 'application/json' }), Authorization: `Basic ${Buffer.from(`${this.config.atlassian.email}:${this.jiraCredential()}`, 'utf8').toString('base64')}`, ...(init.headers ?? {}) }, signal: combineAbortSignal(options.timeoutMs ?? DEFAULT_PLUGIN_REQUEST_TIMEOUT_MS, options.guard ? this.authorityAbort.signal : undefined) }).catch((error: unknown) => { check(); throw error; });
     // The pause belongs to the site that asked for it, also when the operation itself is no longer wanted.
     const retryAt = response.ok ? undefined : this.retryDeadline(response);
     if (retryAt !== undefined) this.cooldown = { siteUrl: base, until: retryAt };
     check();
-    const raw = await response.text(); check(); if (Buffer.byteLength(raw, 'utf8') > MAX_REMOTE_BODY_BYTES) throw new Error('Atlassian-Antwort ist zu groß.'); if (!response.ok) throw new AtlassianHttpError(response.status, retryAt); return raw ? JSON.parse(raw) : {};
+    const raw = await readBoundedResponseText(response, MAX_REMOTE_BODY_BYTES, 'Atlassian-Antwort ist zu groß.'); check(); if (!response.ok) throw new AtlassianHttpError(response.status, retryAt); return raw ? JSON.parse(raw) : {};
   }
 
   /** The moment a `Retry-After` header names (seconds or a date), limited so a broken header cannot lock the site for days. */
@@ -1279,6 +1344,7 @@ export class PluginService {
    * it both are, as before the two plugins got their own buttons.
    */
   public async testAtlassian(plugin?: 'jira' | 'confluence'): Promise<PluginOperationResult> {
+    await this.ensureLoaded();
     const generation = this.projectGeneration;
     // Each installed plugin is tested with its own product; Confluence alongside Jira only once a space is named, as before.
     const parts = atlassianParts(this.config.atlassian);
@@ -1379,9 +1445,12 @@ export class PluginService {
   private async readGitStatus(handleId: string, refreshRemote = false): Promise<GitPluginSettings> { await this.gitContext(handleId); return this.readGitStatusForFolder(refreshRemote); }
 
   public async gitStatus(handleId: string): Promise<GitSyncResult> {
-    const generation = this.projectGeneration;
-    try { await this.watchDocument(handleId); const settings = await this.readGitStatus(handleId, true); return { ok: true, message: `Verbindung zu „${this.config.git.remote}“ steht. ${settings.message}`, settings }; }
-    catch (error) { this.assertGeneration(generation); const message = error instanceof Error ? error.message : 'Git-Status konnte nicht gelesen werden.'; this.gitRuntime = { ...this.gitRuntime, health: 'error', message }; return { ok: false, message, settings: { ...this.gitRuntime } }; }
+    await this.ensureLoaded();
+    return this.inGitTurn(async () => {
+      const generation = this.projectGeneration;
+      try { await this.watchDocument(handleId); const settings = await this.readGitStatus(handleId, true); return { ok: true, message: `Verbindung zu „${this.config.git.remote}“ steht. ${settings.message}`, settings }; }
+      catch (error) { this.assertGeneration(generation); const message = error instanceof Error ? error.message : 'Git-Status konnte nicht gelesen werden.'; this.gitRuntime = { ...this.gitRuntime, health: 'error', message }; return { ok: false, message, settings: { ...this.gitRuntime } }; }
+    });
   }
 
   private async commitDocument(handleId: string): Promise<void> {
@@ -1393,23 +1462,28 @@ export class PluginService {
 
   public async afterDocumentSaved(handleId: string): Promise<void> {
     await this.ensureLoaded();
-    const generation = this.projectGeneration;
-    const location = this.persistence.getHandleLocation(handleId);
-    if (!location || path.dirname(location.canonicalPath) !== this.projectFolder) return;
-    if (!this.config.git.installed || !this.config.git.enabled) return;
-    try { await this.watchDocument(handleId); await this.commitDocument(handleId); if (this.config.git.autoPush) { const context = await this.gitContext(handleId); await this.configuredGit(['push', this.config.git.remote], context.cwd, true); } await this.readGitStatus(handleId); }
-    catch (error) { if (generation === this.projectGeneration) this.gitRuntime = { ...this.gitRuntime, health: 'error', message: error instanceof Error ? error.message : 'Git-Autosync fehlgeschlagen.' }; }
+    return this.inGitTurn(async () => {
+      const generation = this.projectGeneration;
+      const location = this.persistence.getHandleLocation(handleId);
+      if (!location || path.dirname(location.canonicalPath) !== this.projectFolder) return;
+      if (!this.config.git.installed || !this.config.git.enabled) return;
+      try { await this.watchDocument(handleId); await this.commitDocument(handleId); if (this.config.git.autoPush) { const context = await this.gitContext(handleId); await this.configuredGit(['push', this.config.git.remote], context.cwd, true); } await this.readGitStatus(handleId); }
+      catch (error) { if (generation === this.projectGeneration) this.gitRuntime = { ...this.gitRuntime, health: 'error', message: error instanceof Error ? error.message : 'Git-Autosync fehlgeschlagen.' }; }
+    });
   }
 
   public async gitSync(handleId: string): Promise<GitSyncResult> {
-    const generation = this.projectGeneration;
-    try {
-      const context = await this.gitContext(handleId); await this.commitDocument(handleId); const { stdout: dirty } = await this.runGit(['status', '--porcelain=v1'], context.cwd);
-      this.assertGeneration(generation);
-      if (dirty.trim()) throw new Error('Git-Sync pausiert: Das Repository enthält weitere ungespeicherte Änderungen.');
-      if (this.config.git.autoPull) await this.configuredGit(['pull', '--ff-only', this.config.git.remote], context.cwd, true); this.assertGeneration(generation); if (this.config.git.autoPush) await this.configuredGit(['push', this.config.git.remote], context.cwd, true); this.assertGeneration(generation);
-      await this.emitReload(handleId); const settings = await this.readGitStatus(handleId, true); return { ok: true, message: 'Git-Synchronisation abgeschlossen.', settings };
-    } catch (error) { this.assertGeneration(generation); const message = error instanceof Error ? error.message : 'Git-Synchronisation fehlgeschlagen.'; this.gitRuntime = { ...this.gitRuntime, health: 'error', message }; return { ok: false, message, settings: { ...this.gitRuntime } }; }
+    await this.ensureLoaded();
+    return this.inGitTurn(async () => {
+      const generation = this.projectGeneration;
+      try {
+        const context = await this.gitContext(handleId); await this.commitDocument(handleId); const { stdout: dirty } = await this.runGit(['status', '--porcelain=v1'], context.cwd);
+        this.assertGeneration(generation);
+        if (dirty.trim()) throw new Error('Git-Sync pausiert: Das Repository enthält weitere ungespeicherte Änderungen.');
+        if (this.config.git.autoPull) await this.configuredGit(['pull', '--ff-only', this.config.git.remote], context.cwd, true); this.assertGeneration(generation); if (this.config.git.autoPush) await this.configuredGit(['push', this.config.git.remote], context.cwd, true); this.assertGeneration(generation);
+        await this.emitReload(handleId); const settings = await this.readGitStatus(handleId, true); return { ok: true, message: 'Git-Synchronisation abgeschlossen.', settings };
+      } catch (error) { this.assertGeneration(generation); const message = error instanceof Error ? error.message : 'Git-Synchronisation fehlgeschlagen.'; this.gitRuntime = { ...this.gitRuntime, health: 'error', message }; return { ok: false, message, settings: { ...this.gitRuntime } }; }
+    });
   }
 
   // --- Git dialog (#216): the commands live in git-workbench.ts; here they get their repository, their document and their turn. ---
@@ -1563,14 +1637,47 @@ export class PluginService {
 
   private async emitReload(handleId: string): Promise<void> { const before = this.persistence.getHandleLocation(handleId)?.versionToken; const result = await this.persistence.reloadDocument(handleId); if (result.status === 'opened' && result.file.versionToken !== before) this.emitEvent({ type: 'document-changed', text: result.text, file: result.file }); }
 
+  private stopWatcher(handleId: string): void {
+    const watcher = this.watchers.get(handleId);
+    if (watcher) { watcher.close(); this.watchers.delete(handleId); }
+    const timer = this.watcherTimers.get(handleId);
+    if (timer) { clearTimeout(timer); this.watcherTimers.delete(handleId); }
+    const pullTimer = this.pullTimers.get(handleId);
+    if (pullTimer) { clearInterval(pullTimer); this.pullTimers.delete(handleId); }
+  }
+
   public async watchDocument(handleId: string): Promise<PluginOperationResult> {
     await this.ensureLoaded();
+    if (this.disposed) return { ok: false, message: 'Git-Plugin ist deaktiviert.' };
+    if (!this.config.git.installed || !this.config.git.enabled) return { ok: false, message: 'Git-Plugin ist deaktiviert.' };
+    if (this.watchers.has(handleId)) return { ok: true, message: 'Dokument wird überwacht.' };
+    const existing = this.watcherPending.get(handleId);
+    if (existing) return existing;
     const generation = this.projectGeneration;
-    if (!this.config.git.installed || !this.config.git.enabled) return { ok: false, message: 'Git-Plugin ist deaktiviert.' }; if (this.watchers.has(handleId)) return { ok: true, message: 'Dokument wird überwacht.' };
-    this.clearWatchers(); const context = await this.gitContext(handleId);
-    this.assertGeneration(generation);
-    const watcher = watch(context.filePath, { persistent: false }, () => { const previous = this.watcherTimers.get(handleId); if (previous) clearTimeout(previous); this.watcherTimers.set(handleId, setTimeout(() => { void this.emitReload(handleId).catch(() => undefined); }, 250)); });
-    watcher.on('error', () => { this.watchers.delete(handleId); }); this.watchers.set(handleId, watcher); if (this.config.git.autoPull) this.pullTimers.set(handleId, setInterval(() => { void this.gitSync(handleId).catch(() => undefined); }, 60_000)); return { ok: true, message: 'Dokument wird überwacht.' };
+    const pending = (async (): Promise<PluginOperationResult> => {
+      this.clearWatchers();
+      const context = await this.gitContext(handleId);
+      if (this.disposed) return { ok: false, message: 'Git-Plugin ist deaktiviert.' };
+      this.assertGeneration(generation);
+      if (this.watchers.has(handleId)) return { ok: true, message: 'Dokument wird überwacht.' };
+      const watcher = watch(context.filePath, { persistent: false }, () => {
+        const previous = this.watcherTimers.get(handleId);
+        if (previous) clearTimeout(previous);
+        const timer = setTimeout(() => { void this.emitReload(handleId).catch(() => undefined); }, 250);
+        timer.unref?.();
+        this.watcherTimers.set(handleId, timer);
+      });
+      watcher.on('error', () => { this.stopWatcher(handleId); });
+      this.watchers.set(handleId, watcher);
+      if (this.config.git.autoPull) {
+        const pullTimer = setInterval(() => { void this.gitSync(handleId).catch(() => undefined); }, 60_000);
+        pullTimer.unref?.();
+        this.pullTimers.set(handleId, pullTimer);
+      }
+      return { ok: true, message: 'Dokument wird überwacht.' };
+    })();
+    this.watcherPending.set(handleId, pending);
+    try { return await pending; } finally { if (this.watcherPending.get(handleId) === pending) this.watcherPending.delete(handleId); }
   }
 
   private async confluenceSpaceId(): Promise<string | undefined> { const key = this.config.atlassian.confluenceSpaceKey; if (!key) return undefined; const response = await this.atlassian(`/wiki/api/v2/spaces?keys=${encodeURIComponent(key)}&limit=1`) as { results?: Array<{ id?: string }> }; return response.results?.[0]?.id; }
@@ -1581,6 +1688,7 @@ export class PluginService {
    * search finds nothing, the pages that changed last are listed and narrowed by the text, as before.
    */
   public async listConfluencePages(query: string): Promise<ConfluencePageSummary[]> {
+    await this.ensureLoaded();
     this.assertDocumentProject(); this.assertConfluence();
     const site = this.config.atlassian.siteUrl; const text = boundedString(query ?? '', 2048, 'Suchtext', true);
     const summary = (id: string, title: unknown, version: unknown, url: string): ConfluencePageSummary => ({ id, title: String(title ?? ''), version: Number((version as Record<string, unknown> | undefined)?.number ?? 1), url });
@@ -1616,6 +1724,7 @@ export class PluginService {
   }
 
   public async getConfluencePage(pageId: string): Promise<ConfluencePage> {
+    await this.ensureLoaded();
     this.assertDocumentProject(); this.assertConfluence();
     return this.readConfluencePage(pageId);
   }
@@ -1631,7 +1740,8 @@ export class PluginService {
     await this.ensureLoaded();
     guard();
     this.assertDocumentProject();
-    if (!input || typeof input !== 'object') throw new Error('Ungültiger Seiteninhalt.');
+    this.assertConfluence();
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Ungültiger Seiteninhalt.');
     const pageId = boundedString(input.pageId, 128, 'Confluence-Seiten-ID'); const title = boundedString(input.title, 500, 'Seitentitel');
     if (!Number.isSafeInteger(input.version) || input.version < 1 || typeof input.storageBody !== 'string' || Buffer.byteLength(input.storageBody, 'utf8') > MAX_REMOTE_BODY_BYTES) throw new Error('Ungültiger Seiteninhalt.');
     // Without the content the annotation was loaded from, nobody can tell whether the page changed inside one version.
@@ -2102,7 +2212,9 @@ export class PluginService {
   }
 
   public async createJiraIssue(input: CreateJiraIssueInput): Promise<JiraIssueSummary> {
+    if (!this.loadedSync) await this.ensureLoaded();
     this.assertDocumentProject(); this.assertJira();
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Ungültige Jira-Anfrage.');
     const fields: Record<string, unknown> = {
       project: { key: this.jiraProjectForNewIssues() },
       issuetype: { name: this.config.atlassian.jiraIssueType },
@@ -2121,6 +2233,7 @@ export class PluginService {
   }
 
   public async listJiraIssues(): Promise<JiraIssueSummary[]> {
+    if (!this.loadedSync) await this.ensureLoaded();
     this.assertDocumentProject(); this.assertJira();
     const project = boundedString(this.config.atlassian.jiraProjectKey, 128, 'Jira-Projekt', true); const configuredFilter = boundedString(this.config.atlassian.jqlFilter, 2000, 'Jira-Filter', true);
     if (!configuredFilter && !project) throw new Error('Für das Jira-Plugin wird ein JQL-Filter benötigt.');
@@ -2129,7 +2242,9 @@ export class PluginService {
   }
 
   public async updateJiraIssue(input: UpdateJiraIssueInput): Promise<JiraIssueSummary> {
+    if (!this.loadedSync) await this.ensureLoaded();
     this.assertDocumentProject(); this.assertJira();
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Ungültige Jira-Anfrage.');
     const key = boundedString(input.key, 128, 'Jira-Key');
     if (input.assignee !== undefined) {
       const accountId = input.assignee === null || !input.assignee.trim() ? null : await this.jiraAssigneeAccountId(input.assignee, key);
@@ -2145,8 +2260,12 @@ export class PluginService {
   }
 
   public async transitionJiraIssue(input: { key: string; status: TaskStatus }): Promise<JiraIssueSummary> {
+    if (!this.loadedSync) await this.ensureLoaded();
     this.assertDocumentProject(); this.assertJira();
-    const key = boundedString(input.key, 128, 'Jira-Key'); const desired: Record<TaskStatus, string[]> = { todo: ['to do', 'open', 'offen'], doing: ['in progress', 'doing', 'in arbeit'], review: ['review', 'in review', 'prüfung'], done: ['done', 'closed', 'resolved', 'erledigt'] };
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Ungültige Jira-Anfrage.');
+    const key = boundedString(input.key, 128, 'Jira-Key');
+    const desired: Record<TaskStatus, string[]> = { todo: ['to do', 'open', 'offen'], doing: ['in progress', 'doing', 'in arbeit'], review: ['review', 'in review', 'prüfung'], done: ['done', 'closed', 'resolved', 'erledigt'] };
+    if (typeof input.status !== 'string' || !Object.hasOwn(desired, input.status)) throw new Error('Ungültiger Status.');
     const response = await this.atlassian(`/rest/api/3/issue/${encodeURIComponent(key)}/transitions`) as { transitions?: Array<{ id?: string; name?: string; to?: { name?: string } }> }; const transition = (response.transitions ?? []).find((item) => desired[input.status].some((name) => `${item.name ?? ''} ${item.to?.name ?? ''}`.toLocaleLowerCase('en').includes(name)));
     if (!transition?.id) throw new Error('Für diesen Jira-Workflow wurde kein passender Statusübergang gefunden.'); await this.atlassian(`/rest/api/3/issue/${encodeURIComponent(key)}/transitions`, { method: 'POST', body: JSON.stringify({ transition: { id: transition.id } }) }); return this.getJiraIssue(key);
   }
@@ -2308,24 +2427,12 @@ export class PluginService {
   }
 
   public async getWorkItem(input: { provider: TicketProvider; key: string }): Promise<WorkItemSummary> {
-    if (!input || typeof input !== 'object') throw new Error('Ungültiges Ticket.');
+    await this.ensureLoaded();
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Ungültiges Ticket.');
     const provider = this.ticketProvider(input.provider);
     if (provider === 'azure-devops') { const key = boundedString(input.key, 12, 'Work-Item-Nummer'); return this.azure(false, (connection) => getAzureWorkItem(connection, key)); }
     this.assertDocumentProject(); this.assertJira();
     return { provider, ...await this.jiraIssueDetails(input.key) };
-  }
-
-  /**
-   * The stored token of a plugin of the active profile, for the settings that show it again. It is handed out on
-   * its own request only and never travels with the settings: those are read on every occasion, this for one look.
-   */
-  public async revealCredential(plugin: PluginId): Promise<string> {
-    await this.ensureLoaded();
-    if (plugin !== 'git' && plugin !== 'jira' && plugin !== 'confluence' && plugin !== 'azure-devops') throw new Error('Unbekanntes Plugin.');
-    const encrypted = plugin === 'git' ? this.config.git.encryptedAccessToken : plugin === 'azure-devops' ? this.config.azure?.encryptedAccessToken : this.config.atlassian.encryptedApiToken;
-    if (!encrypted) return '';
-    if (!this.credentials.available()) throw new Error('Sichere Zugangsdatenablage ist auf diesem System nicht verfügbar.');
-    return this.credentials.decrypt(encrypted);
   }
 
   /** What a Jira ticket may be set to, as its edit screen says: types, components and versions. Read once a minute per ticket. */
@@ -2436,7 +2543,7 @@ export class PluginService {
     return { provider, ...await this.jiraIssueDetails(key) };
   }
 
-  public dispose(): void { this.disposed = true; this.revokeAuthority(); this.clearWatchers(); }
+  public dispose(): void { this.disposed = true; this.projectGeneration++; this.revokeAuthority(); this.clearWatchers(); }
 
-  private clearWatchers(): void { for (const watcher of this.watchers.values()) watcher.close(); for (const timer of this.watcherTimers.values()) clearTimeout(timer); for (const timer of this.pullTimers.values()) clearInterval(timer); this.watchers.clear(); this.watcherTimers.clear(); this.pullTimers.clear(); }
+  private clearWatchers(): void { this.watcherPending.clear(); for (const watcher of this.watchers.values()) watcher.close(); for (const timer of this.watcherTimers.values()) clearTimeout(timer); for (const timer of this.pullTimers.values()) clearInterval(timer); this.watchers.clear(); this.watcherTimers.clear(); this.pullTimers.clear(); }
 }

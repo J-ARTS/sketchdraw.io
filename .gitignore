@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+pnpm-lock.yaml
+yarn.lock
 
 # Build outputs
 dist/
@@ -21,6 +23,7 @@ __pycache__/
 # Environment and local OS files
 .DS_Store
 Thumbs.db
+.idea/
 *.log
 npm-debug.log*
 .env

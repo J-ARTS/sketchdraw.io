@@ -893,9 +893,9 @@ describe('authority of a Confluence live link (#210)', () => {
     const configPath = path.join(dir, 'profile', 'plugins.json');
     const service = new PluginService({ configPath, persistence, credentials: credentials(), emitEvent: vi.fn(), fetchFn: remote.fetchFn }); services.push(service);
     const snapshot = await service.getSettings('project');
-    expect(snapshot.atlassian.siteUrl).toBe(SITE);
+    expect(snapshot.atlassian.siteUrl).toBe('');
     expect(snapshot).not.toHaveProperty('confluenceLive');
-    expect(await readFile(configPath, 'utf8')).not.toContain('confluenceLinks');
+    await expect(readFile(configPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('rejects a damaged link in the profile file instead of guessing a target', async () => {

@@ -12,6 +12,7 @@
     "dist/**/*",
     "dist-electron/**/*",
     "dist-mcp/**/*",
+    "!**/*.map",
     "package.json",
     "LICENSE",
     "NOTICE"

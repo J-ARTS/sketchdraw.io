@@ -19,7 +19,7 @@ function stop(): void {
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
 }
 const notesDraft = ref('');
-watch(() => [frame.value?.id, frame.value ? slideNotes(frame.value) : ''] as const, () => { notesDraft.value = slideNotes(frame.value); }, { immediate: true });
+watch([() => frame.value?.id, () => (frame.value ? slideNotes(frame.value) : '')], () => { notesDraft.value = slideNotes(frame.value); }, { immediate: true });
 function commitNotes(): void { if (frame.value) store.setSlideNotes(frame.value.id, notesDraft.value); }
 function keydown(event: KeyboardEvent): void {
   if (!s.presenterOpen) return;

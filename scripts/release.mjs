@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notarizeMacDmg } from './notarize-mac-dmg.mjs';
+import { EXPECTED_MCP_TOOLS, REQUIRED_BUNDLES } from './release-contract.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -859,10 +860,9 @@ export function verifyInstallerSmokeEvidence(smoke, expected) {
       throw new Error('Missing or mismatched Developer ID signing and notarization evidence for the macOS app and DMG.');
     }
   }
-  const tools = ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document',
-    'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save', 'sketchdraw_search_library', 'sketchdraw_render_page'].sort();
+  const tools = [...EXPECTED_MCP_TOOLS].sort();
   if (JSON.stringify([...smoke.mcp.tools].sort()) !== JSON.stringify(tools)) throw new Error('Incomplete packaged MCP tool surface.');
-  for (const file of ['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs']) {
+  for (const file of REQUIRED_BUNDLES) {
     if (!/^[a-f0-9]{64}$/.test(smoke.bundleHashes?.[file] ?? '')) throw new Error(`Missing packaged bundle hash: ${file}`);
   }
 }
@@ -1335,13 +1335,23 @@ export function generateReleaseNotes({
     lines.push(`${artifact.sha256}  ${artifact.fileName}`);
   }
 
+  const macArtifact = artifacts.find((item) => item.platformKey === 'mac');
+  const winArtifact = artifacts.find((item) => item.platformKey === 'win');
+  const macNote = macArtifact?.signing?.mode === 'unsigned-adhoc'
+    ? '- **macOS Apple Silicon (M1/arm64 `.dmg`):** Dieser Build ist **unsigniert (nur Ad-hoc-Signatur, nicht notarisiert)**. macOS Gatekeeper blockiert den ersten Start; Freigabe erfolgt lokal über Systemeinstellungen -> Datenschutz & Sicherheit.'
+    : '- **macOS Apple Silicon (M1/arm64 `.dmg`):** App und Disk-Image sind mit Developer ID Application signiert und von Apple notarisiert.';
+  const winMode = winArtifact?.signing?.mode;
+  const winNote = winMode && winMode !== 'unsigned'
+    ? `- **Windows x64 (NSIS \`.exe\`):** 64-Bit-Installer für Windows 10/11 (\`x64\`), signiert (${winArtifact.signing.summary ?? winMode}).`
+    : '- **Windows x64 (NSIS `.exe`):** 64-Bit-Installer für Windows 10/11 (`x64`). Ohne hinterlegtes Authenticode-Zertifikat zeigt Windows SmartScreen beim ersten Start ggf. einen Hinweis für unsignierte Anwendungen an.';
+
   lines.push(
     '```',
     '',
     '## Hinweise zu Signierung und Ausführung',
     '',
-    '- **macOS Apple Silicon (M1/arm64 `.dmg`):** App und Disk-Image sind mit Developer ID Application signiert und von Apple notarisiert.',
-    '- **Windows x64 (NSIS `.exe`):** 64-Bit-Installer für Windows 10/11 (`x64`). Ohne hinterlegtes Authenticode-Zertifikat zeigt Windows SmartScreen beim ersten Start ggf. einen Hinweis für unsignierte Anwendungen an.',
+    macNote,
+    winNote,
     '- **Linux Debian/Ubuntu x64 (`.deb`):** 64-Bit-Debian-Paket (`x64`/`amd64`), installierbar über `sudo apt install ./Sketchdraw-' +
       `${version}-linux-x64.deb\`.`
   );
@@ -1690,6 +1700,9 @@ export function runCli(argv = process.argv.slice(2)) {
 
   if (subcommand === 'package') {
     const platformKey = options.platform ?? process.env.TARGET_PLATFORM;
+    if (typeof platformKey !== 'string' || !Object.hasOwn(RELEASE_TARGETS, platformKey)) {
+      throw new Error(`Unsupported or missing --platform / TARGET_PLATFORM: ${String(platformKey)}`);
+    }
     const rawTag = options.tag ?? process.env.RELEASE_TAG;
     const commitSha = options.commit ?? process.env.RELEASE_COMMIT;
     const stagingDir = options['staging-dir']

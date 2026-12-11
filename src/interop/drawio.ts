@@ -44,17 +44,38 @@ interface Cell {
   };
   hidden?: boolean;
 }
-function styles(value: string, ctx: ImportContext, node: XmlElementNode, defs: string[], chain = new Set<number>()): Record<string, string> {
+const MAX_DRAWIO_DEF_EXPANSIONS = 2048;
+const defStyleCache = new WeakMap<string[], Map<number, Record<string, string>>>();
+function styles(
+  value: string,
+  ctx: ImportContext,
+  node: XmlElementNode,
+  defs: string[],
+  chain = new Set<number>(),
+  budget = { used: 0 },
+): Record<string, string> {
+  let cache = defStyleCache.get(defs);
+  if (!cache) {
+    cache = new Map();
+    defStyleCache.set(defs, cache);
+  }
   const result: Record<string, string> = Object.create(null);
   for (const part of value.split(';')) {
     if (!part)
       continue;
     const ref = /^def\((\d+)\)$/.exec(part);
     if (ref) {
+      if (++budget.used > MAX_DRAWIO_DEF_EXPANSIONS)
+        fail('LIMIT_EXCEEDED', 'draw.io style definition expansion budget exceeded.');
       const i = Number(ref[1]);
       if (i >= defs.length || chain.has(i) || chain.size > 16)
         fail('INVALID_REFERENCE', 'Invalid or cyclic draw.io style definition.');
-      Object.assign(result, styles(defs[i]!, ctx, node, defs, new Set([...chain, i])));
+      let resolvedDef = cache.get(i);
+      if (!resolvedDef) {
+        resolvedDef = styles(defs[i]!, ctx, node, defs, new Set([...chain, i]), budget);
+        cache.set(i, resolvedDef);
+      }
+      Object.assign(result, resolvedDef);
       continue;
     }
     const at = part.indexOf('=');

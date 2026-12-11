@@ -115,10 +115,10 @@ function createController(document: SketchDocument, initialRevision: number, ini
   }
 
   function notify(): void {
-    const value = snapshot();
+    const rev = revision;
     for (const listener of Array.from(listeners)) {
       try {
-        listener({ document: cloneDocument(value.document), revision: value.revision });
+        listener({ document: cloneDocument(current), revision: rev });
       } catch {
         // Subscribers observe committed state and cannot roll it back.
       }
@@ -144,6 +144,8 @@ function createController(document: SketchDocument, initialRevision: number, ini
     return origin;
   }
 
+  const MAX_CRDT_UNDO_STACK = 150;
+
   function managerFor(actorId: string): Y.UndoManager {
     let manager = undoManagers.get(actorId);
     if (!manager) {
@@ -152,6 +154,14 @@ function createController(document: SketchDocument, initialRevision: number, ini
         trackedOrigins: new Set([origin]),
         captureTimeout: 0,
         ignoreRemoteMapChanges: false,
+      });
+      manager.on('stack-item-added', () => {
+        if (manager!.undoStack.length > MAX_CRDT_UNDO_STACK) {
+          manager!.undoStack.splice(0, manager!.undoStack.length - MAX_CRDT_UNDO_STACK);
+        }
+        if (manager!.redoStack.length > MAX_CRDT_UNDO_STACK) {
+          manager!.redoStack.splice(0, manager!.redoStack.length - MAX_CRDT_UNDO_STACK);
+        }
       });
       undoManagers.set(actorId, manager);
     }
@@ -283,6 +293,9 @@ function createController(document: SketchDocument, initialRevision: number, ini
     ydoc,
     on: events.on,
     getSnapshot: snapshot,
+    getMeta(): { revision: number; documentId: string } {
+      return { revision, documentId: current.id };
+    },
     dispatch(command: DocumentCommand, context: CommandContext): DocumentSession {
       const actorId = validateActorId(context.actorId);
       if (!Number.isSafeInteger(context.expectedRevision) || context.expectedRevision !== revision) {

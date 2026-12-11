@@ -1,8 +1,8 @@
-import { randomBytes } from 'node:crypto';
-import { chmod, lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { atomicWriteFile } from '../atomic-write';
 import { AgentAccessError } from '../../src/agent-access/errors';
 import { hex16, hex32, idSchema } from '../../src/agent-access/schema';
 import type { AgentIssuedGrant } from '../../src/agent-access/types';
@@ -80,18 +80,7 @@ export async function writeAgentRuntimeAccess(file: string, grant: AgentClientCo
     if (!stats.isDirectory() || stats.isSymbolicLink() || stats.uid !== process.getuid?.()) throw new AgentAccessError('ACCESS_DENIED', 'The automatic agent runtime directory is not private.');
   }
   const value = runtimeSchema.parse({ version: 1, updatedAt: new Date().toISOString(), grant, clientConfiguration });
-  const temporary = path.join(directory, `.active-${randomBytes(12).toString('hex')}.tmp`);
-  const handle = await open(temporary, 'wx', 0o600);
-  try { await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`, 'utf8'); await handle.sync(); }
-  finally { await handle.close(); }
-  if (process.platform !== 'win32') await chmod(temporary, 0o600);
-  try {
-    // Windows rename does not replace a stale crash artifact. Its capability no longer
-    // has a live host, so removing it before publishing the new session is safe.
-    if (process.platform === 'win32') await rm(file, { force: true });
-    await rename(temporary, file);
-  }
-  catch (error) { await rm(temporary, { force: true }); throw error; }
+  await atomicWriteFile(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
 }
 
 export async function clearAgentRuntimeAccess(file: string, expected?: { grantId: string; appEpoch: string }): Promise<void> {

@@ -192,9 +192,12 @@ async function merge(): Promise<void> { const question = confirm.value?.kind ===
 /** Saving from the dialog is how a new diagram gets its folder; the first look at the repository then ticks the diagram. */
 async function save(): Promise<void> { if (busy.value) return; const first = !workbench.value; work.value = 'save'; await store.save(); work.value = ''; await load(first); }
 
+let historyRequestSeq = 0;
 async function loadHistory(): Promise<void> {
+  const seq = ++historyRequestSeq;
   historyError.value = '';
   const answer = await store.gitLog(documentOnly.value);
+  if (seq !== historyRequestSeq) return;
   if (!answer.ok) { commits.value = []; historyError.value = answer.message; return; }
   commits.value = answer.value;
   const current = answer.value.find((entry) => entry.hash === activeCommit.value?.hash) ?? answer.value[0] ?? null;

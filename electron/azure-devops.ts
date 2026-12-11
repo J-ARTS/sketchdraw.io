@@ -1,4 +1,5 @@
 import type { TaskStatus, WorkItemSummary, WorkItemUser, WorkItemValueField } from '../src/domain';
+import { combineAbortSignal, DEFAULT_PLUGIN_REQUEST_TIMEOUT_MS, readBoundedResponseText } from './plugin-http';
 
 /**
  * Azure Boards over the REST interface of Azure DevOps (#284). One client serves Azure DevOps Services (cloud)
@@ -95,7 +96,7 @@ function person(value: unknown): string {
 async function request(connection: AzureDevOpsConnection, pathname: string, init: { method?: string; body?: unknown; patch?: boolean; apiVersion?: string } = {}): Promise<unknown> {
   const separator = pathname.includes('?') ? '&' : '?';
   const response = await connection.fetchFn(`${connection.baseUrl}${pathname}${separator}api-version=${encodeURIComponent(init.apiVersion ?? connection.apiVersion)}`, {
-    method: init.method ?? 'GET', redirect: 'error', ...(connection.signal ? { signal: connection.signal } : {}),
+    method: init.method ?? 'GET', redirect: 'error', signal: combineAbortSignal(DEFAULT_PLUGIN_REQUEST_TIMEOUT_MS, connection.signal),
     headers: {
       Accept: 'application/json',
       ...(init.body !== undefined ? { 'Content-Type': init.patch ? 'application/json-patch+json' : 'application/json' } : {}),
@@ -104,8 +105,7 @@ async function request(connection: AzureDevOpsConnection, pathname: string, init
     },
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
-  const raw = await response.text();
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) throw new Error('Die Antwort von Azure DevOps ist zu groß.');
+  const raw = await readBoundedResponseText(response, MAX_BODY_BYTES, 'Die Antwort von Azure DevOps ist zu groß.');
   // A sign-in page instead of data: the token was not accepted (status 203 in the cloud, a redirect on servers).
   const json = /^\s*[[{]/.test(raw);
   if (!response.ok || response.status === 203 || (raw && !json)) {

@@ -5,7 +5,7 @@ import { wikiPageLinks } from '@/domain';
 import { useEventListener } from '@vueuse/core';
 import AppIcon from '@/renderer/design-system/atoms/AppIcon.vue';
 import { useWhiteboard } from '@/renderer/design-system/composables/use-whiteboard';
-import { t, tm } from '@/renderer/i18n';
+import { t } from '@/renderer/i18n';
 import type { PageSummary } from '@/renderer/state/contract';
 
 type MenuAction = 'copy' | 'rename' | 'duplicate' | 'confluence' | 'moveUp' | 'moveDown' | 'delete';
@@ -21,7 +21,7 @@ const MENU_WIDTH = 224;
 
 const pages = computed(() => s.pages);
 const activePage = computed(() => pages.value.find((page) => page.id === s.activePageId) ?? pages.value[0]);
-const currentName = computed(() => s.workspaceView === 'tasks' ? t('Aufgaben') : tm(activePage.value?.name ?? ''));
+const currentName = computed(() => s.workspaceView === 'tasks' ? t('Aufgaben') : displayPageName(activePage.value?.name ?? ''));
 const editable = computed(() => s.pagesEditable && s.canWrite);
 /** Renaming the current page works independently of the schema-v2 structural actions. */
 const canRename = computed(() => s.canWrite && !s.transitioning);
@@ -82,7 +82,7 @@ const renameInput = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 async function startRename(page: PageSummary): Promise<void> {
   if (!canRename.value) return;
   editingId.value = page.id;
-  nameDraft.value = tm(page.name);
+  nameDraft.value = displayPageName(page.name);
   await nextTick();
   const input = Array.isArray(renameInput.value) ? renameInput.value[0] : renameInput.value;
   input?.focus();
@@ -95,7 +95,7 @@ function commitRename(): void {
   const name = nameDraft.value.trim();
   const page = pages.value.find((entry) => entry.id === id);
   editingId.value = null;
-  if (page && name && name !== tm(page.name)) store.renamePage(id, name);
+  if (page && name && name !== displayPageName(page.name)) store.renamePage(id, name);
   void nextTick(() => rowButton(id)?.focus());
 }
 
@@ -108,6 +108,12 @@ function cancelRename(): void {
 // --- Context menu --------------------------------------------------------------
 const menu = ref<{ id: string; x: number; y: number } | null>(null);
 const menuEl = ref<HTMLElement | null>(null);
+
+const DEFAULT_PAGE_NAME_PATTERN = /^Seite (\d+)$/;
+function displayPageName(name: string): string {
+  const match = DEFAULT_PAGE_NAME_PATTERN.exec(name);
+  return match ? t('Seite {number}', { number: match[1]! }) : name;
+}
 
 const menuEntries = computed<MenuEntry[]>(() => {
   const id = menu.value?.id;
@@ -157,7 +163,7 @@ function closeMenu(returnFocus: boolean): void {
 
 function runMenu(entry: MenuEntry): void {
   const id = menu.value?.id;
-  if (!id || entry.blocked === 'rule') return;
+  if (!id || entry.blocked) return;
   const page = pages.value.find((p) => p.id === id);
   const index = pages.value.findIndex((p) => p.id === id);
   if (entry.id === 'confluence') {
@@ -237,7 +243,7 @@ const dropIndex = ref<number | null>(null);
 function onDragStart(page: PageSummary, event: DragEvent): void {
   if (!editable.value) { event.preventDefault(); return; }
   dragId.value = page.id;
-  event.dataTransfer?.setData('text/plain', tm(page.name));
+  event.dataTransfer?.setData('text/plain', displayPageName(page.name));
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
 }
 
@@ -318,7 +324,7 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
             :aria-disabled="!editable || undefined"
             :aria-label="t('pages.paste')"
             :title="t('pages.paste')"
-            @click="void store.pastePage()"
+            @click="editable && void store.pastePage()"
           >
             <AppIcon name="paste" :size="18" />
           </button>
@@ -329,7 +335,7 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
             :aria-disabled="!editable || undefined"
             :aria-label="t('pages.add')"
             :title="t('pages.add')"
-            @click="store.addPage()"
+            @click="editable && store.addPage()"
           >
             <AppIcon name="plus" :size="18" />
           </button>
@@ -381,7 +387,7 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
             @dblclick="startRename(page)"
             @keydown="onRowKeydown(page, index, $event)"
           >
-            <span class="page-name">{{ tm(page.name) }}</span>
+            <span class="page-name">{{ displayPageName(page.name) }}</span>
           </button>
           <!-- The link describes the page; its name stays the page name, for people and for assistive technology. -->
           <span
@@ -401,7 +407,7 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
             :data-more-id="page.id"
             aria-haspopup="menu"
             :aria-expanded="menu?.id === page.id"
-            :aria-label="t('pages.more', { name: tm(page.name) })"
+            :aria-label="t('pages.more', { name: displayPageName(page.name) })"
             @click="openMenuFromButton(page.id, $event)"
           >
             <AppIcon name="more" :size="18" />
@@ -431,7 +437,7 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
             :aria-disabled="entry.blocked ? true : undefined"
             @click="runMenu(entry)"
           >
-            {{ t(entry.label) }}
+            {{ entry.label }}
           </button>
         </template>
       </div>

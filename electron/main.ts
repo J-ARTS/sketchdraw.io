@@ -49,6 +49,7 @@ import { documentPathFromArguments, isDocumentPath } from './launch-file';
 import { serviceAdTopic, sessionAdTopic } from '../relay/hub.mjs';
 import { DocumentPersistenceService } from './persistence';
 import { PluginService } from './plugin-service';
+import { validatePluginInvokeRequest } from './plugin-ipc-validation';
 import { pluginRequestInit } from './plugin-fetch';
 import { environmentProxy } from './proxy-environment';
 import {
@@ -57,6 +58,7 @@ import {
   type IpcSecurityContext,
   type IpcSenderEventLike,
   isAllowedNavigationUrl,
+  isAllowedSubframeNavigationUrl,
   isTrustedRendererResourceUrl,
   PRIVILEGED_APP_SCHEME_CONFIG,
   type RendererTarget,
@@ -82,6 +84,7 @@ app.commandLine.appendSwitch('enable-features', 'WebRtcHideLocalIpsWithMdns');
 let updateService: UpdateService | null = null;
 let agentSkillService: AgentSkillService | null = null;
 let mainWindow: BrowserWindow | null = null;
+let creatingMainWindow: Promise<BrowserWindow> | null = null;
 let pluginService: PluginService | null = null;
 let closeCoordinator: CloseHandshakeCoordinator | null = null;
 /** Finishes a confirmed quit after the window closed and ends the services only at the real end (#218). */
@@ -302,9 +305,13 @@ function createUpdateService(): UpdateService {
     installer: createPlatformInstaller({ platform: process.platform, execPath: process.execPath, pid: process.pid, tmpDir: app.getPath('temp'), failureMarker, bundleId: APP_BUNDLE_ID }),
     emit: sendUpdateStatus,
     quit: (plan) => {
-      if (plan.onQuit) app.once('will-quit', plan.onQuit);
-      if (plan.relaunch) app.relaunch();
-      app.quit();
+      if (quitLifecycle) {
+        quitLifecycle.requestQuit(plan);
+      } else {
+        if (plan.onQuit) app.once('will-quit', plan.onQuit);
+        if (plan.relaunch) app.relaunch();
+        app.quit();
+      }
     },
   });
 }
@@ -326,12 +333,16 @@ function configureDefaultSessionSecurity(target: RendererTarget): void {
       callback({ responseHeaders: details.responseHeaders });
       return;
     }
-    const responseHeaders: Record<string, string | string[]> = {
-      ...(details.responseHeaders ?? {}),
-      'Content-Security-Policy': [cspHeader],
-      'X-Content-Type-Options': ['nosniff'],
-      'Referrer-Policy': ['no-referrer'],
-    };
+    const existing = details.responseHeaders ?? {};
+    const responseHeaders: Record<string, string | string[]> = {};
+    for (const [key, value] of Object.entries(existing)) {
+      const lower = key.toLowerCase();
+      if (lower === 'content-security-policy' || lower === 'x-content-type-options' || lower === 'referrer-policy') continue;
+      responseHeaders[key] = value;
+    }
+    responseHeaders['Content-Security-Policy'] = [cspHeader];
+    responseHeaders['X-Content-Type-Options'] = ['nosniff'];
+    responseHeaders['Referrer-Policy'] = ['no-referrer'];
     callback({ responseHeaders });
   });
 }
@@ -534,32 +545,27 @@ function registerIpcHandlers(persistence: DocumentPersistenceService, plugins: P
   ipcMain.handle(IPC_CHANNELS.PLUGIN_INVOKE, async (event, rawPayload: unknown): Promise<unknown> => {
     const check = validateIpcSender(event as unknown as IpcSenderEventLike, getCurrentSecurityContext());
     if (!check.ok) throw new Error(check.reason);
-    if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) throw new Error('Ungültige Plugin-Anfrage.');
-    const request = rawPayload as { action?: unknown; payload?: unknown };
+    const request = validatePluginInvokeRequest(rawPayload);
     const payload = request.payload as never;
     switch (request.action) {
-      case 'get-settings': {
-        if (request.payload !== undefined && request.payload !== null && typeof request.payload !== 'string') throw new Error('Ungültiger Dokumentkontext.');
-        return plugins.getSettings(request.payload as string | null | undefined);
-      }
-      case 'after-document-saved': return plugins.afterDocumentSaved(String(request.payload ?? ''));
-      case 'select-profile': return plugins.selectProfile(String(request.payload ?? ''));
+      case 'get-settings': return plugins.getSettings(request.payload as string | null | undefined);
+      case 'after-document-saved': return plugins.afterDocumentSaved(request.payload as string);
+      case 'select-profile': return plugins.selectProfile(request.payload as string);
       case 'create-profile': return plugins.createProfile(payload);
       case 'rename-profile': return plugins.renameProfile(payload);
-      case 'delete-profile': return plugins.deleteProfile(String(request.payload ?? ''));
-      case 'install-plugin': return plugins.installPlugin(String(request.payload ?? '') as PluginId);
-      case 'uninstall-plugin': return plugins.uninstallPlugin(String(request.payload ?? '') as PluginId);
+      case 'delete-profile': return plugins.deleteProfile(request.payload as string);
+      case 'install-plugin': return plugins.installPlugin(request.payload as PluginId);
+      case 'uninstall-plugin': return plugins.uninstallPlugin(request.payload as PluginId);
       case 'configure-git': return plugins.configureGit(payload);
       case 'configure-atlassian': return plugins.configureAtlassian(payload);
-      case 'reveal-credential': return plugins.revealCredential(String(request.payload ?? '') as PluginId);
-      case 'test-atlassian': return plugins.testAtlassian(request.payload === 'jira' || request.payload === 'confluence' ? request.payload : undefined);
-      case 'git-status': return plugins.gitStatus(String(request.payload ?? ''));
-      case 'git-sync': return plugins.gitSync(String(request.payload ?? ''));
-      case 'git-workbench': return plugins.gitWorkbench(String(request.payload ?? ''));
+      case 'test-atlassian': return plugins.testAtlassian(request.payload as 'jira' | 'confluence' | undefined);
+      case 'git-status': return plugins.gitStatus(request.payload as string);
+      case 'git-sync': return plugins.gitSync(request.payload as string);
+      case 'git-workbench': return plugins.gitWorkbench(request.payload as string);
       case 'git-diff': return plugins.gitDiff(payload);
       case 'git-commit': return plugins.gitCommit(payload);
-      case 'git-push': return plugins.gitPush(String(request.payload ?? ''));
-      case 'git-update': return plugins.gitUpdate(String(request.payload ?? ''));
+      case 'git-push': return plugins.gitPush(request.payload as string);
+      case 'git-update': return plugins.gitUpdate(request.payload as string);
       case 'git-log': return plugins.gitLog(payload);
       case 'git-branches': return plugins.gitBranches(payload);
       case 'git-checkout': return plugins.gitCheckout(payload);
@@ -568,14 +574,14 @@ function registerIpcHandlers(persistence: DocumentPersistenceService, plugins: P
       case 'git-discard': return plugins.gitDiscard(payload);
       case 'git-restore-document': return plugins.gitRestoreDocument(payload);
       case 'git-automation': return plugins.gitAutomation(payload);
-      case 'watch-document': return plugins.watchDocument(String(request.payload ?? ''));
-      case 'list-confluence-pages': return plugins.listConfluencePages(String(request.payload ?? ''));
-      case 'get-confluence-page': return plugins.getConfluencePage(String(request.payload ?? ''));
+      case 'watch-document': return plugins.watchDocument(request.payload as string);
+      case 'list-confluence-pages': return plugins.listConfluencePages(request.payload as string);
+      case 'get-confluence-page': return plugins.getConfluencePage(request.payload as string);
       case 'update-confluence-page': return plugins.updateConfluencePage(payload);
       case 'set-confluence-live-link': return plugins.setConfluenceLiveLink(payload);
       case 'convert-confluence-live-link': return plugins.convertConfluenceLiveLink(payload);
       case 'publish-confluence-live': return plugins.publishConfluenceLive(payload);
-      case 'list-azure-wiki-pages': return plugins.listAzureWikiPages(String(request.payload ?? ''));
+      case 'list-azure-wiki-pages': return plugins.listAzureWikiPages(request.payload as string);
       case 'set-azure-wiki-live-link': return plugins.setAzureWikiLiveLink(payload);
       case 'publish-azure-wiki-live': return plugins.publishAzureWikiLive(payload);
       case 'create-jira-issue': return plugins.createJiraIssue(payload);
@@ -599,67 +605,74 @@ function registerIpcHandlers(persistence: DocumentPersistenceService, plugins: P
 }
 
 async function createMainWindow(target: RendererTarget): Promise<BrowserWindow> {
-  const icon = getWindowIconPath();
-  const win = new BrowserWindow({
-    ...(icon ? { icon } : {}),
-    width: WINDOW_DIMENSIONS.width,
-    height: WINDOW_DIMENSIONS.height,
-    minWidth: WINDOW_DIMENSIONS.minWidth,
-    minHeight: WINDOW_DIMENSIONS.minHeight,
-    title: 'Sketchdraw',
-    show: true,
-    webPreferences: {
-      preload: getPreloadScriptPath(),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      nodeIntegrationInSubFrames: false,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-      spellcheck: false,
-    },
-  });
+  if (mainWindow && !mainWindow.isDestroyed()) return mainWindow;
+  if (creatingMainWindow) return creatingMainWindow;
+  creatingMainWindow = (async () => {
+    const icon = getWindowIconPath();
+    const win = new BrowserWindow({
+      ...(icon ? { icon } : {}),
+      width: WINDOW_DIMENSIONS.width,
+      height: WINDOW_DIMENSIONS.height,
+      minWidth: WINDOW_DIMENSIONS.minWidth,
+      minHeight: WINDOW_DIMENSIONS.minHeight,
+      title: 'Sketchdraw',
+      show: true,
+      webPreferences: {
+        preload: getPreloadScriptPath(),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        nodeIntegrationInSubFrames: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        webviewTag: false,
+        spellcheck: false,
+      },
+    });
 
-  const coordinator = new CloseHandshakeCoordinator({
-    sendCloseRequested: (requestId) => {
-      if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
-        win.webContents.send(IPC_CHANNELS.CLOSE_REQUESTED, requestId);
+    const coordinator = new CloseHandshakeCoordinator({
+      sendCloseRequested: (requestId) => {
+        if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+          win.webContents.send(IPC_CHANNELS.CLOSE_REQUESTED, requestId);
+        }
+      },
+      closeWindow: () => {
+        if (!win.isDestroyed()) {
+          win.close();
+        }
+      },
+    });
+
+    closeCoordinator = coordinator;
+
+    win.on('close', (event) => {
+      coordinator.onWindowCloseEvent(event);
+    });
+
+    win.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace) { disposeDirectService(); releasePluginRenderer(); }
+    });
+    win.webContents.on('render-process-gone', () => { disposeDirectService(); releasePluginRenderer(); });
+
+    win.on('closed', () => {
+      disposeDirectService();
+      releasePluginRenderer();
+      if (mainWindow === win) {
+        mainWindow = null;
+        closeCoordinator = null;
       }
-    },
-    closeWindow: () => {
-      if (!win.isDestroyed()) {
-        win.close();
-      }
-    },
+      quitLifecycle?.onWindowClosed();
+    });
+
+    mainWindow = win;
+    installElectronAgentBridge(win, getCurrentSecurityContext);
+    await win.loadURL(target.entryUrl);
+    return win;
+  })().finally(() => {
+    creatingMainWindow = null;
   });
-
-  closeCoordinator = coordinator;
-
-  win.on('close', (event) => {
-    coordinator.onWindowCloseEvent(event);
-  });
-
-  win.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { disposeDirectService(); releasePluginRenderer(); }
-  });
-  win.webContents.on('render-process-gone', () => { disposeDirectService(); releasePluginRenderer(); });
-
-  win.on('closed', () => {
-    disposeDirectService();
-    releasePluginRenderer();
-    if (mainWindow === win) {
-      mainWindow = null;
-      closeCoordinator = null;
-    }
-    quitLifecycle?.onWindowClosed();
-  });
-
-  mainWindow = win;
-  installElectronAgentBridge(win, getCurrentSecurityContext);
-  await win.loadURL(target.entryUrl);
-  return win;
+  return creatingMainWindow;
 }
 
 app.on('web-contents-created', (_event, contents) => {
@@ -674,9 +687,23 @@ app.on('web-contents-created', (_event, contents) => {
     }
   });
 
-  contents.on('will-redirect', (event, redirectUrl) => {
+  contents.on('will-frame-navigate', (details) => {
     const allowedOrigin = activeTarget?.allowedOrigin ?? '';
-    if (!isAllowedNavigationUrl(redirectUrl, allowedOrigin)) {
+    if (details.isMainFrame) {
+      if (!isAllowedNavigationUrl(details.url, allowedOrigin)) details.preventDefault();
+      return;
+    }
+    if (!isAllowedSubframeNavigationUrl(details.url, allowedOrigin)) {
+      details.preventDefault();
+    }
+  });
+
+  contents.on('will-redirect', (event, redirectUrl, _isInPlace, isMainFrame) => {
+    const allowedOrigin = activeTarget?.allowedOrigin ?? '';
+    const allowed = isMainFrame
+      ? isAllowedNavigationUrl(redirectUrl, allowedOrigin)
+      : isAllowedSubframeNavigationUrl(redirectUrl, allowedOrigin);
+    if (!allowed) {
       event.preventDefault();
     }
   });
@@ -765,6 +792,7 @@ void app
     agentSkillService = agentSkill;
     const lifecycle = new QuitLifecycle({
       quit: () => app.quit(),
+      relaunch: () => app.relaunch(),
       windowCount: () => BrowserWindow.getAllWindows().length,
       disposeServices: () => { pluginService = null; plugins.dispose(); disposeDirectService(); updates.dispose(); },
     });

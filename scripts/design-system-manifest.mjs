@@ -46,7 +46,7 @@ export function buildManifest() {
         for (const prop of props) lines.push(`| ${code(prop.name)} | ${code(prop.type)} | ${prop.required ? 'yes' : 'no'} | ${prop.default ? code(prop.default) : ''} | ${cell(prop.description)} |`);
         lines.push('');
       }
-      const events = meta.events.filter((event) => !props.some((prop) => prop.name === `on${event.name[0].toUpperCase()}${event.name.slice(1)}`) || true);
+      const events = meta.events;
       if (events.length) {
         lines.push('| Event | Payload | Description |', '| --- | --- | --- |');
         for (const event of [...events].sort((a, b) => a.name.localeCompare(b.name))) lines.push(`| ${code(event.name)} | ${code(event.type)} | ${cell(event.description)} |`);

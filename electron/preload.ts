@@ -360,7 +360,6 @@ export function createPreloadDesktopBridge(
       uninstallPlugin: (id: PluginId) => pluginInvoke<PluginSettingsSnapshot>('uninstall-plugin', id),
       configureGit: (input: ConfigureGitPluginInput) => pluginInvoke<PluginSettingsSnapshot>('configure-git', input),
       configureAtlassian: (input: ConfigureAtlassianPluginInput) => pluginInvoke<PluginSettingsSnapshot>('configure-atlassian', input),
-      revealCredential: (plugin: import('../src/domain/plugins').PluginId) => pluginInvoke<string>('reveal-credential', plugin),
       testAtlassian: (plugin?: 'jira' | 'confluence') => pluginInvoke<PluginOperationResult>('test-atlassian', plugin),
       gitStatus: (handleId: string) => pluginInvoke<GitSyncResult>('git-status', handleId),
       gitSync: (handleId: string) => pluginInvoke<GitSyncResult>('git-sync', handleId),

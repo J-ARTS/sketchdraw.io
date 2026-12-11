@@ -1086,14 +1086,52 @@ test('generateReleaseNotes includes all 3 direct download links and SHA-256 chec
   }
 });
 
-test('Mermaid is a build-time dependency: the renderer bundle carries it, the packaged node_modules do not (#306)', () => {
-  // electron-builder packs every entry of `dependencies` with its whole tree into app.asar. Mermaid's tree is 115
-  // packages and about 200 MB; listed there it made the installers of 0.1.10 24 to 45 MB larger than needed.
+test('generateReleaseNotes derives macOS and Windows signing notes from artifact signing metadata', () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'sketchdraw-notes-signing-'));
+  try {
+    const collectedDir = stageAllThreePlatforms(tempRoot);
+    const validated = validateCollectedReleaseArtifacts({
+      artifactsDir: collectedDir,
+      version: '0.1.0',
+      tag: 'v0.1.0',
+      commitSha: SAMPLE_COMMIT,
+      minSizeBytes: 1024
+    });
+
+    const unsignedMacArtifacts = validated.map((artifact) =>
+      artifact.platformKey === 'mac'
+        ? { ...artifact, signing: { mode: 'unsigned-adhoc', summary: 'Unsigned (ad-hoc)' } }
+        : artifact.platformKey === 'win'
+          ? { ...artifact, signing: { mode: 'azure-artifact-signed', summary: 'Azure Artifact Signing' } }
+          : artifact
+    );
+    const notes = generateReleaseNotes({
+      version: '0.1.0',
+      tag: 'v0.1.0',
+      commitSha: SAMPLE_COMMIT,
+      repository: DEFAULT_REPOSITORY,
+      artifacts: unsignedMacArtifacts
+    });
+    assert.ok(notes.includes('unsigniert (nur Ad-hoc-Signatur, nicht notarisiert)'));
+    assert.equal(notes.includes('mit Developer ID Application signiert und von Apple notarisiert'), false);
+    assert.ok(notes.includes('signiert (Azure Artifact Signing)'));
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('Mermaid and other bundled packages stay in devDependencies so app.asar only carries native runtime deps (#306)', () => {
+  // electron-builder packs every entry of `dependencies` with its whole tree into app.asar. Only native runtime
+  // dependencies loaded from node_modules at runtime (hyperdht, streamx) belong in `dependencies`.
   const manifest = JSON.parse(readFileSync(resolve(PROJECT_ROOT, 'package.json'), 'utf8'));
+  assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['hyperdht', 'streamx']);
   assert.equal(manifest.dependencies.mermaid, undefined);
   assert.equal(manifest.devDependencies.mermaid, '12.3.0');
   const lock = JSON.parse(readFileSync(resolve(PROJECT_ROOT, 'package-lock.json'), 'utf8'));
   assert.equal(lock.packages['node_modules/mermaid'].dev, true);
+  assert.equal(lock.packages['node_modules/vue'].dev, true);
+  const builder = JSON.parse(readFileSync(resolve(PROJECT_ROOT, 'electron-builder.json'), 'utf8'));
+  assert.ok(builder.files.includes('!**/*.map'));
 });
 
 test('CI and Release workflow files preserve all existing tests and enforce release security constraints', () => {

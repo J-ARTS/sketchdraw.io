@@ -22,6 +22,16 @@ function appendRun(runs: AnnotationRun[], run: AnnotationRun): void {
 
 interface Marks { bold?: true; italic?: true; underline?: true; color?: string }
 
+let colorNormalizeContext: CanvasRenderingContext2D | null | undefined;
+function getColorNormalizeContext(): CanvasRenderingContext2D | null {
+  if (colorNormalizeContext === undefined) {
+    colorNormalizeContext = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+  }
+  return colorNormalizeContext;
+}
+
+const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+
 function inlineRuns(node: Node, inherited: Marks = {}): AnnotationRun[] {
   if (node.nodeType === Node.TEXT_NODE) return [{ text: node.textContent ?? '', ...inherited }];
   if (!(node instanceof HTMLElement)) return [];
@@ -33,12 +43,12 @@ function inlineRuns(node: Node, inherited: Marks = {}): AnnotationRun[] {
   if (tag === 'U' || node.style.textDecorationLine.includes('underline')) marks.underline = true;
   const color = node.getAttribute('color') ?? node.style.color;
   if (color) {
-    const context = document.createElement('canvas').getContext('2d');
+    const context = getColorNormalizeContext();
     if (context) {
       context.fillStyle = '#000000';
       context.fillStyle = color;
       const normalized = context.fillStyle;
-      if (/^#[0-9a-f]{6}$/i.test(normalized)) marks.color = normalized.toLowerCase();
+      if (HEX_COLOR_PATTERN.test(normalized)) marks.color = normalized.toLowerCase();
       else {
         const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(normalized);
         if (short) marks.color = `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`.toLowerCase();
@@ -107,7 +117,7 @@ function escapeHtml(value: string): string {
 
 function runHtml(run: AnnotationRun): string {
   let value = escapeHtml(run.text).replaceAll('\n', '<br>');
-  if (run.color) value = `<span style="color:${escapeHtml(run.color)}">${value}</span>`;
+  if (run.color && HEX_COLOR_PATTERN.test(run.color)) value = `<span style="color:${run.color}">${value}</span>`;
   if (run.underline) value = `<u>${value}</u>`;
   if (run.italic) value = `<em>${value}</em>`;
   if (run.bold) value = `<strong>${value}</strong>`;

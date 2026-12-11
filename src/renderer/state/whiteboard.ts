@@ -1,4 +1,4 @@
-import { effectScope, reactive, watch } from 'vue';
+import { computed, effectScope, reactive, ref, watch } from 'vue';
 import {
   applyCommand, azureDevOpsPluginActive, wikiPageLinks, WIKI_PROVIDER_NAME, type WikiProvider, type WikiProviderId, TICKET_PROVIDER_NAME, TICKET_CARD_COLORS, isTicketCard, parseTicketUrl, readTicketCard, ticketCardPatch, ticketCardPatchChanges, TICKET_CARD_HEIGHT, TICKET_CARD_WIDTH, type WorkItemSummary, type UpdateWorkItemFieldsInput, confluencePluginActive, createDocument, createElement, deserializeDocument, jiraPluginActive,
   areAnnotationDocumentsEqual, annotationPlainText, cloneAnnotationDocument, createAnnotationDocument,
@@ -19,10 +19,8 @@ import {
 import { createConfluenceLiveSync, type ConfluenceLiveContext, type ConfluenceLiveSync } from './confluence-live-sync';
 import { rasterizeSvgToPng, renderLivePages } from '../lib/confluence-live-image';
 import {
-  attachIndexedDbPersistence,
   createCrdtController,
   type CrdtDocumentController,
-  type CrdtPersistenceHandle,
 } from '@/crdt';
 import { createDocumentAuthority, SessionAccessError, type ActorBinding, type DocumentAuthority, type TransitionBarrier, type WriteAction, type WriteIntent } from '@/session';
 import type { GuestSession, CollaborationStatus } from '@/collaboration';
@@ -135,24 +133,15 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   const bridge = options.bridge ?? getDesktopBridge();
   const factory = options.authorityFactory ?? ((controller) => createDocumentAuthority({ controller }));
   let localCrdtController: CrdtDocumentController | null = null;
-  let crdtPersistence: CrdtPersistenceHandle | null = null;
   function releaseLocalCrdt(): void {
-    const persistence = crdtPersistence;
     const controller = localCrdtController;
-    crdtPersistence = null;
     localCrdtController = null;
-    if (persistence) void persistence.destroy().catch(() => undefined);
     controller?.destroy();
   }
   function managedController(document: SketchDocument, existing?: CrdtDocumentController): CrdtDocumentController {
     releaseLocalCrdt();
     const controller = existing ?? createCrdtController(document);
     localCrdtController = controller;
-    if (typeof indexedDB !== 'undefined') {
-      const persistence = attachIndexedDbPersistence(controller, `document:${document.id}`);
-      crdtPersistence = persistence;
-      void persistence.ready.catch(() => undefined);
-    }
     return controller;
   }
   const preferenceStore = options.preferences === undefined
@@ -440,7 +429,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   let launchFile: OpenDocumentResult | null = null;
   let lastWrite: Promise<void> = Promise.resolve();
   let pendingWrites = 0;
-  let spaceHeld = false;
+  const spaceHeld = ref(false);
   let inputComposing = false;
   let nudge: { base: DocumentSession; ids: string[]; dx: number; dy: number } | null = null;
   /**
@@ -506,6 +495,158 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   }
   const selected = () => pageEls().filter((e) => state.selection.includes(e.id));
   const changedDraft = () => { draftGeneration += 1; state.draftVersion = draftGeneration; };
+  let formattedCodeCache: { doc: SketchDocument; text: string } | null = null;
+  const formatCodeCached = (doc: SketchDocument): string => {
+    if (formattedCodeCache?.doc === doc) return formattedCodeCache.text;
+    const text = formatDiagram(doc);
+    formattedCodeCache = { doc, text };
+    return text;
+  };
+  let codeDraftText: string | null = null;
+  const codeDraftVersion = ref(0);
+  const createCodeDraft = (revision: number): WhiteboardState['code'] => ({
+    get text() { void this.baseRevision; void this.dirty; void codeDraftVersion.value; return this.dirty && codeDraftText !== null ? codeDraftText : formatCodeCached(codeBase); },
+    set text(value: string) { codeDraftText = value; codeDraftVersion.value += 1; },
+    baseRevision: revision,
+    dirty: false,
+    diagnostics: [],
+  });
+
+  // Memoized computed views attached to `state` (auto-unwrapped by Vue's `reactive()`), avoiding repeated
+  // full-document command previews, geometry calculations, and JSON.stringify passes on every pointermove read.
+  const displayElementsRef = computed<readonly SketchElement[]>(() => {
+    let elements: readonly SketchElement[] = state.document.elements;
+    if (state.previewCommand) { try { elements = applyCommand(state.document, state.previewCommand).elements; } catch { /* keep the committed elements */ } }
+    // An open property draft shows on the canvas as well (#198), so a slider moves what it changes while it is dragged.
+    else if (state.propertyDraft) { try { elements = applyCommand(state.document, propertyDraftCommand(state.propertyDraft)).elements; } catch { /* keep the committed elements */ } }
+    // A resource card grows with the lines that are typed into its name or description (#254); what is attached follows.
+    else if (state.textEdit?.field && state.textEdit.elementId) {
+      const card = elements.find((e) => e.id === state.textEdit!.elementId);
+      const patch = card ? cardFieldPatch(card, state.textEdit.field, state.textEdit.draft, true) : null;
+      if (patch && Object.keys(patch).length) { try { elements = applyCommand(state.document, { type: 'update', changes: [{ id: card!.id, patch }] }).elements; } catch { /* keep the committed elements */ } }
+    }
+    // Style changes made while the text is edited (fill, stroke, ...) live in the text draft until it is committed;
+    // the element on the canvas shows them right away, so a color picked in the toolbar is visible at once.
+    else if (state.textEdit?.elementId && !state.textEdit.field) {
+      const style = textStyleChanges(state.textEdit);
+      if (Object.keys(style).length) { try { elements = applyCommand(state.document, { type: 'update', changes: [{ id: state.textEdit.elementId, patch: { style } }] }).elements; } catch { /* keep the committed elements */ } }
+    }
+    return elements.filter((e) => e.pageId === state.activePageId);
+  });
+  const emptyRef = computed(() => !state.document.elements.some((e) => e.pageId === state.activePageId));
+  const pagesRef = computed(() => pageSummaries(state.document));
+  const pageElementsRef = computed(() => pageEls());
+  const frameSlidesRef = computed(() => orderedFrames({ ...state.document, elements: pageEls() }));
+  const frameRef = computed<WhiteboardState['frame']>(() => {
+    const selectedSet = new Set(state.selection);
+    const elements = selectedSet.size ? displayElementsRef.value.filter((e) => selectedSet.has(e.id)) : [];
+    const first = elements[0];
+    if (!first) return null;
+    if (elements.length === 1) return { ...drawnFrame(first), single: true };
+    const rect = bounds(elements)!;
+    return { cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, width: rect.width, height: rect.height, rotation: 0, single: false };
+  });
+  const handlesRef = computed<WhiteboardState['handles']>(() => {
+    const frame = frameRef.value;
+    const displayed = displayElementsRef.value;
+    const selectedElement = state.selection.length === 1
+      ? displayed.find((element) => element.id === state.selection[0])
+      : undefined;
+    const hoveredConnector = state.tool === 'select' && state.hoveredConnectorId !== selectedElement?.id
+      ? displayed.find((element) => element.id === state.hoveredConnectorId && element.kind === 'connector')
+      : undefined;
+    const element = selectedElement?.kind === 'connector' ? selectedElement : hoveredConnector;
+    if (element?.kind === 'connector') {
+      const route = connectorRoutePoints(element);
+      const c = center(element);
+      const screenPoint = (point: Point) => docToScreen(state.viewport, rotatePoint({ x: element.x + point.x, y: element.y + point.y }, c, element.rotation));
+      const handles: HandleView[] = route.length >= 2 ? [
+        { id: 'connector-endpoint:start', elementId: element.id, ...screenPoint(route[0]!), kind: 'connector-endpoint' },
+        { id: 'connector-endpoint:end', elementId: element.id, ...screenPoint(route.at(-1)!), kind: 'connector-endpoint' },
+      ] : [];
+      const routing = connectorRouting(element);
+      if (routing === 'elbowed') {
+        for (let index = 0; index < route.length - 1; index += 1) {
+          const start = route[index]!; const end = route[index + 1]!;
+          const orientation = Math.abs(end.x - start.x) >= Math.abs(end.y - start.y) ? 'horizontal' : 'vertical';
+          // Stubs next to an endpoint are too short to grab separately; their handle would sit on top of the endpoint's.
+          const from = screenPoint(start); const to = screenPoint(end);
+          if (Math.hypot(to.x - from.x, to.y - from.y) < MIN_SEGMENT_HANDLE_LENGTH) continue;
+          handles.push({ id: `connector-segment:${index}`, elementId: element.id, ...screenPoint({ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }), kind: 'connector-segment', orientation });
+        }
+      } else if (routing === 'curved' && !hasConnectorDetour(element)) {
+        route.slice(1, -1).forEach((point, index) => handles.push({ id: `connector-control:${index + 1}`, elementId: element.id, ...screenPoint(point), kind: 'connector-control' }));
+      }
+      // A selected connector with text offers a grip below the text to slide it along the line (#195).
+      if (element === selectedElement && element.text && !state.textEdit) {
+        const at = screenPoint(pointOnConnector(element, connectorLabelPosition(element)));
+        handles.push({ id: 'connector-label', elementId: element.id, x: at.x, y: at.y + connectorLabelGripDrop(element) * state.viewport.zoom + 10, kind: 'connector-label' });
+      }
+      return handles;
+    }
+    if (!frame?.single) return [];
+    const c = { x: frame.cx, y: frame.cy };
+    const positions: Array<[HandleId, number, number]> = [['nw', -1, -1], ['ne', 1, -1], ['se', 1, 1], ['sw', -1, 1]];
+    const handles = positions.map(([id, x, y]) => ({ id, ...docToScreen(state.viewport, rotatePoint({ x: c.x + x * frame.width / 2, y: c.y + y * frame.height / 2 }, c, frame.rotation)) }));
+    const firstSelected = selected()[0];
+    if (firstSelected && ROTATABLE_KINDS.has(firstSelected.kind)) handles.push({ id: 'rotate', ...docToScreen(state.viewport, rotatePoint({ x: c.x, y: c.y - frame.height / 2 - 28 / state.viewport.zoom }, c, frame.rotation)) });
+    return handles;
+  });
+  const cursorRef = computed(() => {
+    if (state.transitioning) return 'wait';
+    if (state.tool === 'hand' || spaceHeld.value) return 'grab';
+    if (state.tool === 'select' && state.hoveredHandleId) {
+      const hovered = handlesRef.value.find((handle) => handle.id === state.hoveredHandleId);
+      if (hovered?.kind === 'connector-segment') return hovered.orientation === 'horizontal' ? 'ns-resize' : 'ew-resize';
+      if (hovered?.kind === 'connector-endpoint') return 'crosshair';
+      if (hovered?.kind === 'connector-control') return 'move';
+    }
+    return state.tool === 'select' ? 'default' : state.tool === 'text' ? 'text' : ['path', 'eraser'].includes(state.tool) ? 'none' : state.tool === 'laser' ? LASER_CURSOR : state.tool === 'comment' ? COMMENT_CURSOR : 'crosshair';
+  });
+  const selectionInfoRef = computed<SelectionInfo>(() => {
+    const elements = selected();
+    const first = elements[0];
+    const draft = state.propertyDraft && same(state.propertyDraft.ids, state.selection) ? state.propertyDraft.patch : null;
+    // Compare the displayed values of every selected element. A shared draft
+    // overrides the same fields for all of them without changing the document.
+    const edit = state.textEdit;
+    const editStyle = edit ? textStyleChanges(edit) : null;
+    let tableMixed: string[] = [];
+    const displayed = elements.map((element): SelectionInfo['values'] => {
+      const withDraft = draft ? { ...element, ...draft, style: { ...element.style, ...draft.style } } : element;
+      const e = editStyle && edit!.elementId === element.id ? { ...withDraft, style: { ...withDraft.style, ...editStyle } } : withDraft;
+      return { ...e.style, verticalAlign: supportsVerticalAlign(e.kind) ? verticalAlignOf(e) : undefined, textColor: e.style.textColor ?? e.style.stroke, x: e.x, y: e.y, width: e.width, height: e.height, rotation: e.rotation, label: e.label ?? undefined, description: e.description ?? undefined, text: e.text ?? undefined, author: e.author ?? undefined, connectorFrom: e.from?.elementId, connectorTo: e.to?.elementId,
+        connectorRouting: e.kind === 'connector' ? connectorRouting({ connectorRouting: e.connectorRouting ?? undefined }) : undefined,
+        startMarker: e.kind === 'connector' ? connectorStartMarker({ startMarker: e.startMarker ?? undefined }) : undefined,
+        endMarker: e.kind === 'connector' ? connectorEndMarker({ endMarker: e.endMarker ?? undefined }) : undefined };
+    });
+    if (elements.length === 1 && first?.kind === 'table' && first.table) {
+      const selectedCellIds = state.tableSelection?.elementId === first.id ? state.tableSelection.cellIds : [];
+      const cells = selectedCellIds.length ? first.table.cells.filter((cell) => selectedCellIds.includes(cell.id)) : first.table.cells;
+      const cell = cells[0];
+      if (cell) {
+        displayed[0] = { ...displayed[0], fill: cell.style.fill, textColor: cell.style.color, fontSize: cell.style.fontSize, fontFamily: cell.style.fontFamily, fontWeight: cell.style.fontWeight, textDecoration: cell.style.textDecoration, listStyle: cell.style.listStyle, textAlign: cell.style.textAlign };
+        tableMixed = (Object.keys(cell.style) as Array<keyof TableCellStyle>).filter((key) => cells.slice(1).some((candidate) => !same(candidate.style[key], cell.style[key]))).map((key) => key === 'color' ? 'textColor' : key);
+      }
+    }
+    const values = displayed[0] ?? { ...DEFAULT_STYLE, ...(edit && !edit.elementId ? edit.style : {}) };
+    const others = displayed.slice(1);
+    const mixed = [...new Set([...(Object.keys(values) as Array<keyof typeof values>).filter(key => others.some(value => !same(value[key], values[key]))), ...tableMixed])];
+    return { count: elements.length, kinds: [...new Set(elements.map((e) => e.kind))], singleId: elements.length === 1 ? first!.id : null, values, mixed,
+      canGroup: elements.length > 0 && elements.every((e) => e.kind !== 'frame'), canUngroup: elements.some((e) => e.kind === 'container'), canConnect: elements.length === 2,
+      canEditText: elements.length === 1 && !['web-embed', 'frame'].includes(first?.kind ?? ''), hasStroke: true, hasFill: elements.some((e) => !['text', 'path', 'connector', 'image', 'frame'].includes(e.kind)), hasText: elements.some((e) => !['web-embed', 'frame'].includes(e.kind)) };
+  });
+  const objectListRef = computed<WhiteboardState['objectList']>(() => {
+    const onPage = pageEls();
+    const index = new Map(onPage.map((e) => [e.id, e]));
+    const selectedSet = new Set(state.selection);
+    return onPage.map((e) => {
+      let depth = 0; let parent = e.parentId;
+      while (parent && depth < 32) { depth++; parent = index.get(parent)?.parentId; }
+      return { id: e.id, depth, kind: e.kind, name: describeElement(e, state.document), selected: selectedSet.has(e.id), parentId: e.parentId ?? null };
+    });
+  });
+
   const state = reactive({
     draftVersion: 0, collaboration: null as CollaborationStatus | null, roomGuest: null as { role: 'editor' | 'viewer'; connected: boolean } | null, presence: EMPTY_PRESENCE as PresenceSnapshot, session: null as { hosting: boolean } | null, following: null as string | null, pendingPeerWrite: null as WhiteboardState['pendingPeerWrite'],
     get canWrite() { if (this.roomGuest) { const access = roomAccess?.() ?? this.roomGuest; return access.role === 'editor' && access.connected; } return !this.collaboration || this.collaboration.state === 'ready' && this.collaboration.role === 'editor' && !this.pendingPeerWrite && !this.collaboration.pendingWrites && !this.collaboration.hasUnresolvedOutcome; },
@@ -535,138 +676,28 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     ticketDialog: null as WhiteboardState['ticketDialog'], ticketBusy: false, diagramCodeProblem: null as string | null,
     propertyDraft: null as WhiteboardState['propertyDraft'],
     transitioning: false, codeOpen: false, diagramCodeOpen: false, catalogOpen: false,
-    code: { text: formatDiagram(initial.document), baseRevision: initial.revision, dirty: false, diagnostics: [] } as WhiteboardState['code'],
+    code: createCodeDraft(initial.revision),
     previewCommand: null as DocumentCommand | null, drawing: null as SketchElement | null,
-    get displayElements(): readonly SketchElement[] {
-      let elements: readonly SketchElement[] = this.document.elements;
-      if (this.previewCommand) { try { elements = applyCommand(this.document, this.previewCommand).elements; } catch { /* keep the committed elements */ } }
-      // An open property draft shows on the canvas as well (#198), so a slider moves what it changes while it is dragged.
-      else if (this.propertyDraft) { try { elements = applyCommand(this.document, propertyDraftCommand(this.propertyDraft)).elements; } catch { /* keep the committed elements */ } }
-      // A resource card grows with the lines that are typed into its name or description (#254); what is attached follows.
-      else if (this.textEdit?.field && this.textEdit.elementId) {
-        const card = elements.find((e) => e.id === this.textEdit!.elementId);
-        const patch = card ? cardFieldPatch(card, this.textEdit.field, this.textEdit.draft, true) : null;
-        if (patch && Object.keys(patch).length) { try { elements = applyCommand(this.document, { type: 'update', changes: [{ id: card!.id, patch }] }).elements; } catch { /* keep the committed elements */ } }
-      }
-      // Style changes made while the text is edited (fill, stroke, ...) live in the text draft until it is committed;
-      // the element on the canvas shows them right away, so a color picked in the toolbar is visible at once.
-      else if (this.textEdit?.elementId && !this.textEdit.field) {
-        const style = textStyleChanges(this.textEdit);
-        if (Object.keys(style).length) { try { elements = applyCommand(this.document, { type: 'update', changes: [{ id: this.textEdit.elementId, patch: { style } }] }).elements; } catch { /* keep the committed elements */ } }
-      }
-      return elements.filter((e) => e.pageId === this.activePageId);
-    },
+    displayElements: displayElementsRef,
     get draftElement() { return this.drawing; },
     get hasElementPreview() { return Boolean(this.previewCommand); },
     get title() { return this.document.title; },
-    get empty() { return !this.document.elements.some((e) => e.pageId === this.activePageId); },
+    empty: emptyRef,
     get saveStatus() { const status = deriveSaveStatus(this.file, this.revision).status; return this.hasDraft && !['saving', 'error', 'conflict'].includes(status) ? 'dirty' : status; },
     get saveStatusText() { return this.hasDraft && !this.file.saving ? t('Offener Entwurf') : deriveSaveStatus(this.file, this.revision).text; },
     get hasDraft() { void this.draftVersion; return Boolean(this.propertyDraft) || Boolean(this.textEdit && textEditChanges(this.textEdit).any) || this.code.dirty || titleDraft !== this.document.title || Boolean(this.drawing || this.previewCommand || this.gestureConflict); },
     get history() { void this.revision; try { return this.canWrite ? (guest?.source ?? bindings.human.source).getHistoryState() : { canUndo: false, canRedo: false }; } catch { return { canUndo: false, canRedo: false }; } },
-    get cursor() {
-      if (this.transitioning) return 'wait';
-      if (this.tool === 'hand' || spaceHeld) return 'grab';
-      if (this.tool === 'select' && this.hoveredHandleId) {
-        const hovered = this.handles.find((handle) => handle.id === this.hoveredHandleId);
-        if (hovered?.kind === 'connector-segment') return hovered.orientation === 'horizontal' ? 'ns-resize' : 'ew-resize';
-        if (hovered?.kind === 'connector-endpoint') return 'crosshair';
-        if (hovered?.kind === 'connector-control') return 'move';
-      }
-      return this.tool === 'select' ? 'default' : this.tool === 'text' ? 'text' : ['path', 'eraser'].includes(this.tool) ? 'none' : this.tool === 'laser' ? LASER_CURSOR : this.tool === 'comment' ? COMMENT_CURSOR : 'crosshair';
-    },
-    get frame(): WhiteboardState['frame'] {
-      const elements = this.displayElements.filter((e) => this.selection.includes(e.id));
-      const first = elements[0];
-      if (!first) return null;
-      if (elements.length === 1) return { ...drawnFrame(first), single: true };
-      const rect = bounds(elements)!;
-      return { cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, width: rect.width, height: rect.height, rotation: 0, single: false };
-    },
-    get handles(): WhiteboardState['handles'] {
-      const frame = this.frame;
-      const selectedElement = this.selection.length === 1
-        ? this.displayElements.find((element) => element.id === this.selection[0])
-        : undefined;
-      const hoveredConnector = this.tool === 'select' && this.hoveredConnectorId !== selectedElement?.id
-        ? this.displayElements.find((element) => element.id === this.hoveredConnectorId && element.kind === 'connector')
-        : undefined;
-      const element = selectedElement?.kind === 'connector' ? selectedElement : hoveredConnector;
-      if (element?.kind === 'connector') {
-        const route = connectorRoutePoints(element);
-        const c = center(element);
-        const screenPoint = (point: Point) => docToScreen(this.viewport, rotatePoint({ x: element.x + point.x, y: element.y + point.y }, c, element.rotation));
-        const handles: HandleView[] = route.length >= 2 ? [
-          { id: 'connector-endpoint:start', elementId: element.id, ...screenPoint(route[0]!), kind: 'connector-endpoint' },
-          { id: 'connector-endpoint:end', elementId: element.id, ...screenPoint(route.at(-1)!), kind: 'connector-endpoint' },
-        ] : [];
-        const routing = connectorRouting(element);
-        if (routing === 'elbowed') {
-          for (let index = 0; index < route.length - 1; index += 1) {
-            const start = route[index]!; const end = route[index + 1]!;
-            const orientation = Math.abs(end.x - start.x) >= Math.abs(end.y - start.y) ? 'horizontal' : 'vertical';
-            // Stubs next to an endpoint are too short to grab separately; their handle would sit on top of the endpoint's.
-            const from = screenPoint(start); const to = screenPoint(end);
-            if (Math.hypot(to.x - from.x, to.y - from.y) < MIN_SEGMENT_HANDLE_LENGTH) continue;
-            handles.push({ id: `connector-segment:${index}`, elementId: element.id, ...screenPoint({ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }), kind: 'connector-segment', orientation });
-          }
-        } else if (routing === 'curved' && !hasConnectorDetour(element)) {
-          route.slice(1, -1).forEach((point, index) => handles.push({ id: `connector-control:${index + 1}`, elementId: element.id, ...screenPoint(point), kind: 'connector-control' }));
-        }
-        // A selected connector with text offers a grip below the text to slide it along the line (#195).
-        if (element === selectedElement && element.text && !this.textEdit) {
-          const at = screenPoint(pointOnConnector(element, connectorLabelPosition(element)));
-          handles.push({ id: 'connector-label', elementId: element.id, x: at.x, y: at.y + connectorLabelGripDrop(element) * this.viewport.zoom + 10, kind: 'connector-label' });
-        }
-        return handles;
-      }
-      if (!frame?.single) return [];
-      const c = { x: frame.cx, y: frame.cy };
-      const positions: Array<[HandleId, number, number]> = [['nw', -1, -1], ['ne', 1, -1], ['se', 1, 1], ['sw', -1, 1]];
-      const handles = positions.map(([id, x, y]) => ({ id, ...docToScreen(this.viewport, rotatePoint({ x: c.x + x * frame.width / 2, y: c.y + y * frame.height / 2 }, c, frame.rotation)) }));
-      if (ROTATABLE_KINDS.has(selected()[0]!.kind)) handles.push({ id: 'rotate', ...docToScreen(this.viewport, rotatePoint({ x: c.x, y: c.y - frame.height / 2 - 28 / this.viewport.zoom }, c, frame.rotation)) });
-      return handles;
-    },
-    get selectionInfo(): SelectionInfo {
-      const elements = selected();
-      const first = elements[0];
-      const draft = this.propertyDraft && same(this.propertyDraft.ids, this.selection) ? this.propertyDraft.patch : null;
-      // Compare the displayed values of every selected element. A shared draft
-      // overrides the same fields for all of them without changing the document.
-      const edit = this.textEdit;
-      const editStyle = edit ? textStyleChanges(edit) : null;
-      let tableMixed: string[] = [];
-      const displayed = elements.map((element): SelectionInfo['values'] => {
-        const withDraft = draft ? { ...element, ...draft, style: { ...element.style, ...draft.style } } : element;
-        const e = editStyle && edit!.elementId === element.id ? { ...withDraft, style: { ...withDraft.style, ...editStyle } } : withDraft;
-        return { ...e.style, verticalAlign: supportsVerticalAlign(e.kind) ? verticalAlignOf(e) : undefined, textColor: e.style.textColor ?? e.style.stroke, x: e.x, y: e.y, width: e.width, height: e.height, rotation: e.rotation, label: e.label ?? undefined, description: e.description ?? undefined, text: e.text ?? undefined, author: e.author ?? undefined, connectorFrom: e.from?.elementId, connectorTo: e.to?.elementId,
-          connectorRouting: e.kind === 'connector' ? connectorRouting({ connectorRouting: e.connectorRouting ?? undefined }) : undefined,
-          startMarker: e.kind === 'connector' ? connectorStartMarker({ startMarker: e.startMarker ?? undefined }) : undefined,
-          endMarker: e.kind === 'connector' ? connectorEndMarker({ endMarker: e.endMarker ?? undefined }) : undefined };
-      });
-      if (elements.length === 1 && first?.kind === 'table' && first.table) {
-        const selectedCellIds = this.tableSelection?.elementId === first.id ? this.tableSelection.cellIds : [];
-        const cells = selectedCellIds.length ? first.table.cells.filter((cell) => selectedCellIds.includes(cell.id)) : first.table.cells;
-        const cell = cells[0];
-        if (cell) {
-          displayed[0] = { ...displayed[0], fill: cell.style.fill, textColor: cell.style.color, fontSize: cell.style.fontSize, fontFamily: cell.style.fontFamily, fontWeight: cell.style.fontWeight, textDecoration: cell.style.textDecoration, listStyle: cell.style.listStyle, textAlign: cell.style.textAlign };
-          tableMixed = (Object.keys(cell.style) as Array<keyof TableCellStyle>).filter((key) => cells.slice(1).some((candidate) => !same(candidate.style[key], cell.style[key]))).map((key) => key === 'color' ? 'textColor' : key);
-        }
-      }
-      const values = displayed[0] ?? { ...DEFAULT_STYLE, ...(edit && !edit.elementId ? edit.style : {}) };
-      const others = displayed.slice(1);
-      const mixed = [...new Set([...(Object.keys(values) as Array<keyof typeof values>).filter(key => others.some(value => !same(value[key], values[key]))), ...tableMixed])];
-      return { count: elements.length, kinds: [...new Set(elements.map((e) => e.kind))], singleId: elements.length === 1 ? first!.id : null, values, mixed,
-        canGroup: elements.length > 0 && elements.every((e) => e.kind !== 'frame'), canUngroup: elements.some((e) => e.kind === 'container'), canConnect: elements.length === 2,
-        canEditText: elements.length === 1 && !['web-embed', 'frame'].includes(first?.kind ?? ''), hasStroke: true, hasFill: elements.some((e) => !['text', 'path', 'connector', 'image', 'frame'].includes(e.kind)), hasText: elements.some((e) => !['web-embed', 'frame'].includes(e.kind)) };
-    },
-    get pages() { return pageSummaries(this.document); },
-    get pageElements() { return pageEls(); },
+    cursor: cursorRef,
+    frame: frameRef,
+    handles: handlesRef,
+    selectionInfo: selectionInfoRef,
+    pages: pagesRef,
+    pageElements: pageElementsRef,
     activePageId: initial.document.pages[0]!.id,
     workspaceView: 'canvas' as const,
     commentSidebarOpen: false,
     frameSidebarOpen: false,
-    get frameSlides() { return orderedFrames({ ...this.document, elements: this.document.elements.filter((e) => e.pageId === this.activePageId) }); },
+    frameSlides: frameSlidesRef,
     presenterOpen: false,
     presenterIndex: 0,
     presenterNotes: false,
@@ -675,16 +706,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     unreadCommentIds: [] as string[],
     currentActorId: actorId,
     pagesEditable: true,
-    get objectList(): WhiteboardState['objectList'] {
-      const onPage = this.document.elements.filter((e) => e.pageId === this.activePageId);
-      const index = new Map(onPage.map((e) => [e.id, e]));
-      return onPage.map((e) => {
-        let depth = 0; let parent = e.parentId;
-        while (parent && depth < 32) { depth++; parent = index.get(parent)?.parentId; }
-        return { id: e.id, depth, kind: e.kind, name: describeElement(e, this.document), selected: this.selection.includes(e.id), parentId: e.parentId ?? null };
-      });
-    },
-  }) as WhiteboardState & { draftVersion: number; previewCommand: DocumentCommand | null; drawing: SketchElement | null };
+    objectList: objectListRef,
+  }) as unknown as WhiteboardState & { draftVersion: number; previewCommand: DocumentCommand | null; drawing: SketchElement | null };
 
   /** Style keys the user changed during a text edit, relative to the style the session started with. */
   function textStyleChanges(edit: NonNullable<WhiteboardState['textEdit']>): Partial<ElementStyle> {
@@ -808,7 +831,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       const current = snapshot.document.elements.find((e) => e.id === state.textEdit!.elementId);
       if (!same(current, textBase)) state.textEdit.conflict = current ? t('Das Element wurde zwischenzeitlich geändert. Dein Text bleibt erhalten.') : t('Das Element wurde gelöscht. Dein Text bleibt erhalten.');
     }
-    if (!state.code.dirty) { state.code.text = formatDiagram(snapshot.document); state.code.baseRevision = snapshot.revision; codeBase = snapshot.document; }
+    if (!state.code.dirty) { codeBase = snapshot.document; codeDraftText = null; state.code.baseRevision = snapshot.revision; }
     if (titleDraft === before.title) titleDraft = snapshot.document.title;
     if (!localCommit && before !== snapshot.document) state.offscreenChanges += 1;
     // Whatever changed what the pages look like (own edits, undo, code, agents) is published to the linked Confluence pages.
@@ -919,12 +942,22 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     const added: DocumentCommand = { ...add, elements: own.elements };
     return { command: before.length ? { type: 'batch', commands: [...before, added] } : added, selection: own.selection };
   }
-  function hit(p: Point) { return [...pageEls()].reverse().find((e) => hitElement(e, p, 7 / state.viewport.zoom)); }
+  function hit(p: Point) {
+    const els = pageEls();
+    const tolerance = 7 / state.viewport.zoom;
+    for (let i = els.length - 1; i >= 0; i -= 1) {
+      const e = els[i]!;
+      if (hitElement(e, p, tolerance)) return e;
+    }
+    return undefined;
+  }
   /** Segment handles are only shown on screen-space segments at least this long (px). */
   const MIN_SEGMENT_HANDLE_LENGTH = 48;
   function handleAt(point: Point): HandleView | undefined {
     // The text tool keeps the handles of the selected text usable (resize, rotate).
     if (state.tool !== 'select' && state.tool !== 'text') return undefined;
+    const handles = state.handles;
+    if (!handles.length) return undefined;
     const hits = (handle: HandleView): boolean => {
       const dx = Math.abs(handle.x - point.x);
       const dy = Math.abs(handle.y - point.y);
@@ -934,7 +967,15 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       return Math.hypot(dx, dy) <= 14;
     };
     // Endpoints win over every other handle so a connector can always be re-attached.
-    return state.handles.find((handle) => handle.kind === 'connector-endpoint' && hits(handle)) ?? [...state.handles].reverse().find(hits);
+    for (let i = 0; i < handles.length; i += 1) {
+      const h = handles[i]!;
+      if (h.kind === 'connector-endpoint' && hits(h)) return h;
+    }
+    for (let i = handles.length - 1; i >= 0; i -= 1) {
+      const h = handles[i]!;
+      if (hits(h)) return h;
+    }
+    return undefined;
   }
   function extendEraseGesture(g: Gesture, point: Point): void {
     const ids = g.preview?.type === 'delete' ? [...g.preview.ids] : [];
@@ -1048,13 +1089,39 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     const parentPatches = { type: 'update' as const, changes: roots.map((e) => ({ id: e.id, patch: { x: e.x + dx, y: e.y + dy, ...(adopted.includes(e) ? { parentId: target?.id ?? null } : {}) } })) };
     const commands: DocumentCommand[] = [parentPatches];
     if (target) {
-      const adoptedIds = new Set(adopted.map((e) => e.id));
-      for (let pass = 0; pass < 32; pass += 1) for (const e of elements) if (e.parentId && adoptedIds.has(e.parentId)) adoptedIds.add(e.id);
-      const order = elements.map((e) => e.id);
-      const family = new Set<string>([target.id]);
-      for (let pass = 0; pass < 32; pass += 1) for (const e of elements) if (e.parentId && family.has(e.parentId)) family.add(e.id);
-      const targetIndex = order.indexOf(target.id);
-      if ([...adoptedIds].some((id) => order.indexOf(id) < targetIndex)) {
+      const childrenByParent = new Map<string, string[]>();
+      const order: string[] = [];
+      const indexById = new Map<string, number>();
+      for (let i = 0; i < elements.length; i += 1) {
+        const el = elements[i]!;
+        order.push(el.id);
+        indexById.set(el.id, i);
+        if (el.parentId) {
+          const list = childrenByParent.get(el.parentId);
+          if (list) list.push(el.id);
+          else childrenByParent.set(el.parentId, [el.id]);
+        }
+      }
+      const collectDescendants = (seedIds: Iterable<string>): Set<string> => {
+        const result = new Set<string>(seedIds);
+        const queue = [...result];
+        for (let head = 0; head < queue.length; head += 1) {
+          const children = childrenByParent.get(queue[head]!);
+          if (!children) continue;
+          for (const childId of children) {
+            if (!result.has(childId)) { result.add(childId); queue.push(childId); }
+          }
+        }
+        return result;
+      };
+      const adoptedIds = collectDescendants(adopted.map((e) => e.id));
+      const family = collectDescendants([target.id]);
+      const targetIndex = indexById.get(target.id) ?? -1;
+      let needsLift = false;
+      for (const id of adoptedIds) {
+        if ((indexById.get(id) ?? -1) < targetIndex) { needsLift = true; break; }
+      }
+      if (needsLift) {
         const rest = order.filter((id) => !adoptedIds.has(id));
         const lifted = order.filter((id) => adoptedIds.has(id));
         let at = -1;
@@ -1179,13 +1246,14 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     if (ok) recover();
     return ok;
   }
-  async function applyText(): Promise<boolean> {
-    const edit = state.textEdit;
+  async function applyText(explicitEdit?: NonNullable<WhiteboardState['textEdit']>): Promise<boolean> {
+    const edit = explicitEdit ?? state.textEdit;
     if (!edit) return true;
+    const editPageId = state.activePageId;
     if (edit.composing) { notice(t('Bitte die laufende Texteingabe zuerst abschließen.'), 'error'); return false; }
     if (edit.conflict) { notice(edit.conflict, 'error'); return false; }
     const { styleChanges, textChanged, styleChanged, authorChanged, linksChanged, any } = textEditChanges(edit);
-    if (!any || (!edit.elementId && !edit.draft.trim())) { state.textEdit = null; changedDraft(); return true; }
+    if (!any || (!edit.elementId && !edit.draft.trim())) { if (state.textEdit === edit) state.textEdit = null; changedDraft(); return true; }
     if (edit.field && edit.elementId) return applyCardField(edit, edit.field, edit.elementId, styleChanges);
     const id = edit.elementId ?? uid(edit.kind === 'annotation' ? 'annotation' : 'text');
     const existing = edit.elementId ? pageEls().find((e) => e.id === edit.elementId) : undefined;
@@ -1203,11 +1271,18 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     };
     const command: DocumentCommand = edit.elementId
       ? { type: 'update', changes: [{ id, patch: { ...contentPatch, ...(styleChanged ? { style: styleChanges } : {}), ...(authorChanged ? { author: edit.author ?? null } : {}), ...(Object.keys(metadataPatch).length ? { metadata: metadataPatch } : {}) } }] }
-      : { type: 'add', elements: [createElement(edit.kind === 'annotation' ? 'annotation' : 'text', { id, ...edit.box, ...contentPatch, text: edit.draft, style: { ...edit.style }, ...((edit.links?.length ?? 0) > 0 ? { metadata: { [TEXT_LINKS_KEY]: serializeTextLinks(edit.links ?? [])! } } : {}) })] };
+      : { type: 'add', elements: [createElement(edit.kind === 'annotation' ? 'annotation' : 'text', { id, pageId: editPageId, ...edit.box, ...contentPatch, text: edit.draft, style: { ...edit.style }, ...((edit.links?.length ?? 0) > 0 ? { metadata: { [TEXT_LINKS_KEY]: serializeTextLinks(edit.links ?? [])! } } : {}) })] };
     const createdText = !edit.elementId && edit.kind === 'text';
     const now = edit.elementId ? pageEls().find((e) => e.id === edit.elementId) : null;
     if (edit.elementId && !same(now, textBase)) { edit.conflict = t('Das Element wurde inzwischen geändert. Bitte den Textkonflikt lösen.'); return false; }
-    const recover = () => { if (state.textEdit === edit) { state.textEdit = null; setSelection([id]); if (createdText && state.tool === 'text') state.tool = 'select'; changedDraft(); } };
+    const recover = () => {
+      if (state.textEdit === edit) state.textEdit = null;
+      if (state.activePageId === editPageId) {
+        setSelection([id]);
+        if (createdText && state.tool === 'text') state.tool = 'select';
+      }
+      changedDraft();
+    };
     const ok = await dispatch(command, state.revision === textRevision ? textRevision : state.revision, 'human', recover);
     if (ok) recover();
     return ok;
@@ -1218,7 +1293,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     const result = parseDiagram(source, codeBase);
     state.code.diagnostics = result.diagnostics;
     if (!result.ok) { notice(t('Der Code enthält Fehler. Der Entwurf bleibt erhalten.'), 'error'); return false; }
-    const recover = () => { if (state.code.text === source) { state.code.dirty = false; state.code.text = formatDiagram(state.document); state.code.baseRevision = state.revision; codeBase = state.document; changedDraft(); } };
+    const recover = () => { if (state.code.text === source) { codeBase = state.document; codeDraftText = null; state.code.dirty = false; state.code.baseRevision = state.revision; changedDraft(); } };
     const ok = await dispatch({ type: 'replace', document: result.document }, state.code.baseRevision, 'code', recover);
     if (ok) recover();
     return ok;
@@ -1300,11 +1375,12 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
   async function saveFile(saveAs: boolean, frozen?: DocumentSession, auto = false): Promise<boolean> {
     if (state.file.saving) return false;
     if (auto && (saveAs || !state.file.handle)) return false;
-    if (!frozen && !auto && !await prepareDrafts()) return false;
     const session = activeSession();
-    const snapshot = frozen ?? snapshotSource().getSnapshot();
     state.file.saving = true; state.file.lastError = null; state.file.conflict = false;
     try {
+      if (!frozen && !auto && !await prepareDrafts()) return false;
+      if (activeSession() !== session) return false;
+      const snapshot = frozen ?? snapshotSource().getSnapshot();
       const base = { text: serializeDocument(snapshot.document), suggestedName: suggestFileName(snapshot.document.title) };
       const handle = state.file.handle;
       const result = await bridge.saveDocument(!saveAs && handle
@@ -1362,8 +1438,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     state.activePageId = document.pages[0]!.id; pageViewports.clear();
     state.presenterOpen = false; state.presenterIndex = 0; state.frameSidebarOpen = false;
     gesture = null; failedGesture = null; nudge = null; state.previewCommand = null; state.drawing = null;
-    titleDraft = document.title; codeBase = document;
-    state.code = { text: formatDiagram(document), baseRevision: state.revision, dirty: false, diagnostics: [] };
+    titleDraft = document.title; codeBase = document; codeDraftText = null;
+    state.code = createCodeDraft(state.revision);
     state.offscreenChanges = 0; state.dialog = null; state.transitioning = false; changedDraft(); bind();
     for (const listener of authorityListeners) listener(authority);
     void store.refreshPluginSettings();
@@ -1668,7 +1744,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       state.hoveredConnectorId = handle?.elementId
         ?? (target?.kind === 'connector' ? target.id : null);
       if (handle?.elementId && !state.selection.includes(handle.elementId)) setSelection([handle.elementId]);
-      let kind: Gesture['kind'] = state.tool === 'hand' || spaceHeld || input.button === 1 ? 'pan' : handle ? handle.id === 'rotate' ? 'rotate' : handle.id.startsWith('connector-') ? 'connector-point' : 'resize' : state.tool === 'select' ? target ? 'move' : 'marquee' : 'draw';
+      let kind: Gesture['kind'] = state.tool === 'hand' || spaceHeld.value || input.button === 1 ? 'pan' : handle ? handle.id === 'rotate' ? 'rotate' : handle.id.startsWith('connector-') ? 'connector-point' : 'resize' : state.tool === 'select' ? target ? 'move' : 'marquee' : 'draw';
       if (!state.canWrite && kind !== 'pan' && kind !== 'marquee') { if (target) setSelection([target.id], input.shiftKey); return; }
       if (input.button !== 0 && input.button !== 1) return;
       // Clicking existing text (or a shape's label) with the text tool edits it instead of creating a second text.
@@ -1916,8 +1992,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     },
     wheel(input) { const action = wheelToAction(input); if (action.kind === 'zoom') store.zoomBy(action.factor, input); else store.panBy(action.dx, action.dy); },
     handleKeyDown(input) {
-      if (state.transitioning || state.dialog || input.isComposing) return false;
-      if (input.scope === 'canvas' && input.code === 'Space') { spaceHeld = true; return true; }
+      if (state.transitioning || state.dialog || state.presenterOpen || input.isComposing) return false;
+      if (input.scope === 'canvas' && input.code === 'Space') { spaceHeld.value = true; return true; }
       const action = resolveShortcut(input, options.isMac ?? (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)));
       if (!action) return false;
       // The copy or paste event that follows this key press does the work (#174); handling the key would suppress it.
@@ -1948,8 +2024,8 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       else return false;
       return true;
     },
-    handleKeyUp(input) { if (input.code === 'Space') spaceHeld = false; if (input.key.startsWith('Arrow')) store.endNudge(); },
-    canvasFocusChanged(hasFocus) { if (!hasFocus) { spaceHeld = false; store.endNudge(); } },
+    handleKeyUp(input) { if (input.code === 'Space') spaceHeld.value = false; if (input.key.startsWith('Arrow')) store.endNudge(); },
+    canvasFocusChanged(hasFocus) { if (!hasFocus) { spaceHeld.value = false; store.endNudge(); } },
     zoomBy(factor, anchor) { store.zoomTo(state.viewport.zoom * factor, anchor); },
     zoomTo(zoom, anchor = { x: state.viewportSize.width / 2, y: state.viewportSize.height / 2 }) { state.viewport = zoomAround(state.viewport, zoom, anchor); },
     panBy(dx, dy) { state.viewport = { ...state.viewport, panX: state.viewport.panX + dx, panY: state.viewport.panY + dy }; },
@@ -2796,12 +2872,6 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
       try { const result = await test(); if (!pluginContextCurrent(generation)) return false; await store.refreshPluginSettings(); if (!pluginContextCurrent(generation)) return false; notice(tm(result.message), result.ok ? 'info' : 'error'); return result.ok; }
       catch (error) { if (pluginContextCurrent(generation)) fail(error); return false; } finally { if (pluginContextCurrent(generation)) state.pluginBusy = false; }
     },
-    async revealPluginCredential(plugin) {
-      const reveal = bridge.plugins?.revealCredential;
-      if (!reveal || !state.pluginSettings?.available) return '';
-      const generation = pluginGeneration;
-      try { const token = await reveal(plugin); return pluginContextCurrent(generation) && typeof token === 'string' ? token : ''; } catch { return ''; }
-    },
     async testAtlassianPlugin(plugin) {
       if (!bridge.plugins || !state.pluginSettings?.available || state.pluginBusy) return false;
       const generation = pluginGeneration; state.pluginBusy = true;
@@ -3087,14 +3157,30 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     toggleObjects(open) { state.objectsOpen = open ?? !state.objectsOpen; if (state.objectsOpen) state.frameSidebarOpen = false; },
     selectPage(id) {
       if (state.transitioning || id === state.activePageId || !state.document.pages.some((page) => page.id === id)) return;
-      if (state.textEdit) void applyText();
-      pageViewports.set(state.activePageId, { ...state.viewport });
-      state.activePageId = id;
-      state.viewport = pageViewports.get(id) ?? { panX: 0, panY: 0, zoom: 1 };
-      state.workspaceView = 'canvas';
-      state.selection = []; state.focusedId = null; state.hoveredHandleId = null; state.hoveredConnectorId = null; state.connectorHoverTargetId = null;
-      state.tableSelection = null; state.propertyDraft = null; state.previewCommand = null; state.drawing = null; gesture = null;
-      changedDraft();
+      const finishSelectPage = (): void => {
+        if (state.transitioning || id === state.activePageId || !state.document.pages.some((page) => page.id === id)) return;
+        pageViewports.set(state.activePageId, { ...state.viewport });
+        state.activePageId = id;
+        state.viewport = pageViewports.get(id) ?? { panX: 0, panY: 0, zoom: 1 };
+        state.workspaceView = 'canvas';
+        state.selection = []; state.focusedId = null; state.hoveredHandleId = null; state.hoveredConnectorId = null; state.connectorHoverTargetId = null;
+        state.tableSelection = null; state.propertyDraft = null; state.previewCommand = null; state.drawing = null; gesture = null;
+        changedDraft();
+      };
+      if (state.textEdit) {
+        const pendingEdit = state.textEdit;
+        if (pendingEdit.composing || pendingEdit.conflict) {
+          void applyText(pendingEdit);
+          return;
+        }
+        void applyText(pendingEdit).then((ok) => {
+          if (!ok) return;
+          if (state.textEdit === pendingEdit) state.textEdit = null;
+          finishSelectPage();
+        });
+        return;
+      }
+      finishSelectPage();
     },
     addPage() {
       if (!state.canWrite || state.transitioning) return;
@@ -3203,9 +3289,9 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     async openDocumentationLink(url) { try { await bridge.openExternal(url); } catch (error) { fail(error); } },
     toggleCode() { state.codeOpen = !state.codeOpen; if (state.codeOpen) { state.catalogOpen = false; state.frameSidebarOpen = false; state.diagramCodeOpen = false; } },
     toggleDiagramCode(open) { state.diagramCodeOpen = open ?? !state.diagramCodeOpen; if (state.diagramCodeOpen) { state.codeOpen = false; state.catalogOpen = false; state.frameSidebarOpen = false; } },
-    setCodeDraft(text) { if (state.canWrite && !state.transitioning) { state.code.text = text; state.code.dirty = text !== formatDiagram(codeBase); state.code.diagnostics = []; changedDraft(); } },
+    setCodeDraft(text) { if (state.canWrite && !state.transitioning) { codeDraftText = text; codeDraftVersion.value += 1; state.code.dirty = text !== formatCodeCached(codeBase); state.code.diagnostics = []; changedDraft(); } },
     applyCode() { return state.transitioning ? Promise.resolve(false) : applyCode(); },
-    resetCodeDraft() { if (!state.transitioning && !unknownWrite) { codeBase = state.document; state.code = { text: formatDiagram(state.document), baseRevision: state.revision, dirty: false, diagnostics: [] }; changedDraft(); } },
+    resetCodeDraft() { if (!state.transitioning && !unknownWrite) { codeBase = state.document; codeDraftText = null; codeDraftVersion.value += 1; state.code = createCodeDraft(state.revision); changedDraft(); } },
     toggleCatalog() { state.catalogOpen = !state.catalogOpen; if (state.catalogOpen) { state.codeOpen = false; state.frameSidebarOpen = false; state.diagramCodeOpen = false; } },
     setCatalogOpen(open) { state.catalogOpen = open; if (state.catalogOpen) { state.codeOpen = false; state.frameSidebarOpen = false; state.diagramCodeOpen = false; } },
     async insertComponent(set: ComponentSet, type: string, screenAt?: Point, variant?: ElementPatch) {
@@ -3247,7 +3333,7 @@ export function createWhiteboardStore(options: CreateStoreOptions = {}): Whitebo
     },
     whenIdle() { return lastWrite; },
     needsCloseWarning() { return needsClosePrompt(state.file, state.revision, state.hasDraft) || pendingWrites > 0 || Boolean(unknownWrite) || guest?.getStatus().hasUnresolvedOutcome === true; },
-    dispose() { disposed = true; autoSave.cancel(); disposeLive(); for (const timer of noticeTimers.values()) clearTimeout(timer); noticeTimers.clear(); settleTransition(false); authorityListeners.clear(); unsubscribe(); unsubscribeStatus(); if (guest) void guest.leave(); unsubscribeClose(); unsubscribeMenu(); unsubscribeOpenFile?.(); unsubscribePluginEvents(); for (const binding of Object.values(bindings)) { try { authority?.revokeBinding(binding.bindingId); } catch (error) { if (!(error instanceof SessionAccessError && error.code === 'SESSION_CHANGED')) throw error; } } releaseLocalCrdt(); },
+    dispose() { disposed = true; autoSave.cancel(); disposeLive(); for (const timer of noticeTimers.values()) clearTimeout(timer); noticeTimers.clear(); settleTransition(false); authorityListeners.clear(); pointerListeners.clear(); unsubscribe(); unsubscribeStatus(); if (guest) void guest.leave(); unsubscribeClose(); unsubscribeMenu(); unsubscribeOpenFile?.(); unsubscribePluginEvents(); for (const binding of Object.values(bindings)) { try { authority?.revokeBinding(binding.bindingId); } catch (error) { if (!(error instanceof SessionAccessError && error.code === 'SESSION_CHANGED')) throw error; } } releaseLocalCrdt(); },
   };
   const unsubscribeClose = bridge.onCloseRequested((requestId) => { void requestTransition('close', requestId); });
   // A double-clicked `.sketchdraw` file, or the file the app was started with (#322): it replaces the open document

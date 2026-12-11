@@ -242,12 +242,15 @@ class StatementParser {
       if (!form) unsupported('Unsupported Mermaid edge or statement syntax.');
       this.offset += form[0].length;
       // The text ends where the link continues: `-->`, `---`, `.->`, `.-`, `==>`, `===`, of any length, with any ending.
-      const closing = form[0] === '--' ? /^-{2,}(?:>|[ox])?/ : form[0] === '-.' ? /^\.+-(?:>|[ox])?/ : /^={2,}(?:>|[ox])?/;
+      const closing = form[0] === '--' ? /-{2,}(?:>|[ox])?/y : form[0] === '-.' ? /\.+-(?:>|[ox])?/y : /={2,}(?:>|[ox])?/y;
       const start = this.offset;
       let quoted = false;
       while (this.offset < this.source.length) {
         if (this.source[this.offset] === '"') quoted = !quoted;
-        if (!quoted && closing.test(this.source.slice(this.offset))) break;
+        if (!quoted) {
+          closing.lastIndex = this.offset;
+          if (closing.test(this.source)) break;
+        }
         // Another link starting inside the text would swallow the node between the two links.
         if (!quoted && ['--', '==', '-.', '.-'].some(token => this.source.startsWith(token, this.offset))) unsupported('This labelled Mermaid edge is ambiguous. Quote its text.');
         this.offset++;
@@ -256,7 +259,8 @@ class StatementParser {
       const rawLabel = this.source.slice(start, this.offset).trim();
       if (!rawLabel.startsWith('"') && (/^[-=.]/.test(rawLabel) || /[-=.]$/.test(rawLabel))) unsupported('Ambiguous unquoted Mermaid edge label. Quote the complete label.');
       text = label(rawLabel);
-      const closed = closing.exec(this.source.slice(this.offset))![0];
+      closing.lastIndex = this.offset;
+      const closed = closing.exec(this.source)![0];
       this.offset += closed.length;
       syntax = /[>ox]$/.test(closed) ? form[2] : form[2].replace('>', '');
       if (closed.length > form[1].length || /[ox]$/.test(closed)) this.graph.notes.add('links');
@@ -311,9 +315,26 @@ const ATTRIBUTE_SHAPES: Readonly<Record<string, ShapeVariant>> = Object.freeze({
   'notch-pent': 'loop-limit', 'loop-limit': 'loop-limit', 'notched-pentagon': 'loop-limit',
   'notch-rect': 'note', card: 'note', 'notched-rectangle': 'note', 'tag-doc': 'document',
 });
+function stripFrontMatter(source: string): string {
+  const trimmed = source.trimStart();
+  if (!trimmed.startsWith('---')) return source;
+  const firstNewline = trimmed.indexOf('\n');
+  if (firstNewline < 0 || trimmed.slice(3, firstNewline).trim() !== '') return source;
+  let lineStart = firstNewline + 1;
+  while (lineStart <= trimmed.length) {
+    const nextNewline = trimmed.indexOf('\n', lineStart);
+    const lineEnd = nextNewline < 0 ? trimmed.length : nextNewline;
+    if (trimmed.slice(lineStart, lineEnd).trim() === '---') {
+      return nextNewline < 0 ? '' : trimmed.slice(nextNewline + 1);
+    }
+    if (nextNewline < 0) break;
+    lineStart = nextNewline + 1;
+  }
+  return source;
+}
 function parse(source: string): Graph {
   // A front matter block (`---` … `---`) holds title and configuration, nothing of the diagram.
-  const parts = statements(source.replace(/^\s*---\s*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, ''));
+  const parts = statements(stripFrontMatter(source));
   const header = parts.shift() ?? '';
   const match = /^(?:flowchart|graph)(?:\s+(LR|RL|TB|TD|BT)\b(.*))?$/s.exec(header);
   if (!match) {
@@ -434,7 +455,8 @@ function materialize(ctx: ImportContext, graph: Graph): void {
     const q = { x: b.x + b.width * ba.x, y: b.y + b.height * ba.y };
     const points = edge.from === edge.to ? [p, { x: p.x + 50, y: p.y + 100 }, { x: q.x - 50, y: q.y + 100 }, q] : [p, q];
     const x = Math.min(...points.map(v => v.x)), y = Math.min(...points.map(v => v.y));
-    const connector = createElement('connector', { id: ctx.ids.resolveId(`mermaid-edge-${index}`, 'edge', ctx.diagnostics), x, y,
+    const edgeRawId = `mermaid-edge-${index}`;
+    const connector = createElement('connector', { id: ctx.ids.resolveId(graph.nodes.has(edgeRawId) ? undefined : edgeRawId, 'edge', ctx.diagnostics), x, y,
       width: Math.max(...points.map(v => v.x)) - x, height: Math.max(...points.map(v => v.y)) - y,
       points: points.map(v => ({ x: v.x - x, y: v.y - y })), text: edge.text,
       from: { elementId: a.id, anchor: aa }, to: { elementId: b.id, anchor: ba }, connectorRouting: 'straight',

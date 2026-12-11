@@ -417,8 +417,6 @@ export interface PluginBridge extends GitWorkbenchBridge {
   uninstallPlugin(id: PluginId): Promise<PluginSettingsSnapshot>;
   configureGit(input: ConfigureGitPluginInput): Promise<PluginSettingsSnapshot>;
   configureAtlassian(input: ConfigureAtlassianPluginInput): Promise<PluginSettingsSnapshot>;
-  /** The stored token of a plugin of the active profile; empty when none is stored. Asked for by the settings alone. */
-  revealCredential?(plugin: PluginId): Promise<string>;
   /** Tests the Atlassian connection: of one plugin when it is named, of both otherwise. */
   testAtlassian(plugin?: 'jira' | 'confluence'): Promise<PluginOperationResult>;
   gitStatus(handleId: string): Promise<GitSyncResult>;

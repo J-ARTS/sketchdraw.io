@@ -12,17 +12,18 @@ export type Matrix = readonly [
 export const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 export function multiply(a: Matrix, b: Matrix): Matrix { return [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]; }
 export function transformPoint(m: Matrix, p: Point): Point { return { x: number(String(m[0] * p.x + m[2] * p.y + m[4])), y: number(String(m[1] * p.x + m[3] * p.y + m[5])) }; }
-const numberPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i;
+const numberPattern = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iy;
 export function parseNumbers(source: string): number[] { const out: number[] = []; let i = 0; while (i < source.length) {
   while (/[\s,]/.test(source[i] ?? '') && i < source.length)
     i++;
   if (i === source.length)
     break;
-  const m = numberPattern.exec(source.slice(i));
+  numberPattern.lastIndex = i;
+  const m = numberPattern.exec(source);
   if (!m)
     fail('INVALID_GEOMETRY', 'Invalid numeric sequence.');
   out.push(number(m[0]));
-  i += m[0].length;
+  i = numberPattern.lastIndex;
   if (out.length > 30000)
     fail('LIMIT_EXCEEDED', 'Numeric sequence too long.');
 } return out; }
@@ -114,8 +115,8 @@ export function flattenPath(source: string, m: Matrix = IDENTITY, maxPoints = L.
     if (c !== '0' && c !== '1')
       return fail('INVALID_GEOMETRY', 'Arc flags must be 0 or 1.');
     return Number(c);
-  } const match = numberPattern.exec(source.slice(cursor)); if (!match)
-    return fail('INVALID_GEOMETRY', 'Missing path argument.'); cursor += match[0].length; return number(match[0]); }
+  } numberPattern.lastIndex = cursor; const match = numberPattern.exec(source); if (!match)
+    return fail('INVALID_GEOMETRY', 'Missing path argument.'); cursor = numberPattern.lastIndex; return number(match[0]); }
   function append(p: Point) { if (++total > maxPoints)
     fail('PATH_COMPLEXITY_LIMIT', 'Path point budget exceeded.'); current.push(transformPoint(m, p)); }
   function flush() { if (current.length) {

@@ -1,9 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
-import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { UpdatePhase, UpdateProblem, UpdateStatus } from '../src/domain/updates';
+import { atomicWriteFile } from './atomic-write';
 import { APP_DISPLAY_NAME, APP_REPOSITORY } from './branding';
+import { readBoundedResponseText } from './plugin-http';
 
 /**
  * Update of the installed app (#237). The newest published GitHub release is the only source: the app asks for it,
@@ -295,14 +297,10 @@ export class UpdateService {
   }
 
   private async persist(): Promise<void> {
-    const file = this.options.settingsPath;
-    const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
     try {
-      await mkdir(path.dirname(file), { recursive: true });
-      await writeFile(temporary, `${JSON.stringify(this.settings, null, 2)}\n`, { mode: 0o600 });
-      await rename(temporary, file);
+      await atomicWriteFile(this.options.settingsPath, `${JSON.stringify(this.settings, null, 2)}\n`);
     } catch {
-      await rm(temporary, { force: true }).catch(() => undefined);
+      // Settings persistence failure must not crash background update checks.
     }
   }
 
@@ -317,7 +315,12 @@ export class UpdateService {
       const response = await this.options.fetch(LATEST_RELEASE_API_URL, { headers: this.headers('application/vnd.github+json'), signal: abort.signal });
       if (!response.ok) throw new UpdateError('network', `GitHub answered with ${response.status}.`);
       let payload: unknown;
-      try { payload = await response.json(); } catch { throw new UpdateError('release', 'The release answer is not JSON.'); }
+      try {
+        const body = await readBoundedResponseText(response, 1024 * 1024, 'The release answer exceeds the maximum size.');
+        payload = JSON.parse(body);
+      } catch {
+        throw new UpdateError('release', 'The release answer is not JSON.');
+      }
       return parseLatestRelease(payload, this.options.platform, this.options.arch);
     } catch (error) {
       if (error instanceof UpdateError) throw error;

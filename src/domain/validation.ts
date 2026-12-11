@@ -377,6 +377,9 @@ function validateAnnotationDocument(
       continue;
     }
     totalRuns += block.runs.length;
+    if (totalRuns > 10_000) {
+      break;
+    }
     for (let runIndex = 0; runIndex < Math.min(block.runs.length, 5_000); runIndex += 1) {
       const run = block.runs[runIndex];
       const runPath = joinPath(joinPath(blockPath, 'runs'), runIndex);
@@ -922,6 +925,11 @@ function hasValidMagicSignature(
   return false;
 }
 
+const MAX_VALIDATED_DATA_URL_CACHE_ENTRIES = 32;
+const MAX_VALIDATED_DATA_URL_CACHE_BYTES = 16 * 1024 * 1024;
+const MAX_SINGLE_CACHED_DATA_URL_BYTES = 4 * 1024 * 1024;
+let validatedDataUrlCacheBytes = 0;
+
 const validatedDataUrlCache = new Map<
   string,
   { mimeType: SketchAsset['mimeType']; decodedBytes: number }
@@ -1036,13 +1044,19 @@ export function validateAsset(
                 message: `Asset binary signature does not match declared MIME type "${typedMime}".`,
               });
             } else {
-              if (validatedDataUrlCache.size >= 64) {
-                const oldestKey = validatedDataUrlCache.keys().next().value;
-                if (oldestKey !== undefined) {
+              if (dataUrl.length <= MAX_SINGLE_CACHED_DATA_URL_BYTES) {
+                while (
+                  validatedDataUrlCache.size >= MAX_VALIDATED_DATA_URL_CACHE_ENTRIES ||
+                  validatedDataUrlCacheBytes + dataUrl.length > MAX_VALIDATED_DATA_URL_CACHE_BYTES
+                ) {
+                  const oldestKey = validatedDataUrlCache.keys().next().value;
+                  if (oldestKey === undefined) break;
                   validatedDataUrlCache.delete(oldestKey);
+                  validatedDataUrlCacheBytes = Math.max(0, validatedDataUrlCacheBytes - oldestKey.length);
                 }
+                validatedDataUrlCache.set(dataUrl, { mimeType: typedMime, decodedBytes });
+                validatedDataUrlCacheBytes += dataUrl.length;
               }
-              validatedDataUrlCache.set(dataUrl, { mimeType: typedMime, decodedBytes });
             }
           }
         }
@@ -1408,9 +1422,17 @@ export function validateElementIntrinsic(
 function isSafeIconSvg(svg: string): boolean {
   if (svg.length > DOMAIN_LIMITS.MAX_TEXT_LENGTH) return false;
   const lower = svg.toLowerCase();
+  // Reject active script/embedding vectors while keeping compatibility with existing SVG icons
+  // containing authoring elements (<style>, <use>, entities), which src/catalog/icon.ts renders
+  // through a strict allowlist parser with a safe fallback icon.
   if (
     lower.includes('<script') ||
+    lower.includes('<foreignobject') ||
+    lower.includes('<iframe') ||
+    lower.includes('<object') ||
+    lower.includes('<embed') ||
     lower.includes('javascript:') ||
+    lower.includes('vbscript:') ||
     lower.includes('data:text/html') ||
     /\bon[a-z]+\s*=/.test(lower)
   ) {
@@ -1932,24 +1954,99 @@ function validateTasks(
  * Validates a document and returns its canonical form. Schema-v1 input (including the multi-page preview stored in the
  * metadata) is migrated to v2 first; the stored form is always v2.
  */
+/**
+ * Conservative upper-bound estimate of pretty-printed UTF-8 JSON bytes for a validated SketchDocument.
+ * Avoids running `canonicalizeValue()` + `JSON.stringify()` on hot paths when the document is clearly
+ * well below `DOMAIN_LIMITS.MAX_DOCUMENT_JSON_BYTES`; exact formatting still runs whenever above 50% of the limit.
+ */
+function estimateSerializedByteUpperBound(doc: SketchDocument): number {
+  let estimate = 4096 + doc.title.length * 6 + doc.id.length * 6;
+  for (const page of doc.pages) estimate += 256 + page.id.length * 6 + page.name.length * 6;
+  for (const asset of Object.values(doc.assets)) {
+    estimate += 512 + asset.id.length * 6 + asset.name.length * 6 + asset.mimeType.length * 6 + asset.dataUrl.length * 2;
+  }
+  for (const set of doc.componentSets) {
+    estimate += 512 + set.id.length * 6 + set.name.length * 6 + set.version.length * 6;
+    for (const c of set.components) {
+      estimate += 1024 + c.type.length * 6 + c.name.length * 6 + (c.category?.length ?? 0) * 6 + (c.iconSvg?.length ?? 0) * 6 + (c.documentationUrl?.length ?? 0) * 6;
+    }
+  }
+  for (const el of doc.elements) {
+    estimate += 2048
+      + (el.text?.length ?? 0) * 6
+      + (el.label?.length ?? 0) * 6
+      + (el.description?.length ?? 0) * 6
+      + (el.embedUrl?.length ?? 0) * 6
+      + (el.documentationUrl?.length ?? 0) * 6
+      + (el.componentType?.length ?? 0) * 6;
+    // Pretty-printed `{ "x": ..., "y": ... }` objects take ~91 bytes on average; 128 B is a strict upper bound.
+    if (el.points) estimate += el.points.length * 128;
+    if (el.metadata) {
+      for (const [k, v] of Object.entries(el.metadata)) estimate += 64 + k.length * 6 + v.length * 6;
+    }
+    if (el.annotation) {
+      for (const b of el.annotation.blocks) {
+        estimate += 256;
+        for (const r of b.runs) estimate += 192 + r.text.length * 6;
+      }
+    }
+    if (el.table) {
+      estimate += 512 + ((el.table.columns?.length ?? 0) + (el.table.rows?.length ?? 0)) * 96;
+      for (const c of el.table.cells) estimate += 384 + c.text.length * 6;
+    }
+  }
+  if (doc.commentThreads) {
+    for (const t of doc.commentThreads) {
+      estimate += 512;
+      for (const m of t.messages) estimate += 384 + m.body.length * 6 + m.authorName.length * 6 + m.authorId.length * 6;
+    }
+  }
+  if (doc.tasks) {
+    for (const t of doc.tasks) {
+      estimate += 1024
+        + t.title.length * 6
+        + t.description.length * 6
+        + (t.assignee?.length ?? 0) * 6
+        + (t.external?.key?.length ?? 0) * 6
+        + (t.external?.url?.length ?? 0) * 6
+        + (t.external?.remoteStatus?.length ?? 0) * 6;
+    }
+  }
+  for (const [k, v] of Object.entries(doc.metadata)) estimate += 64 + k.length * 6 + v.length * 6;
+  return estimate;
+}
+
+function validateNormalizedDocument(input: unknown): SketchDocument {
+  const { document } = validateDocumentInternal(input, false);
+  return document;
+}
+
 export function validateAndSerializeDocument(input: unknown): {
   document: SketchDocument;
   serialized: string;
+} {
+  const { document, serialized } = validateDocumentInternal(input, true);
+  return { document, serialized: serialized! };
+}
+
+function validateDocumentInternal(input: unknown, requireSerialized: boolean): {
+  document: SketchDocument;
+  serialized?: string;
 } {
   if (isPlainRecord(input) && input.schemaVersion === 1) {
     const candidates = migrateV1Candidates(input);
     let lastError: unknown;
     for (const candidate of candidates) {
-      try { return validateAndSerializeV2(candidate); } catch (error) { lastError = error; }
+      try { return validateAndSerializeV2(candidate, requireSerialized); } catch (error) { lastError = error; }
     }
     throw lastError;
   }
-  return validateAndSerializeV2(input);
+  return validateAndSerializeV2(input, requireSerialized);
 }
 
-function validateAndSerializeV2(input: unknown): {
+function validateAndSerializeV2(input: unknown, requireSerialized: boolean): {
   document: SketchDocument;
-  serialized: string;
+  serialized?: string;
 } {
   const issues: ValidationIssue[] = [];
   const ancestors = new Set<object>();
@@ -2275,10 +2372,13 @@ function validateAndSerializeV2(input: unknown): {
   if (input.commentThreads !== undefined) normalizedInput.commentThreads = normalizedThreads;
   if (input.tasks !== undefined) normalizedInput.tasks = normalizedTasks;
   const cloned = cloneDocument(normalizedInput);
-  const serialized = formatCanonicalDocument(cloned);
-  return { document: cloned, serialized };
+  if (requireSerialized || estimateSerializedByteUpperBound(cloned) >= DOMAIN_LIMITS.MAX_DOCUMENT_JSON_BYTES * 0.5) {
+    const serialized = formatCanonicalDocument(cloned);
+    return { document: cloned, serialized };
+  }
+  return { document: cloned };
 }
 
 export function validateDocument(input: unknown): SketchDocument {
-  return validateAndSerializeDocument(input).document;
+  return validateNormalizedDocument(input);
 }

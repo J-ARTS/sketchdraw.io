@@ -1261,14 +1261,18 @@ export function searchCatalogComponents(
   const results: CatalogSearchResult[] = [];
 
   for (const set of sets) {
-    for (const component of set.components) {
+    let clonedSet: ComponentSet | undefined;
+    const ensureClonedSet = (): ComponentSet => (clonedSet ??= cloneComponentSet(set));
+    for (let index = 0; index < set.components.length; index += 1) {
+      const component = set.components[index]!;
       if (providerFilter !== 'all' && component.provider !== providerFilter) {
         continue;
       }
       if (normalizedQuery.length === 0) {
+        const cloned = ensureClonedSet();
         results.push({
-          set: cloneComponentSet(set),
-          component: cloneComponentSet({ ...set, components: [component] }).components[0]!,
+          set: cloned,
+          component: cloned.components[index]!,
         });
         continue;
       }
@@ -1289,9 +1293,10 @@ export function searchCatalogComponents(
         );
       });
       if (matches) {
+        const cloned = ensureClonedSet();
         results.push({
-          set: cloneComponentSet(set),
-          component: cloneComponentSet({ ...set, components: [component] }).components[0]!,
+          set: cloned,
+          component: cloned.components[index]!,
         });
       }
     }

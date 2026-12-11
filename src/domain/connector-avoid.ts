@@ -95,7 +95,7 @@ class Heap<T> {
     let i = items.length - 1;
     while (i > 0) { const parent = (i - 1) >> 1; if (items[parent]!.key <= items[i]!.key) break; [items[parent], items[i]] = [items[i]!, items[parent]!]; i = parent; }
   }
-  pop(): T | undefined {
+  pop(): { key: number; value: T } | undefined {
     const items = this.items; if (!items.length) return undefined;
     const top = items[0]!; const last = items.pop()!;
     if (items.length) {
@@ -107,7 +107,7 @@ class Heap<T> {
         if (m === i) break; [items[m], items[i]] = [items[i]!, items[m]!]; i = m;
       }
     }
-    return top.value;
+    return top;
   }
 }
 
@@ -141,9 +141,11 @@ export function routeAroundBoxes(start: Point, end: Point, fromDirection: Point,
   cost[first] = 0; heap.push(0, first);
   let found = -1, best = Infinity;
   while (heap.size) {
-    const state = heap.pop()!;
-    const dir = state & 3, cell = state >> 2, ix = cell % w, iy = (cell - ix) / w;
+    const entry = heap.pop()!;
+    const state = entry.value;
     const spent = cost[state]!;
+    if (entry.key > spent) continue;
+    const dir = state & 3, cell = state >> 2, ix = cell % w, iy = (cell - ix) / w;
     if (ix === goalIx && iy === goalIy) {
       const total = spent + (dir === goalDir ? 0 : BEND_PENALTY);
       if (total < best) { best = total; found = state; }
@@ -234,8 +236,10 @@ function dropStraightThrough(points: readonly Point[]): Point[] {
     kept.push(point);
     while (kept.length >= 3) {
       const a = kept.at(-3)!, b = kept.at(-2)!, c = kept.at(-1)!;
-      const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
-      if (Math.abs(cross) > 1e-6) break;
+      const dx1 = b.x - a.x, dy1 = b.y - a.y, dx2 = c.x - b.x, dy2 = c.y - b.y;
+      const cross = dx1 * dy2 - dy1 * dx2;
+      const scale = Math.max(1, Math.hypot(dx1, dy1) * Math.hypot(dx2, dy2));
+      if (Math.abs(cross) > 1e-6 * scale) break;
       kept.splice(kept.length - 2, 1);
     }
   }

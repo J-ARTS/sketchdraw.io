@@ -153,8 +153,9 @@ export function bindCrdtTransport(
           source: 'peer',
           peerId: message.peer.peerId,
         }));
-      } catch {
-        // A rejected update (role, size, schema) must not break the connection for the others.
+      } catch (error) {
+        // Isolate the peer whose update was rejected so Yjs clocks never silently stall in pendingStructs (#179).
+        reportPeerError(key, error);
       }
       return;
     }

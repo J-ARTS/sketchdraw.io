@@ -166,7 +166,17 @@ export class AgentHost {
           frames.limit = L.POST_AUTH_FRAME_BYTES; connection.authenticated = true; clearTimeout(connection.timer);
         } else {
           const request = toolRequestSchema.parse(raw);
-          if (connection.pending >= L.MAX_CLIENT_CONCURRENT_REQUESTS || this.requests.size >= L.MAX_IN_FLIGHT_REQUESTS) throw new AgentAccessError('BUSY', 'Request limit reached.');
+          if (connection.pending >= L.MAX_CLIENT_CONCURRENT_REQUESTS || this.requests.size >= L.MAX_IN_FLIGHT_REQUESTS) {
+            frames.send({
+              type: 'tool-response',
+              version: 1,
+              requestId: request.requestId,
+              operation: request.operation,
+              ok: false,
+              error: mapDomainErrorToPayload(new AgentAccessError('BUSY', 'Request limit reached.')),
+            });
+            return;
+          }
           const release = this.budget.acquire(bytes); connection.pending++;
           const controller = new AbortController(); this.requests.add(controller);
           void Promise.resolve().then(() => this.execute(connection.grant!, request.operation, request.payload, controller.signal)).then(
@@ -209,7 +219,18 @@ export class AgentHost {
       if (length > (write ? 64 * 1024 : L.POST_AUTH_FRAME_BYTES - 4096)) throw new AgentAccessError('REQUEST_TOO_LARGE', 'Application result exceeds the transport limit.');
       return response.result;
     });
-    if (mutation) grant.journal.set(mutation.commandId, { fingerprint, result });
+    if (mutation) {
+      const entry = { fingerprint, result };
+      grant.journal.set(mutation.commandId, entry);
+      // Transient/timeout outcomes (e.g. OUTCOME_UNKNOWN when the renderer took longer than the bridge timeout)
+      // must not be permanently cached so a retry with the same commandId can query the renderer's journal.
+      void result.catch((error: unknown) => {
+        const code = error instanceof AgentAccessError ? error.code : undefined;
+        if (code === 'OUTCOME_UNKNOWN' || code === 'REQUEST_TIMEOUT' || code === 'BUSY' || code === 'SESSION_CHANGED') {
+          if (grant.journal.get(mutation.commandId) === entry) grant.journal.delete(mutation.commandId);
+        }
+      });
+    }
     return result;
   }
   close(): Promise<void> {

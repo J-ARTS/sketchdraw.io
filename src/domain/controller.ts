@@ -67,7 +67,27 @@ const SCALAR_ELEMENT_FIELDS = [
   'componentType',
   'documentationUrl',
   'embedUrl',
+  'connectorRouting',
+  'startMarker',
+  'endMarker',
 ] as const;
+
+/** Compile-time guard: every key of `SketchElement` must be either a scalar field above or explicitly handled in `evaluateTransition`. */
+type HandledElementKey =
+  | (typeof SCALAR_ELEMENT_FIELDS)[number]
+  | 'id'
+  | 'style'
+  | 'annotation'
+  | 'table'
+  | 'points'
+  | 'from'
+  | 'to'
+  | 'metadata';
+type _AssertAllElementKeysHandled = Exclude<keyof SketchElement, HandledElementKey> extends never ? true : never;
+const _ALL_ELEMENT_KEYS_HANDLED: _AssertAllElementKeysHandled = true;
+void _ALL_ELEMENT_KEYS_HANDLED;
+
+const MAX_HISTORY_ENTRIES = 150;
 
 const STYLE_FIELD_LIST: ReadonlyArray<keyof ElementStyle> = [
   'stroke',
@@ -823,6 +843,10 @@ export function createController(
       return createDetachedSnapshot();
     },
 
+    getMeta(): { revision: number; documentId: string } {
+      return { revision: currentRevision, documentId: currentDoc.id };
+    },
+
     dispatch(command: DocumentCommand, context: CommandContext): DocumentSession {
       const validContext = validateCommandContext(context);
       if (validContext.expectedRevision !== currentRevision) {
@@ -851,6 +875,9 @@ export function createController(
         before: cloneDocument(currentDoc),
         after: cloneDocument(nextDoc),
       });
+      if (actorHistory.undoStack.length > MAX_HISTORY_ENTRIES) {
+        actorHistory.undoStack.splice(0, actorHistory.undoStack.length - MAX_HISTORY_ENTRIES);
+      }
       actorHistory.redoStack.length = 0;
 
       currentDoc = nextDoc;

@@ -75,13 +75,13 @@ function onTitleBlur(): void {
 
 // --- Menus ------------------------------------------------------------------
 const fileItems: readonly FileItem[] = [
-  { id: 'new', label: t('file.new'), icon: 'file-plus', hint: '' },
-  { id: 'open', label: t('file.open'), icon: 'folder-open', hint: modHint(isMac, 'O') },
-  { id: 'save', label: t('file.save'), icon: 'save', hint: modHint(isMac, 'S') },
-  { id: 'saveAs', label: t('file.saveAs'), icon: 'save-as', hint: modHint(isMac, 'S', true) },
-  { id: 'export', label: t('menu.export'), icon: 'download', hint: '', separator: true },
-  { id: 'interopImport', label: t('menu.interopImport'), icon: 'folder-open', hint: '' },
-  { id: 'interopExport', label: t('menu.interopExport'), icon: 'download', hint: '' },
+  { id: 'new', label: L('file.new'), icon: 'file-plus', hint: '' },
+  { id: 'open', label: L('file.open'), icon: 'folder-open', hint: modHint(isMac, 'O') },
+  { id: 'save', label: L('file.save'), icon: 'save', hint: modHint(isMac, 'S') },
+  { id: 'saveAs', label: L('file.saveAs'), icon: 'save-as', hint: modHint(isMac, 'S', true) },
+  { id: 'export', label: L('menu.export'), icon: 'download', hint: '', separator: true },
+  { id: 'interopImport', label: L('menu.interopImport'), icon: 'folder-open', hint: '' },
+  { id: 'interopExport', label: L('menu.interopExport'), icon: 'download', hint: '' },
 ];
 
 /** The Git button appears with an installed and enabled Git plugin (#216). */
@@ -98,13 +98,13 @@ const gitLabel = computed(() => [
 ].join(', '));
 const viewItems = computed<ViewItem[]>(() => [
   ...(compact.value ? [
-    { id: 'objects', label: t('chrome.objects'), icon: 'objects', checked: s.objectsOpen },
-    { id: 'help', label: t('chrome.help'), icon: 'help' },
+    { id: 'objects', label: L('chrome.objects'), icon: 'objects', checked: s.objectsOpen },
+    { id: 'help', label: L('chrome.help'), icon: 'help' },
     ...(gitActive.value ? [{ id: 'git', label: L('Git'), icon: 'git' } satisfies ViewItem] : []),
   ] satisfies ViewItem[] : []),
-  { id: 'collaboration', label: t('menu.collaboration'), icon: 'users', checked: props.collaborationOpen, separator: compact.value },
-  { id: 'catalog', label: t('menu.catalog'), icon: 'component', checked: s.catalogOpen, separator: true },
-  { id: 'code', label: t('menu.code'), icon: 'code', checked: s.codeOpen },
+  { id: 'collaboration', label: L('menu.collaboration'), icon: 'users', checked: props.collaborationOpen, separator: compact.value },
+  { id: 'catalog', label: L('menu.catalog'), icon: 'component', checked: s.catalogOpen, separator: true },
+  { id: 'code', label: L('menu.code'), icon: 'code', checked: s.codeOpen },
   { id: 'slides', label: L('Folien'), icon: 'pages', checked: s.frameSidebarOpen },
   { id: 'tasks', label: L('Aufgaben'), icon: 'check', checked: s.workspaceView === 'tasks' },
   { id: 'plugins', label: L('Plugins'), icon: 'component', checked: props.pluginsOpen, separator: true },

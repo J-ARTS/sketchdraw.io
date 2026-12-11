@@ -154,10 +154,12 @@ export function createMacInstaller(options: MacInstallerOptions): PlatformInstal
 
     async install(file, version): Promise<InstallPlan> {
       if (!bundle) throw new UpdateError('install', 'The app does not run from an app bundle.');
-      const mount = await mkdtemp(path.join(options.tmpDir, 'sketchdraw-update-'));
-      // The image is attached from a private copy with a name of its own. macOS remembers an attached image by its
-      // file for a while after it was detached: a second attempt with a new file of the same name, as a repeated
-      // download gives, was refused as busy for many seconds on macOS 15 (#297). On APFS the copy is a clone.
+      const workDir = await mkdtemp(path.join(options.tmpDir, 'sketchdraw-update-'));
+      const mount = path.join(workDir, 'mount');
+      await mkdir(mount, { mode: 0o700 });
+      // The image is attached from a private copy with a name of its own inside the private work directory. macOS
+      // remembers an attached image by its file for a while after it was detached: a second attempt with a new file of
+      // the same name, as a repeated download gives, was refused as busy for many seconds on macOS 15 (#297).
       const image = `${mount}.dmg`;
       const staging = posix.join(posix.dirname(bundle), `${MAC_STAGING_PREFIX}${randomBytes(6).toString('hex')}`);
       const staged = posix.join(staging, posix.basename(bundle));
@@ -195,8 +197,7 @@ export function createMacInstaller(options: MacInstallerOptions): PlatformInstal
           const released = await runner.run('/usr/bin/hdiutil', ['detach', mount], { timeoutMs: 60_000 }).catch(() => null);
           if (released?.code !== 0) await runner.run('/usr/bin/hdiutil', ['detach', mount, '-force'], { timeoutMs: 60_000 }).catch(() => undefined);
         }
-        await rm(mount, { recursive: true, force: true }).catch(() => undefined);
-        await rm(image, { force: true }).catch(() => undefined);
+        await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
       }
       return {
         onQuit: () => runner.launch('/bin/sh', ['-c', MAC_SWAP_SCRIPT, 'sketchdraw-update', String(options.pid), bundle, staged, staging, options.failureMarker, version]),

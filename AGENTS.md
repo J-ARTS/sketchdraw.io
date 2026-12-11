@@ -18,12 +18,12 @@ A desktop application for Windows, Linux and macOS based on **Electron, Vue 3 an
 2. **Architecture & cloud diagrams** – structured architecture diagrams with AWS, Azure, GCP and generic components. Own component sets, widgets, metadata and documentation links are extensible.
 3. **Diagram as code** – every diagram has a human-readable, editable syntax similar to Mermaid. Canvas and source text are bidirectionally synchronized and Git-friendly.
 4. **Agent-native integration** – external agents such as Claude Code, OpenAI Codex and Google Antigravity can understand, create, analyze, change and maintain diagrams via MCP and skills.
-5. **Strict P2P collaboration** – shared real-time editing via encrypted peer-to-peer connections, without central document storage, signaling or relay servers. Direct internet connections are not guaranteed in all networks under these conditions.
+5. **Strict P2P collaboration (with optional zero-knowledge relay)** – shared real-time editing via end-to-end encrypted peer-to-peer connections without central document storage. Direct internet connections are not guaranteed in all networks; per [ADR 0010](docs/decisions/0010-session-route-cloudflare-relay.md), an optional, stateless, end-to-end encrypted Cloudflare Worker relay route (self-hostable or default publisher Worker) can be selected explicitly by the host when direct P2P cannot traverse restrictive networks.
 6. **Open interoperability** – import and export of draw.io diagrams, SVG and other open formats, with conversion that is as lossless as possible.
 
 For local desktop documents, agent access is an automatically managed product capability: there is no share tab. A locally set-up MCP client receives read and write access to the currently open local document; document changes and restarts rotate the private connection automatically. Browser and P2P guest documents receive no local MCP access without their own document authority.
 
-Decisions and implementations must be measured against this vision (e.g. no central servers for documents or signaling; diagrams always also readable and editable as text).
+Decisions and implementations must be measured against this vision (e.g. no central document storage or plaintext servers; optional relay routes remain strictly end-to-end encrypted and stateless per ADR 0010; diagrams always also readable and editable as text).
 
 ## Project status
 

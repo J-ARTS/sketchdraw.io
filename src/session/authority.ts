@@ -166,8 +166,13 @@ export function createDocumentAuthority(options: DocumentAuthorityOptions): Docu
   function consistency(): void {
     running();
     try {
-      const actual = controller.getSnapshot();
-      if (actual.revision !== snapshot.revision || actual.document.id !== session.documentId) {
+      const actual = controller.getMeta
+        ? controller.getMeta()
+        : (() => {
+            const snap = controller.getSnapshot();
+            return { revision: snap.revision, documentId: snap.document.id };
+          })();
+      if (actual.revision !== snapshot.revision || actual.documentId !== session.documentId) {
         stop('AUTHORITY_DIVERGED');
         throw new SessionAccessError('AUTHORITY_DIVERGED');
       }

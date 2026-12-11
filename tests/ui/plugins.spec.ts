@@ -189,7 +189,6 @@ async function desktop(page: Page, options: { cancelSave?: boolean; theme?: 'lig
           if (input.plugin !== 'confluence' && !input.jiraProjectKey) project.atlassian.jiraProjectKey = /\bproject\s*=\s*([A-Za-z][A-Za-z0-9_]*)/i.exec(input.jqlFilter ?? '')?.[1]?.toUpperCase() ?? '';
           return snapshot();
         },
-        revealCredential: async (plugin: string) => control.secrets?.[plugin === 'confluence' ? 'jira' : plugin as 'git' | 'jira' | 'azure-devops'] ?? '',
         testAtlassian: async () => { control.calls.jiraTests += 1; return { ok: true, message: 'Jira: verbunden' }; },
         gitStatus: async () => ({ ok: true, message: 'Repository ist synchron.', settings: snapshot().git }),
         gitSync: async () => ({ ok: true, message: 'Repository ist synchron.', settings: snapshot().git }),

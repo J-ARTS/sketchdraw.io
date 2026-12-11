@@ -588,8 +588,28 @@ export function createBrowserDesktopBridge(
 
       return new Promise<OpenDocumentResult>((resolve) => {
         let settled = false;
+        let focusTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const supportsCancelEvent = typeof input === 'object' && input !== null && 'oncancel' in input;
+
+        const onWindowFocus = (): void => {
+          if (focusTimer !== null) clearTimeout(focusTimer);
+          // Fallback only for older browsers/webviews without native `cancel` event support.
+          focusTimer = setTimeout(() => {
+            if (!settled && (!input.files || input.files.length === 0)) {
+              finish({ status: 'cancelled' });
+            }
+          }, 1_500);
+        };
 
         const cleanup = (): void => {
+          if (focusTimer !== null) {
+            clearTimeout(focusTimer);
+            focusTimer = null;
+          }
+          if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+            window.removeEventListener('focus', onWindowFocus);
+          }
           input.removeEventListener('change', onChange);
           input.removeEventListener('cancel', onCancel);
           try {
@@ -673,6 +693,9 @@ export function createBrowserDesktopBridge(
 
         input.addEventListener('change', onChange, { once: true });
         input.addEventListener('cancel', onCancel, { once: true });
+        if (!supportsCancelEvent && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          window.addEventListener('focus', onWindowFocus);
+        }
 
         try {
           input.click();
@@ -779,59 +802,24 @@ export function createBrowserDesktopBridge(
         'sketchdraw',
       );
 
-      let objectUrl: string | null = null;
-      let anchor: BrowserAnchorLike | null = null;
-      let revokeScheduled = false;
-
-      try {
-        const blob = new Blob([request.text], {
-          type: getMimeTypeForFormat('sketchdraw'),
-        });
-        objectUrl = dom.createObjectUrl(blob);
-        anchor = dom.createDownloadAnchor();
-        anchor.href = objectUrl;
-        anchor.download = safeFileName;
-        anchor.rel = 'noopener';
-        anchor.click();
-
-        const urlToRevoke = objectUrl;
-        dom.scheduleRevoke(() => {
-          try {
-            dom.revokeObjectUrl(urlToRevoke);
-          } catch {
-            // Ignore revoke errors
-          }
-        }, revokeDelayMs);
-        revokeScheduled = true;
-
-        // Browser mode never claims direct disk persistence ('saved');
-        // it always reports 'download-initiated'.
-        return {
-          status: 'download-initiated',
-          name: safeFileName,
-        };
-      } catch {
-        if (objectUrl !== null && !revokeScheduled) {
-          try {
-            dom.revokeObjectUrl(objectUrl);
-          } catch {
-            // Ignore cleanup errors
-          }
-        }
+      const download = triggerBlobDownload(
+        request.text,
+        safeFileName,
+        getMimeTypeForFormat('sketchdraw'),
+      );
+      if (!download.ok) {
         return {
           status: 'error',
           code: 'DOWNLOAD_FAILED',
           message: 'Failed to initiate browser download.',
         };
-      } finally {
-        if (anchor) {
-          try {
-            anchor.remove();
-          } catch {
-            // Ignore removal errors
-          }
-        }
       }
+      // Browser mode never claims direct disk persistence ('saved');
+      // it always reports 'download-initiated'.
+      return {
+        status: 'download-initiated',
+        name: safeFileName,
+      };
     },
 
     async exportFile(

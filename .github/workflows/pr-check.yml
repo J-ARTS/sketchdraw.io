@@ -1,0 +1,67 @@
+name: PR & Push Fast Check
+
+# Fast Linux-only feedback loop on pull requests and pushes to main/develop without running the full 3-OS
+# browser/Electron matrix (which remains gated on releases and manual starts in ci.yml per #304).
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.16.0'
+  PYTHON_VERSION: '3.12'
+
+jobs:
+  fast-check:
+    name: Typecheck, Unit Tests & Build (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Verify Graphify links & Python tests
+        run: |
+          python3 tools/graphify-links.py --check
+          python3 -m unittest discover -s tools/tests -v
+
+      - name: Install pinned dependencies
+        run: npm ci
+
+      - name: Typecheck application and contracts
+        run: npm run typecheck
+
+      - name: Run Node build-lifecycle and release unit tests
+        run: node --test tests/unit/*.test.mjs
+
+      - name: Run Vitest unit tests
+        run: npm run test:unit
+
+      - name: Verify design-system manifest
+        run: npm run design-system:check
+
+      - name: Build renderer, Electron, and MCP bundles
+        run: npm run build

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { validateExternalHttpUrl } from './ipc-contract';
 
 export const APP_SCHEME = 'app';
 export const APP_HOST = 'sketchdraw';
@@ -107,7 +108,7 @@ export function buildContentSecurityPolicy(mode: 'dev' | 'bundled'): string {
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "worker-src 'self' blob:",
-    "frame-src https: http:",
+    "frame-src https:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'none'",
@@ -515,40 +516,82 @@ export async function serveAppProtocolRequest(
   }
 }
 
-export function validateExternalUrl(rawUrl: unknown): URL {
-  if (typeof rawUrl !== 'string') {
-    throw new Error('External URL must be a string.');
-  }
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
 
-  const trimmed = rawUrl.trim();
-  if (
-    trimmed.length === 0 ||
-    trimmed.length > 2048 ||
-    CONTROL_CHAR_PATTERN.test(trimmed)
-  ) {
-    throw new Error('External URL is empty, too long, or contains control characters.');
+function parseIpv4Octets(host: string): [number, number, number, number] | null {
+  const parts = host.split('.');
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const value = Number(part);
+    if (value < 0 || value > 255) return null;
+    octets.push(value);
   }
+  return octets as [number, number, number, number];
+}
 
-  let parsed: URL;
+function isRestrictedIpv4(octets: readonly [number, number, number, number]): boolean {
+  const [a, b] = octets;
+  if (a === 0 || a === 10 || a === 127) return true; // unspecified, RFC1918, loopback
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+  if (a === 192 && b === 168) return true; // RFC1918
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT (RFC6598)
+  return false;
+}
+
+function isRestrictedHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (LOOPBACK_HOSTS.has(host) || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return true;
+  }
+  const v4 = parseIpv4Octets(host);
+  if (v4) return isRestrictedIpv4(v4);
+  if (host.startsWith('[') && host.endsWith(']')) {
+    const inner = host.slice(1, -1);
+    if (inner === '::' || inner === '::1') return true;
+    // IPv4-mapped IPv6 in hex form (e.g. ::ffff:7f00:1) or dotted form (::ffff:127.0.0.1)
+    const mappedDotted = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(inner);
+    if (mappedDotted) {
+      const mapped = parseIpv4Octets(mappedDotted[1]!);
+      return mapped ? isRestrictedIpv4(mapped) : true;
+    }
+    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(inner);
+    if (mappedHex) {
+      const hi = Number.parseInt(mappedHex[1]!, 16);
+      const lo = Number.parseInt(mappedHex[2]!, 16);
+      return isRestrictedIpv4([(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff]);
+    }
+    // Unique local (fc00::/7) and link-local (fe80::/10)
+    const firstGroup = inner.split(':')[0] ?? '';
+    if (firstGroup.length >= 2) {
+      const prefix = Number.parseInt(firstGroup.padStart(4, '0').slice(0, 2), 16);
+      if ((prefix & 0xfe) === 0xfc) return true;
+      const prefix10 = Number.parseInt(firstGroup.padStart(4, '0').slice(0, 3), 16);
+      if ((prefix10 & 0xffc) === 0xfe8) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Guards subframe navigations/redirects (e.g. `web-embed` iframes) so an embedded page can never
+ * redirect onto the trusted app origin or probe loopback/private/link-local services.
+ */
+export function isAllowedSubframeNavigationUrl(rawUrl: string, allowedOrigin: string): boolean {
   try {
-    parsed = new URL(trimmed);
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username !== '' || parsed.password !== '') return false;
+    if (allowedOrigin && parsed.origin === allowedOrigin) return false;
+    if (isRestrictedHost(parsed.hostname)) return false;
+    return true;
   } catch {
-    throw new Error('External URL is not a valid absolute URL.');
+    return false;
   }
+}
 
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error(
-      `Unsupported external URL protocol "${parsed.protocol}". Only http: and https: are allowed.`,
-    );
-  }
-
-  if (!parsed.hostname || parsed.hostname.trim().length === 0) {
-    throw new Error('External URL must include a valid hostname.');
-  }
-
-  if (parsed.username !== '' || parsed.password !== '') {
-    throw new Error('External URL must not include embedded credentials.');
-  }
-
-  return parsed;
+export function validateExternalUrl(rawUrl: unknown): URL {
+  return validateExternalHttpUrl(rawUrl);
 }

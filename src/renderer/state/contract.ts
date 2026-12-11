@@ -574,8 +574,6 @@ export interface WhiteboardStore {
   setPluginInstalled(id: PluginId, installed: boolean): Promise<boolean>;
   configureGitPlugin(input: ConfigureGitPluginInput): Promise<boolean>;
   configureAtlassianPlugin(input: ConfigureAtlassianPluginInput): Promise<boolean>;
-  /** The stored token of a plugin, for the settings that show it; empty when there is none or it cannot be read. */
-  revealPluginCredential(plugin: PluginId): Promise<string>;
   /** Tests the connection of the Jira or the Confluence plugin; without a name both are tested. */
   testAtlassianPlugin(plugin?: 'jira' | 'confluence'): Promise<boolean>;
   configureAzureDevOpsPlugin(input: ConfigureAzureDevOpsPluginInput): Promise<boolean>;

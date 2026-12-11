@@ -103,14 +103,16 @@ export function syncConnectorEndpoints(
   ) {
     return connector;
   }
-  // Narrowed by the guard above; reassigning `connector` below would otherwise drop the narrowing.
-  const basePoints: Point[] = connector.points;
-
+  const points = connector.points;
   // An arrow that would run across a shape docks at another side of its shapes when that gives a free route.
   const rebound = reanchoredEnds(connector, elementMap);
   if (rebound) connector = { ...connector, from: rebound.from, to: rebound.to };
+  // When re-anchored onto a new side, discard stale intermediate bends so the connector uses the fresh free route.
+  const basePoints: Point[] = rebound && points.length > 2
+    ? [points[0]!, points.at(-1)!]
+    : points;
 
-  let updatedPoints: Point[] | undefined;
+  let updatedPoints: Point[] | undefined = rebound && points.length > 2 ? basePoints.map(clonePoint) : undefined;
 
   if (connector.from) {
     const fromTarget = elementMap.get(connector.from.elementId);
@@ -399,7 +401,11 @@ export function cloneCommentThread(thread: CommentThread): CommentThread {
 }
 
 export function cloneTask(task: SketchTask): SketchTask {
-  return { ...task, rank: normalizeZero(task.rank) };
+  return {
+    ...task,
+    rank: normalizeZero(task.rank),
+    ...(task.external ? { external: { ...task.external } } : {}),
+  };
 }
 
 export function clonePage(page: SketchPage): SketchPage {
@@ -436,13 +442,83 @@ export function cloneDocument(doc: SketchDocument): SketchDocument {
 export function areCommentThreadsEqual(a: readonly CommentThread[], b: readonly CommentThread[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
-  return JSON.stringify(a) === JSON.stringify(b);
+  for (let i = 0; i < a.length; i += 1) {
+    const ta = a[i]!;
+    const tb = b[i]!;
+    if (
+      ta.id !== tb.id ||
+      ta.target.pageId !== tb.target.pageId ||
+      ta.target.elementId !== tb.target.elementId ||
+      ta.target.tableCellId !== tb.target.tableCellId ||
+      ta.target.anchor.x !== tb.target.anchor.x ||
+      ta.target.anchor.y !== tb.target.anchor.y ||
+      ta.target.fallback.x !== tb.target.fallback.x ||
+      ta.target.fallback.y !== tb.target.fallback.y ||
+      ta.resolved !== tb.resolved ||
+      ta.createdAt !== tb.createdAt ||
+      ta.updatedAt !== tb.updatedAt ||
+      ta.messages.length !== tb.messages.length
+    ) {
+      return false;
+    }
+    for (let j = 0; j < ta.messages.length; j += 1) {
+      const ma = ta.messages[j]!;
+      const mb = tb.messages[j]!;
+      if (
+        ma.id !== mb.id ||
+        ma.authorId !== mb.authorId ||
+        ma.authorName !== mb.authorName ||
+        ma.body !== mb.body ||
+        ma.createdAt !== mb.createdAt ||
+        ma.editedAt !== mb.editedAt
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 export function areTasksEqual(a: readonly SketchTask[], b: readonly SketchTask[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
-  return JSON.stringify(a) === JSON.stringify(b);
+  for (let i = 0; i < a.length; i += 1) {
+    const ta = a[i]!;
+    const tb = b[i]!;
+    if (
+      ta.id !== tb.id ||
+      ta.sourceThreadId !== tb.sourceThreadId ||
+      ta.sourceElementId !== tb.sourceElementId ||
+      ta.title !== tb.title ||
+      ta.description !== tb.description ||
+      ta.status !== tb.status ||
+      ta.rank !== tb.rank ||
+      ta.type !== tb.type ||
+      ta.assignee !== tb.assignee ||
+      ta.dueDate !== tb.dueDate ||
+      ta.createdAt !== tb.createdAt ||
+      ta.updatedAt !== tb.updatedAt
+    ) {
+      return false;
+    }
+    const ea = ta.external;
+    const eb = tb.external;
+    if (ea !== eb) {
+      if (
+        !ea ||
+        !eb ||
+        ea.provider !== eb.provider ||
+        ea.remoteId !== eb.remoteId ||
+        ea.key !== eb.key ||
+        ea.url !== eb.url ||
+        ea.remoteStatus !== eb.remoteStatus ||
+        ea.updatedAt !== eb.updatedAt
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 export function arePointsEqual(a: readonly Point[] | undefined, b: readonly Point[] | undefined): boolean {

@@ -37,7 +37,25 @@ export function attachIndexedDbPersistence(
     live = new IndexeddbPersistence(name, cache);
     await live.whenSynced;
     if (destroyed) return;
-    // Every change from here on, and the state the controller already has, goes into the copy only.
+    // Clear stale persisted records inside the existing 'updates' object store without calling
+    // clearData()/deleteDatabase(), which would fire a `versionchange` event and close sibling tabs.
+    const db = (live as unknown as { db?: IDBDatabase | null }).db;
+    if (db) {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('updates', 'readwrite');
+        tx.objectStore('updates').clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('PERSISTENCE_CLEAR_FAILED'));
+        tx.onabort = () => reject(tx.error ?? new Error('PERSISTENCE_CLEAR_ABORTED'));
+      });
+      if (destroyed) return;
+    }
+    cache.destroy();
+    cache = new Y.Doc({ gc: false });
+    live.destroy().catch(() => undefined);
+    live = new IndexeddbPersistence(name, cache);
+    await live.whenSynced;
+    if (destroyed) return;
     Y.applyUpdateV2(cache, Y.encodeStateAsUpdateV2(controller.ydoc));
     controller.ydoc.on('updateV2', follow);
     controller.reportPersistence({ cacheKey, state: 'ready' });

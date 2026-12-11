@@ -1,12 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const isElectronOnly = process.argv.some((arg) => arg === '--project=electron');
+const projectArgIndex = process.argv.indexOf('--project');
+const isElectronOnly =
+  process.argv.some((arg) => arg === '--project=electron') ||
+  (projectArgIndex >= 0 && process.argv[projectArgIndex + 1] === 'electron');
+const isUiOnly =
+  process.argv.some((arg) => arg === '--project=ui') ||
+  (projectArgIndex >= 0 && process.argv[projectArgIndex + 1] === 'ui');
 
 export default defineConfig({
-  fullyParallel: false,
+  fullyParallel: isUiOnly,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  workers: 1,
+  workers: isUiOnly ? undefined : 1,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     trace: 'retain-on-failure',

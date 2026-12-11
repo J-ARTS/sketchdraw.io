@@ -7,6 +7,17 @@ export { RelayRoom };
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
+function isAllowedOrigin(request, env) {
+  const configured = typeof env?.ALLOWED_ORIGINS === 'string'
+    ? env.ALLOWED_ORIGINS.split(',').map((entry) => entry.trim()).filter(Boolean)
+    : [];
+  if (configured.length === 0) return true;
+  const origin = request.headers.get('origin');
+  // Native Electron desktop hosts/guests connect without a browser Origin header unless REQUIRE_ORIGIN=true.
+  if (!origin) return env?.REQUIRE_ORIGIN !== 'true';
+  return configured.includes(origin);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -15,6 +26,7 @@ export default {
     }
     const topic = ROOM_PATH.exec(url.pathname)?.[1];
     if (!topic) return new Response(null, { status: 404, headers: NO_STORE });
+    if (!isAllowedOrigin(request, env)) return new Response(null, { status: 403, headers: NO_STORE });
     if ((request.headers.get('upgrade') ?? '').toLowerCase() !== 'websocket') return new Response(null, { status: 426, headers: { ...NO_STORE, upgrade: 'websocket' } });
     const offered = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map(value => value.trim());
     if (!offered.includes(SUBPROTOCOL)) return new Response(null, { status: 400, headers: NO_STORE });

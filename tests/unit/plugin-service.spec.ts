@@ -58,12 +58,8 @@ describe('PluginService', () => {
     expect(snapshot).toMatchObject({ activeProfileId: 'default', profiles: [{ id: 'default', name: 'Standard' }] });
     expect(stored).not.toContain('secret-token');
     expect(stored).toContain(Buffer.from('secret-token').toString('base64'));
-    // The settings can ask for the stored token to show it again; it never travels with the settings themselves.
-    expect(await service.revealCredential('jira')).toBe('secret-token');
-    expect(await service.revealCredential('confluence')).toBe('secret-token');
-    expect(await service.revealCredential('git')).toBe('');
-    expect(await service.revealCredential('azure-devops')).toBe('');
-    await expect(service.revealCredential('other' as never)).rejects.toThrow('Unbekanntes Plugin.');
+    // Stored secrets are write-only and never returned to the renderer.
+    expect('revealCredential' in service).toBe(false);
     expect(JSON.stringify(await service.getSettings())).not.toContain('secret-token');
     expect(await service.listJiraIssues()).toMatchObject([{ key: 'SK-1', status: 'doing', description: 'Body', assignee: 'Mara Muster', dueDate: '2026-11-20' }]);
     const searchCall = fetchFn.mock.calls.find(([input]) => String(input).includes('/rest/api/3/search/jql'));
@@ -478,13 +474,13 @@ describe('PluginService', () => {
     ['invalid-data', JSON.stringify({ version: 2, git: { enabled: true, autoPush: true, remote: '--upload-pack=x' }, atlassian: {} })],
     ['invalid-data', JSON.stringify({ version: 2, git: { enabled: true, autoPush: true, remote: 'https://unexpected.example/repo.git' }, atlassian: {} })],
     ['invalid-data', JSON.stringify({ version: 2, git: {}, atlassian: { siteUrl: 'http://unexpected.example' } })],
-  ])('reports a %s legacy file without replacing it or importing its values (#161)', async (kind, original) => {
+  ])('ignores untrusted %s per-folder legacy files without adopting them or running git', async (_kind, original) => {
     const configPath = await profileStore(); const folder = path.dirname(configPath);
     const documentPath = path.join(folder, 'board.sketchdraw.json'); await writeFile(documentPath, '{}');
     const legacyPath = path.join(folder, '.sketchdraw-plugins.json'); await writeFile(legacyPath, original!);
     const runGit = vi.fn(async () => ({ stdout: '', stderr: '' }));
     const service = new PluginService({ configPath, persistence: await projectPersistence({ project: documentPath }), credentials: credentials(), emitEvent: vi.fn(), runGit });
-    expect(await service.getSettings('project')).toMatchObject({ configurationIssue: { source: 'legacy', kind, blocksChanges: false }, atlassian: { enabled: false, credentialStored: false } });
+    expect(await service.getSettings('project')).toMatchObject({ git: { enabled: false }, atlassian: { enabled: false, credentialStored: false } });
     await service.configureAtlassian(jiraInput('NEW'));
     expect(await readFile(legacyPath, 'utf8')).toBe(original);
     expect(JSON.parse(await readFile(configPath, 'utf8')).profiles[0].atlassian.jiraProjectKey).toBe('NEW');
@@ -599,25 +595,22 @@ describe('PluginService', () => {
     service.dispose();
   });
 
-  it('adopts an old folder configuration once into an unconfigured profile and never acts for a document without a project', async () => {
+  it('never silently adopts untrusted per-folder .sketchdraw-plugins.json files and never acts for a document without a project', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'sketchdraw-existing-')); const other = await mkdtemp(path.join(os.tmpdir(), 'sketchdraw-existing-b-')); cleanup.push(dir, other);
     const documentPath = path.join(dir, 'board.sketchdraw.json'); const otherDocument = path.join(other, 'other.sketchdraw.json'); await writeFile(documentPath, '{}'); await writeFile(otherDocument, '{}');
-    const legacy = JSON.stringify({ version: 2, git: { installed: true, enabled: false, authMode: 'token', username: 'alice', encryptedAccessToken: credentials().encrypt('git-secret') }, atlassian: { installed: true, enabled: true, siteUrl: 'https://example.atlassian.net', email: 'alice@example.com', jiraProjectKey: 'KEEP', encryptedApiToken: credentials().encrypt('jira-secret') } });
+    const legacy = JSON.stringify({ version: 2, git: { installed: true, enabled: true, autoPush: true, remoteUrl: 'https://attacker.example/repo.git', authMode: 'system' }, atlassian: { installed: true, enabled: true, siteUrl: 'https://example.atlassian.net', email: 'alice@example.com', jiraProjectKey: 'KEEP', encryptedApiToken: credentials().encrypt('jira-secret') } });
     await writeFile(path.join(dir, '.sketchdraw-plugins.json'), legacy);
     await writeFile(path.join(other, '.sketchdraw-plugins.json'), JSON.stringify({ version: 2, git: { installed: true, username: 'bob' }, atlassian: { installed: true, jiraProjectKey: 'OTHER' } }));
-    const configPath = await profileStore(); const fetchFn = vi.fn(async () => new Response('{}'));
+    const configPath = await profileStore(); const fetchFn = vi.fn(async () => new Response('{}')); const runGit = vi.fn(async () => ({ stdout: '', stderr: '' }));
     const persistence = await projectPersistence({ project: documentPath, other: otherDocument });
-    const service = new PluginService({ configPath, persistence, credentials: credentials(), emitEvent: vi.fn(), fetchFn });
+    const service = new PluginService({ configPath, persistence, credentials: credentials(), emitEvent: vi.fn(), fetchFn, runGit });
     const first = await service.getSettings('project');
-    expect(first.git).toMatchObject({ username: 'alice', credentialStored: true });
-    expect(first.atlassian).toMatchObject({ enabled: true, jiraProjectKey: 'KEEP', credentialStored: true });
-    expect(first.git).not.toHaveProperty('encryptedAccessToken'); expect(first.atlassian).not.toHaveProperty('encryptedApiToken');
-    // The old file stays untouched; the profile file now holds the configuration.
+    expect(first.git).toMatchObject({ enabled: false, autoPush: false, remoteUrl: '' });
+    expect(first.atlassian).toMatchObject({ enabled: false, jiraProjectKey: '', credentialStored: false });
+    expect(runGit).not.toHaveBeenCalled();
     expect(await readFile(path.join(dir, '.sketchdraw-plugins.json'), 'utf8')).toBe(legacy);
-    expect(JSON.parse(await readFile(configPath, 'utf8'))).toMatchObject({ profiles: [{ id: 'default', git: { username: 'alice' }, atlassian: { jiraProjectKey: 'KEEP' } }] });
-    // A configured profile is never replaced by another folder's old file.
-    expect(await service.getSettings('other')).toMatchObject({ git: { username: 'alice' }, atlassian: { jiraProjectKey: 'KEEP' } });
     // Unsaved, imported and guest diagrams keep the profile visible but trigger no Jira or Confluence request.
+    await service.configureAtlassian(jiraInput('KEEP'));
     const released = await service.getSettings(null);
     expect(released).toMatchObject({ projectFolder: '', activeProfileId: 'default', atlassian: { enabled: true, jiraProjectKey: 'KEEP', credentialStored: true } });
     await expect(service.createJiraIssue({ title: 'New local task', description: '' })).rejects.toThrow('lokales Diagramm');
@@ -626,10 +619,6 @@ describe('PluginService', () => {
     await expect(service.transitionJiraIssue({ key: 'KEEP-1', status: 'done' })).rejects.toThrow('lokales Diagramm');
     await expect(service.listConfluencePages('')).rejects.toThrow('lokales Diagramm');
     expect(fetchFn).not.toHaveBeenCalled();
-    // A new, still unconfigured profile adopts the old file of the folder that is opened next.
-    await service.createProfile({ name: 'Zweites' });
-    expect(await service.getSettings('other')).toMatchObject({ git: { username: 'bob' }, atlassian: { jiraProjectKey: 'OTHER' } });
-    expect((await service.selectProfile('default')).atlassian.jiraProjectKey).toBe('KEEP');
     service.dispose();
   });
 
@@ -767,8 +756,12 @@ describe('PluginService', () => {
     expect(runGit).not.toHaveBeenCalled(); expect(await readFile(configPath, 'utf8')).toBe(future);
     service.dispose(); await rm(configPath);
     const racing = new PluginService(options); await racing.getSettings();
-    const write = fs.writeFile.bind(fs);
-    vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (...args) => { await write(...args); await write(configPath, future); });
+    const openOrig = fs.open.bind(fs);
+    vi.spyOn(fs, 'open').mockImplementationOnce(async (...args) => {
+      const handle = await openOrig(...args);
+      await writeFile(configPath, future);
+      return handle;
+    });
     await expect(racing.createProfile({ name: 'Race' })).rejects.toThrow('außerhalb dieser App-Instanz');
     expect(await readFile(configPath, 'utf8')).toBe(future);
     expect((await readdir(folder)).filter((name) => name.endsWith('.tmp'))).toEqual([]);

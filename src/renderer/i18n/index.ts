@@ -58,15 +58,43 @@ function messagePatterns(): Array<{ regex: RegExp; names: string[]; german: stri
  * may already contain its parameters. Exact texts are looked up directly; texts with parameters are matched
  * against the `{name}` templates in en.ts. Unknown text is returned unchanged.
  */
-export function tm(message: string): string {
-  if (locale.value === 'de' || message === '') return message;
+const MAX_TM_CACHE_ENTRIES = 512;
+const MAX_TM_RECURSION_DEPTH = 4;
+const tmCache = new Map<string, string>();
+
+function tmInternal(message: string, depth: number): string {
+  const activeLocale = locale.value;
+  if (activeLocale === 'de' || message === '') return message;
   const exact = translated(message, message);
   if (exact !== undefined) return exact;
+  if (depth >= MAX_TM_RECURSION_DEPTH) return message;
+
+  const cacheKey = `${activeLocale}\u0000${message}`;
+  const cached = tmCache.get(cacheKey);
+  if (cached !== undefined) {
+    tmCache.delete(cacheKey);
+    tmCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  let resolved = message;
   for (const { regex, names, german } of messagePatterns()) {
     const match = regex.exec(message);
-    if (match) return t(german, Object.fromEntries(names.map((name, index) => [name, tm(match[index + 1] ?? '')])));
+    if (match) {
+      resolved = t(german, Object.fromEntries(names.map((name, index) => [name, tmInternal(match[index + 1] ?? '', depth + 1)])));
+      break;
+    }
   }
-  return message;
+  if (tmCache.size >= MAX_TM_CACHE_ENTRIES) {
+    const oldest = tmCache.keys().next().value;
+    if (oldest !== undefined) tmCache.delete(oldest);
+  }
+  tmCache.set(cacheKey, resolved);
+  return resolved;
+}
+
+export function tm(message: string): string {
+  return tmInternal(message, 0);
 }
 
 /** Plural by count with German source texts: `tn(n, '{count} Seite', '{count} Seiten')`; `{count}` is filled in. */

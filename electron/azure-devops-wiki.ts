@@ -1,4 +1,5 @@
 import { AzureDevOpsHttpError, type AzureDevOpsConnection } from './azure-devops';
+import { combineAbortSignal, DEFAULT_PLUGIN_REQUEST_TIMEOUT_MS, readBoundedResponseText } from './plugin-http';
 
 /**
  * The wiki of Azure DevOps (#284): find pages and show one page of a diagram as an image on a wiki page, as the
@@ -36,7 +37,7 @@ interface WikiResponse { status: number; json: unknown; etag: string | null }
 async function wikiRequest(connection: AzureDevOpsConnection, pathname: string, init: { method?: string; json?: unknown; octets?: string; ifMatch?: string; allow?: readonly number[] } = {}): Promise<WikiResponse> {
   const separator = pathname.includes('?') ? '&' : '?';
   const response = await connection.fetchFn(`${connection.baseUrl}/${encodeURIComponent(connection.project)}/_apis/wiki${pathname}${separator}api-version=${encodeURIComponent(connection.apiVersion)}`, {
-    method: init.method ?? 'GET', redirect: 'error', ...(connection.signal ? { signal: connection.signal } : {}),
+    method: init.method ?? 'GET', redirect: 'error', signal: combineAbortSignal(DEFAULT_PLUGIN_REQUEST_TIMEOUT_MS, connection.signal),
     headers: {
       Accept: 'application/json',
       ...(init.json !== undefined ? { 'Content-Type': 'application/json' } : init.octets !== undefined ? { 'Content-Type': 'application/octet-stream' } : {}),
@@ -45,8 +46,7 @@ async function wikiRequest(connection: AzureDevOpsConnection, pathname: string, 
     },
     ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : init.octets !== undefined ? { body: init.octets } : {}),
   });
-  const raw = await response.text();
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) throw new Error('Die Antwort von Azure DevOps ist zu groß.');
+  const raw = await readBoundedResponseText(response, MAX_BODY_BYTES, 'Die Antwort von Azure DevOps ist zu groß.');
   const json = /^\s*[[{]/.test(raw);
   let parsed: unknown = {};
   if (json) { try { parsed = JSON.parse(raw); } catch { parsed = {}; } }

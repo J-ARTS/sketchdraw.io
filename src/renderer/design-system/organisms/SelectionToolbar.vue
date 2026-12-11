@@ -182,6 +182,7 @@ const popoverAt = ref({ left: 0, top: 0, maxHeight: 0 });
 
 function setTrigger(segment: Segment, element: unknown): void {
   if (element instanceof HTMLButtonElement) triggers.value[segment] = element;
+  else delete triggers.value[segment];
 }
 
 async function toggle(segment: Segment): Promise<void> {

@@ -474,7 +474,12 @@ function applyCommandInternal(
         }
       }
 
-      // Synchronize bound connector endpoints when connector or target geometry changed
+      // Synchronize bound connector endpoints only when relevant on affected pages
+      const changedPageIds = new Set<string>();
+      for (const changedId of geometryChangedIds) {
+        const changedEl = existingById.get(changedId);
+        if (changedEl) changedPageIds.add(changedEl.pageId);
+      }
       for (const [id, el] of existingById.entries()) {
         if (el.kind !== 'connector') continue;
         const fromChanged =
@@ -485,14 +490,14 @@ function applyCommandInternal(
           isPlainRecord(el.to) &&
           typeof el.to.elementId === 'string' &&
           geometryChangedIds.has(el.to.elementId);
-        // An arrow between two shapes also follows any other shape that moves, so it never runs across one (#328).
+        // An arrow between two shapes also follows any other shape that moves on the same page, so it never runs across one (#328).
         const boundBothEnds = isPlainRecord(el.from) && isPlainRecord(el.to);
         if (
           directlyPatchedIds.has(id) ||
           geometryChangedIds.has(id) ||
           fromChanged ||
           toChanged ||
-          (boundBothEnds && geometryChangedIds.size > 0)
+          (boundBothEnds && changedPageIds.has(el.pageId))
         ) {
           // A right-angled arrow follows a shape that moves with a fresh route from its ends (unless the user shaped
           // the route by hand); it does not keep the bends of the old place.

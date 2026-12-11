@@ -68,10 +68,11 @@ describe('Electron security, protocol handler, IPC sender verification, and clos
     }
   });
 
-  it('allows sandboxed HTTP(S) frames while applying app CSP headers only to trusted renderer resources', () => {
+  it('allows only HTTPS sandboxed frames while applying app CSP headers only to trusted renderer resources', () => {
     const bundled = resolveRendererTarget({ isPackaged: true, env: {} });
     const dev = resolveRendererTarget({ isPackaged: false, env: { SKETCHDRAW_DEV_SERVER_URL: DEV_SERVER_ENTRY_URL } });
-    expect(buildContentSecurityPolicy('bundled')).toContain('frame-src https: http:');
+    expect(buildContentSecurityPolicy('bundled')).toContain('frame-src https:;');
+    expect(buildContentSecurityPolicy('bundled')).not.toContain('frame-src https: http:');
     expect(buildContentSecurityPolicy('bundled')).toContain("object-src 'none'");
     expect(isTrustedRendererResourceUrl('app://sketchdraw/assets/app.js', bundled)).toBe(true);
     expect(isTrustedRendererResourceUrl('https://example.com/embed', bundled)).toBe(false);

@@ -1,7 +1,7 @@
 <!-- @component The editing layer over a selected table: cell selection, typing and keyboard navigation. -->
 <script setup lang="ts">
 import { t } from '@/renderer/i18n';
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useWhiteboard } from '@/renderer/design-system/composables/use-whiteboard';
 import { docToScreen } from '@/renderer/lib/viewport';
 import { fontFamilyCss } from '@/renderer/lib/constants';
@@ -55,6 +55,12 @@ const selectedIds = computed(() => { const selection = s.tableSelection; return 
 let rangeAnchor: { cellId: string; rowIndex: number; columnIndex: number } | null = null;
 let dragging = false;
 let dragged = false;
+watch(() => element.value?.id, () => {
+  editingId.value = null;
+  draft.value = '';
+  preview.value = null;
+  rangeAnchor = null;
+});
 function selectCell(cellId: string, rowIndex: number, columnIndex: number, extend = false): void {
   if (!element.value || !table.value) return;
   if (s.tool === 'comment') { store.startComment(element.value.id, cellId); return; }

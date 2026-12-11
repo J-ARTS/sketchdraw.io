@@ -214,7 +214,8 @@ export class GitWorkbench {
   /** A file git does not know yet has no diff; its content is shown as added lines. */
   private async untracked(file: string): Promise<GitFileDiff> {
     const absolute = path.resolve(this.root, file);
-    if (path.relative(this.root, absolute).startsWith('..')) throw new Error('Datei ist ungültig.');
+    const relative = path.relative(this.root, absolute);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Datei ist ungültig.');
     const stat = await fs.lstat(absolute);
     if (!stat.isFile()) return { path: file, binary: true, truncated: false, lines: [] };
     const handle = await fs.open(absolute, 'r');

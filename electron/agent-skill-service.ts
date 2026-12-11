@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { AgentSkillClient, AgentSkillClientId, AgentSkillClientState, AgentSkillStatus } from '../src/domain/agent-skill';
+import { atomicWriteFile } from './atomic-write';
 
 /**
  * Puts the skill the app ships into the skill folders of Claude Code, Codex, Antigravity, OpenCode and Hermes and keeps
@@ -93,7 +94,10 @@ export async function fingerprint(root: string): Promise<string | null> {
   if (!files) return null;
   const hash = createHash('sha256');
   for (const name of files) {
-    const contents = await fs.readFile(path.join(root, ...name.split('/')));
+    const filePath = path.join(root, ...name.split('/'));
+    const stat = await fs.lstat(filePath);
+    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null;
+    const contents = await fs.readFile(filePath);
     if (contents.byteLength > MAX_FILE_BYTES) return null;
     hash.update(`${name}\0${contents.byteLength}\0`).update(contents);
   }
@@ -132,10 +136,7 @@ export class AgentSkillService {
 
   private async save(state: StoredState): Promise<void> {
     this.state = state;
-    await fs.mkdir(path.dirname(this.options.statePath), { recursive: true });
-    const temporary = `${this.options.statePath}.${randomBytes(6).toString('hex')}.tmp`;
-    await fs.writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
-    await fs.rename(temporary, this.options.statePath);
+    await atomicWriteFile(this.options.statePath, `${JSON.stringify(state, null, 2)}\n`);
   }
 
   private target(client: ClientSpec): { home: string; skills: string; folder: string; shown: string } {
@@ -177,16 +178,33 @@ export class AgentSkillService {
     const target = this.target(client);
     await fs.mkdir(target.skills, { recursive: true });
     const staging = path.join(target.skills, `.${AGENT_SKILL_FOLDER}.${randomBytes(6).toString('hex')}.tmp`);
+    const backup = path.join(target.skills, `.${AGENT_SKILL_FOLDER}.${randomBytes(6).toString('hex')}.bak`);
+    let backedUp = false;
     try {
       for (const name of files) {
         const to = path.join(staging, ...name.split('/'));
         await fs.mkdir(path.dirname(to), { recursive: true });
         await fs.copyFile(path.join(this.options.sourceDir, ...name.split('/')), to);
       }
-      // A link is removed as a link; what it points to is never touched.
-      if (await kind(target.folder) === 'directory') await fs.rm(target.folder, { recursive: true, force: true });
-      else await fs.rm(target.folder, { force: true });
+      // Move an existing folder aside instead of deleting it first, so a failed rename restores it safely.
+      const existing = await kind(target.folder);
+      if (existing === 'directory') {
+        await fs.rename(target.folder, backup);
+        backedUp = true;
+      } else if (existing === 'other') {
+        // A link is removed as a link; what it points to is never touched.
+        await fs.rm(target.folder, { force: true });
+      }
       await fs.rename(staging, target.folder);
+      if (backedUp) {
+        backedUp = false;
+        await fs.rm(backup, { recursive: true, force: true }).catch(() => undefined);
+      }
+    } catch (error) {
+      if (backedUp) {
+        await fs.rename(backup, target.folder).catch(() => undefined);
+      }
+      throw error;
     } finally {
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
     }

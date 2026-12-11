@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useWhiteboard } from '@/renderer/design-system/composables/use-whiteboard';
 import { SHORTCUTS, formatCombo } from '@/renderer/lib/shortcuts';
 import { isMacPlatform } from '@/renderer/design-system/composables/platform';
+import { wrapTabFocus } from '@/renderer/lib/focus';
 import AppIcon from '@/renderer/design-system/atoms/AppIcon.vue';
 const store = useWhiteboard(); const dialog = ref<HTMLDialogElement>(); let previous: HTMLElement | null = null;
 const isMac = isMacPlatform();
@@ -19,7 +20,7 @@ onBeforeUnmount(() => dialog.value?.close());
 </script>
 
 <template>
-  <dialog ref="dialog" class="app-dialog sd-panel" aria-labelledby="dialog-title" @cancel.prevent="!busy && store.closeDialog()">
+  <dialog ref="dialog" class="app-dialog sd-panel" aria-labelledby="dialog-title" @cancel.prevent="!busy && store.closeDialog()" @keydown.stop="dialog && wrapTabFocus($event, dialog)">
     <template v-if="store.state.dialog?.kind === 'help'">
       <div class="dialog-heading"><h2 id="dialog-title" class="sd-panel-title">{{ t('Schneller mit der Tastatur') }}</h2><button class="sd-icon-btn sd-panel-close" :aria-label="t('Hilfe schließen')" @click="store.closeDialog()"><AppIcon name="close" /></button></div>
       <p class="intro">{{ t('Kürzel für die Zeichenfläche. In Textfeldern bleiben die gewohnten Textbefehle erhalten.') }}</p>

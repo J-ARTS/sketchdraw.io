@@ -126,13 +126,20 @@ function syncRankMap(parent: Y.Map<unknown>, key: string, ids: readonly string[]
   });
 }
 
+function compareCodePoints(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function orderedIds(entities: Y.Map<unknown>, ranksValue: unknown, path: string): string[] {
   const ranks = asMap(ranksValue, `${path}.order`);
-  return Array.from(entities.keys()).sort((left, right) => {
-    const leftRank = ranks.get(left);
-    const rightRank = ranks.get(right);
-    if (typeof leftRank !== 'string' || typeof rightRank !== 'string') throw new Error(`CRDT_SCHEMA_INVALID:${path}.order`);
-    return leftRank.localeCompare(rightRank) || left.localeCompare(right);
+  const keys = Array.from(entities.keys());
+  for (const key of keys) {
+    if (typeof ranks.get(key) !== 'string') throw new Error(`CRDT_SCHEMA_INVALID:${path}.order`);
+  }
+  return keys.sort((left, right) => {
+    const leftRank = ranks.get(left) as string;
+    const rightRank = ranks.get(right) as string;
+    return compareCodePoints(leftRank, rightRank) || compareCodePoints(left, right);
   });
 }
 
@@ -572,8 +579,19 @@ function repairConcurrentReferences(document: SketchDocument): void {
       const parent = elements.get(element.parentId);
       if (!parent || parent.kind !== 'container') delete element.parentId;
     }
-    if (element.assetId !== undefined && !document.assets[element.assetId]) delete element.assetId;
-    if (element.componentType !== undefined && !componentTypes.has(element.componentType)) delete element.componentType;
+    if (element.assetId !== undefined && !document.assets[element.assetId]) {
+      delete element.assetId;
+      // Downgrade orphaned image deterministically across all replicas so validation never rejects valid concurrent merges.
+      if (element.kind === 'image') {
+        element.kind = 'rectangle';
+      }
+    }
+    if (element.componentType !== undefined && !componentTypes.has(element.componentType)) {
+      delete element.componentType;
+      if (element.kind === 'component') {
+        element.kind = 'rectangle';
+      }
+    }
     if (element.kind === 'connector') {
       if (element.from !== undefined && !elements.has(element.from.elementId)) delete element.from;
       if (element.to !== undefined && !elements.has(element.to.elementId)) delete element.to;

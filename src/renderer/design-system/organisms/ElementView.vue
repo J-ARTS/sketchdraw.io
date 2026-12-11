@@ -4,7 +4,7 @@ import { figureLayout, isIconFigure } from '@/catalog';
 import { ROUNDABLE_POLYGONS, roundedPolygonPath } from '@/renderer/lib/geometry';
 import { t } from '@/renderer/i18n';
 import { computed, ref, useId, watch } from 'vue';
-import { alignedTextTop, containerCornerRadius, polygonCornerRadius, readTicketCard, roundedCornerRadius, TEXT_CHAR_WIDTH, wrapTextLines, connectorEndMarker, connectorPathData, connectorStartMarker, createAnnotationDocument, verticalAlignOf, verticalTextInset, type ConnectorMarker, type SketchDocument, type SketchElement } from '@/domain';
+import { alignedTextTop, containerCornerRadius, polygonCornerRadius, readTicketCard, roundedCornerRadius, TEXT_CHAR_WIDTH, wrapTextLines, connectorEndMarker, connectorPathData, connectorStartMarker, createAnnotationDocument, verticalAlignOf, verticalTextInset, type ComponentDefinition, type ComponentSet, type ConnectorMarker, type SketchDocument, type SketchElement } from '@/domain';
 import { themeColor } from '@/renderer/lib/theme';
 import { lineSegments, parseTextLinks } from '@/renderer/lib/text-links';
 import { fontFamilyCss } from '@/renderer/lib/constants';
@@ -44,8 +44,33 @@ const groupTile = computed(() => {
   const color = stroke.value;
   return groupTileSvg(entry, /^#[0-9a-f]{6}$/i.test(color) ? color : entry.stroke);
 });
+// Shared per-componentSets lookup map so 500 ElementView instances never flatten componentSets 500 times.
+const builtInDefinitionMap: ReadonlyMap<string, ComponentDefinition> = new Map(
+  builtInComponentSets.flatMap((set) => set.components).map((component) => [component.type, component]),
+);
+const docDefinitionCache = new WeakMap<readonly ComponentSet[], { docOnly: Map<string, ComponentDefinition>; combined: Map<string, ComponentDefinition> }>();
+function definitionMapsFor(sets: readonly ComponentSet[]): { docOnly: Map<string, ComponentDefinition>; combined: Map<string, ComponentDefinition> } {
+  let cached = docDefinitionCache.get(sets);
+  if (!cached) {
+    const docOnly = new Map<string, ComponentDefinition>();
+    const combined = new Map<string, ComponentDefinition>(builtInDefinitionMap);
+    for (const set of sets) {
+      for (const component of set.components) {
+        if (!docOnly.has(component.type)) docOnly.set(component.type, component);
+        combined.set(component.type, component);
+      }
+    }
+    cached = { docOnly, combined };
+    docDefinitionCache.set(sets, cached);
+  }
+  return cached;
+}
+
 const asset = computed(() => props.document.assets[e.value.assetId ?? '']);
-const definition = computed(() => props.document.componentSets.flatMap((set) => set.components).find((c) => c.type === e.value.componentType));
+const definition = computed(() => {
+  const type = e.value.componentType;
+  return type ? definitionMapsFor(props.document.componentSets).docOnly.get(type) : undefined;
+});
 const resourceCard = computed(() => isResourceCard(e.value));
 /** BPMN marks in the metadata (#196): title strip of pools and lanes, event rings, symbols and markers. */
 const bpmn = computed(() => bpmnDecoration(e.value));
@@ -66,8 +91,10 @@ const cloudFill = computed(() => cloudTheme.value.fill ? 'var(--surface-raised)'
 const cloudStroke = computed(() => cloudTheme.value.stroke ? 'var(--border-subtle)' : stroke.value);
 const cloudLayout = computed(() => cloudCardLayout(e.value, text.value || definition.value?.name || t('Komponente')));
 const cloudIconSize = computed(() => cloudLayout.value.icon.size);
-const definitions = computed(() => [...props.document.componentSets, ...builtInComponentSets].flatMap((set) => set.components));
-const resourceIcon = computed(() => definitions.value.find((candidate) => candidate.type === resourceCardIconType(e.value)) ?? definition.value);
+const resourceIcon = computed(() => {
+  const iconType = resourceCardIconType(e.value);
+  return (iconType ? definitionMapsFor(props.document.componentSets).combined.get(iconType) : undefined) ?? definition.value;
+});
 const cardLinks = computed(() => resourceCardLinks(e.value));
 const cardLayout = computed(() => resourceCardLayout(e.value));
 const cardFooterHeight = computed(() => cardLayout.value.footerHeight);
@@ -115,7 +142,11 @@ const lines = computed(() => {
     .slice(0, Math.max(1, Math.floor((e.value.height - (e.value.kind === 'sticky-note' ? 68 : 0)) / (fontSize.value * 1.25))));
 });
 const figure = computed(() => iconFigure.value ? figureLayout(e.value, lines.value.length) : null);
-const figureIcon = computed(() => iconFigure.value ? (definition.value ?? definitions.value.find((candidate) => candidate.type === e.value.componentType))?.iconSvg : undefined);
+const figureIcon = computed(() => {
+  if (!iconFigure.value) return undefined;
+  const type = e.value.componentType;
+  return (definition.value ?? (type ? definitionMapsFor(props.document.componentSets).combined.get(type) : undefined))?.iconSvg;
+});
 /** Hyperlinks on parts of the text, drawn underlined and opened with Ctrl/Cmd+click. */
 const textLinks = computed(() => (text.value ? parseTextLinks(e.value.metadata, text.value.length) : []));
 const textX = computed(() => chrome.value ? (e.value.style.textAlign === 'center' ? (chrome.value.label.left + chrome.value.label.right) / 2 : e.value.style.textAlign === 'right' ? chrome.value.label.right : chrome.value.label.left) : e.value.style.textAlign === 'center' ? e.value.width / 2 : e.value.style.textAlign === 'right' ? e.value.width - (e.value.kind === 'sticky-note' ? 20 : 8) : e.value.kind === 'text' ? 0 : e.value.kind === 'sticky-note' ? 20 : 8);
@@ -123,6 +154,20 @@ const textY = computed(() => chrome.value ? chrome.value.label.top : e.value.kin
 const connectorPath = computed(() => e.value.kind === 'connector' ? connectorPathData(e.value) : '');
 const startMarker = computed(() => e.value.kind === 'connector' ? connectorStartMarker(e.value) : 'none');
 const endMarker = computed(() => e.value.kind === 'connector' ? connectorEndMarker(e.value) : 'none');
+const activeMarkers = computed<ReadonlySet<ConnectorMarker>>(() => {
+  const set = new Set<ConnectorMarker>();
+  if (startMarker.value !== 'none') set.add(startMarker.value);
+  if (endMarker.value !== 'none') set.add(endMarker.value);
+  return set;
+});
+const needsClipPath = computed(() =>
+  e.value.kind === 'annotation' ||
+  e.value.kind === 'web-embed' ||
+  (Boolean(displayText.value) && !props.editing && !resourceCard.value && !cloudCard.value && !ticket.value && !bpmn.value?.role && !sequenceOwnText.value && !['table', 'frame', 'image'].includes(e.value.kind)),
+);
+const needsDefs = computed(() =>
+  needsClipPath.value || e.value.kind === 'sticky-note' || e.value.kind === 'annotation' || activeMarkers.value.size > 0,
+);
 const markerUrl = (marker: ConnectorMarker) => marker === 'none' ? undefined : `url(#${uid}-${marker})`;
 /** The text sits on the drawn line, at its share of the connector's length (#195). */
 const connectorLabelPoint = computed(() => connectorLabelCentre(e.value));
@@ -146,6 +191,33 @@ const embedMatchesAppOrigin = computed(() => {
   try { return new URL(e.value.embedUrl).origin === window.location.origin; }
   catch { return false; }
 });
+const embedProtocolSafe = computed(() => {
+  if (!e.value.embedUrl) return false;
+  try {
+    const parsed = new URL(e.value.embedUrl);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(?:1[6-9]|2\d|3[01])\./.test(host) ||
+      host.startsWith('[::ffff:') ||
+      /^\[f[cde][0-9a-f]{2}:/.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch { return false; }
+});
 watch(() => e.value.embedUrl, () => { embedState.value = 'loading'; });
 function markEmbedLoaded(): void { embedState.value = 'loaded'; }
 function markEmbedFailed(): void { embedState.value = 'failed'; }
@@ -155,23 +227,23 @@ const frameTitle = computed(() => e.value.label?.trim() || t('Folie'));
 <template>
   <g :data-element-id="e.id" :data-kind="e.kind" :data-sequence-role="sequencePart" :data-shape-variant="shape?.id" :data-resource-icon-type="resourceCard ? resourceCardIconType(e) : undefined" :data-cloud-provider="cloudCard ? cloudProvider : undefined" :transform="`translate(${e.x} ${e.y}) rotate(${e.rotation} ${e.width / 2} ${e.height / 2})`" :opacity="e.style.opacity">
     <title>{{ describeElement(e, document) }}</title>
-    <defs>
-      <clipPath :id="`${uid}-clip`"><rect :width="e.width" :height="e.height" /></clipPath>
-      <filter :id="`${uid}-sticky-shadow`" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#18251d" flood-opacity=".18" /></filter>
-      <filter :id="`${uid}-annotation-shadow`" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="4" stdDeviation="7" flood-color="#263244" flood-opacity=".14" /></filter>
-      <marker :id="`${uid}-line-arrow`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M2 1.5 L10 6 L2 10.5" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
-      <marker :id="`${uid}-solid-arrow`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" :fill="stroke" :stroke="stroke" /></marker>
-      <marker :id="`${uid}-triangle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" :fill="fill === 'transparent' ? 'var(--surface-canvas)' : fill" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
-      <marker :id="`${uid}-solid-triangle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" :fill="stroke" :stroke="stroke" /></marker>
-      <marker :id="`${uid}-reverse-triangle`" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M11 1 L1 7 L11 13 Z" fill="var(--surface-canvas)" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
-      <marker :id="`${uid}-circle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="6" cy="6" r="4.5" :fill="fill === 'transparent' ? 'var(--surface-canvas)' : fill" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
-      <marker :id="`${uid}-solid-circle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="6" cy="6" r="4.5" :fill="stroke" :stroke="stroke" /></marker>
-      <marker :id="`${uid}-diamond`" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 7 L7 1 L13 7 L7 13 Z" :fill="fill === 'transparent' ? 'var(--surface-canvas)' : fill" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
-      <marker :id="`${uid}-exactly-one`" markerWidth="18" markerHeight="14" refX="14" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M7 2V12M14 2V12" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
-      <marker :id="`${uid}-many`" markerWidth="18" markerHeight="14" refX="15" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M5 7H9M9 7L15 1M9 7L15 7M9 7L15 13" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
-      <marker :id="`${uid}-zero-or-one`" markerWidth="18" markerHeight="14" refX="13" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="5" cy="7" r="3.5" fill="var(--surface-canvas)" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /><path d="M13 2V12" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
-      <marker :id="`${uid}-zero-or-many`" markerWidth="20" markerHeight="14" refX="17" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="4.5" cy="7" r="3.5" fill="var(--surface-canvas)" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /><path d="M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
-      <marker :id="`${uid}-one-or-many`" markerWidth="20" markerHeight="14" refX="17" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M5 2V12M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
+    <defs v-if="needsDefs">
+      <clipPath v-if="needsClipPath" :id="`${uid}-clip`"><rect :width="e.width" :height="e.height" /></clipPath>
+      <filter v-if="e.kind === 'sticky-note'" :id="`${uid}-sticky-shadow`" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#18251d" flood-opacity=".18" /></filter>
+      <filter v-if="e.kind === 'annotation'" :id="`${uid}-annotation-shadow`" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="4" stdDeviation="7" flood-color="#263244" flood-opacity=".14" /></filter>
+      <marker v-if="activeMarkers.has('line-arrow')" :id="`${uid}-line-arrow`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M2 1.5 L10 6 L2 10.5" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
+      <marker v-if="activeMarkers.has('solid-arrow')" :id="`${uid}-solid-arrow`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" :fill="stroke" :stroke="stroke" /></marker>
+      <marker v-if="activeMarkers.has('triangle')" :id="`${uid}-triangle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" :fill="fill === 'transparent' ? 'var(--surface-canvas)' : fill" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
+      <marker v-if="activeMarkers.has('solid-triangle')" :id="`${uid}-solid-triangle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" :fill="stroke" :stroke="stroke" /></marker>
+      <marker v-if="activeMarkers.has('reverse-triangle')" :id="`${uid}-reverse-triangle`" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M11 1 L1 7 L11 13 Z" fill="var(--surface-canvas)" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
+      <marker v-if="activeMarkers.has('circle')" :id="`${uid}-circle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="6" cy="6" r="4.5" :fill="fill === 'transparent' ? 'var(--surface-canvas)' : fill" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
+      <marker v-if="activeMarkers.has('solid-circle')" :id="`${uid}-solid-circle`" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="6" cy="6" r="4.5" :fill="stroke" :stroke="stroke" /></marker>
+      <marker v-if="activeMarkers.has('diamond')" :id="`${uid}-diamond`" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 7 L7 1 L13 7 L7 13 Z" :fill="fill === 'transparent' ? 'var(--surface-canvas)' : fill" :stroke="stroke" :stroke-width="Math.max(1, e.style.strokeWidth * .75)" /></marker>
+      <marker v-if="activeMarkers.has('exactly-one')" :id="`${uid}-exactly-one`" markerWidth="18" markerHeight="14" refX="14" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M7 2V12M14 2V12" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
+      <marker v-if="activeMarkers.has('many')" :id="`${uid}-many`" markerWidth="18" markerHeight="14" refX="15" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M5 7H9M9 7L15 1M9 7L15 7M9 7L15 13" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
+      <marker v-if="activeMarkers.has('zero-or-one')" :id="`${uid}-zero-or-one`" markerWidth="18" markerHeight="14" refX="13" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="5" cy="7" r="3.5" fill="var(--surface-canvas)" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /><path d="M13 2V12" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
+      <marker v-if="activeMarkers.has('zero-or-many')" :id="`${uid}-zero-or-many`" markerWidth="20" markerHeight="14" refX="17" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><circle cx="4.5" cy="7" r="3.5" fill="var(--surface-canvas)" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /><path d="M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
+      <marker v-if="activeMarkers.has('one-or-many')" :id="`${uid}-one-or-many`" markerWidth="20" markerHeight="14" refX="17" refY="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M5 2V12M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" fill="none" :stroke="stroke" :stroke-width="Math.max(1.5, e.style.strokeWidth)" /></marker>
     </defs>
     <g :class="{ 'dash-animated': e.style.strokeDash === 'animated' }" :stroke="stroke" :fill="fill" :stroke-width="e.style.strokeWidth" :stroke-dasharray="dash" :stroke-linecap="group ? 'butt' : 'round'" :stroke-linejoin="group ? 'miter' : 'round'">
       <rect v-if="e.kind === 'frame'" data-testid="frame-surface" :width="e.width" :height="e.height" fill="transparent" :stroke="stroke" :stroke-width="e.style.strokeWidth" :stroke-dasharray="dash ?? '10 7'" />
@@ -255,7 +327,7 @@ const frameTitle = computed(() => e.value.label?.trim() || t('Folie'));
         <div class="web-embed-header" aria-hidden="true"><span class="web-embed-dot" />{{ embedHost }}<span>{{ t('Live-Vorschau') }}</span></div>
         <div class="web-embed-content">
           <iframe
-            v-if="e.embedUrl && !staticPreview && !embedMatchesAppOrigin"
+            v-if="e.embedUrl && embedProtocolSafe && !staticPreview && !embedMatchesAppOrigin"
             :src="e.embedUrl"
             :title="t('Eingebettete Webseite {embedHost}', { embedHost })"
             sandbox="allow-forms allow-same-origin allow-scripts"

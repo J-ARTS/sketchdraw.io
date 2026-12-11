@@ -1938,4 +1938,6 @@ export const ES: Readonly<Record<string, string>> = {
   "Neu zeichnen": "Dibujar de nuevo",
   "Von Mermaid gezeichnet: {names}": "Dibujado por Mermaid: {names}",
   "Exportiert wird der Code, den das von Mermaid gezeichnete Bild trägt.": "Se exporta el código que lleva la imagen dibujada por Mermaid.",
+  "Git-Remote-URL nutzt ein nicht unterstütztes Protokoll (nur HTTPS, SSH oder lokales HTTP erlaubt).": "La URL del remoto de Git utiliza un protocolo no compatible (solo se permiten HTTPS, SSH o HTTP local).",
+  "Ungültige Jira-Anfrage.": "Solicitud de Jira no válida.",
 };

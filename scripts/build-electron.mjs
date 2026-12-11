@@ -26,6 +26,7 @@ export async function buildElectronBundles() {
     process.exit(1);
   }
 
+  fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
 
   const sharedOptions = {

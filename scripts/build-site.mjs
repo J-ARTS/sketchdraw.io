@@ -8,7 +8,7 @@ const path = (relative) => fileURLToPath(new URL(relative, root))
 
 // The workflow passes the latest published release; package.json can be ahead of it.
 const version = (process.env.SITE_VERSION || JSON.parse(await readFile(path('package.json'), 'utf8')).version).replace(/^v/, '')
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Unexpected release version: ${version}`)
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Unexpected release version: ${version}`)
 
 await rm(path('dist-site'), { recursive: true, force: true })
 await cp(path('site'), path('dist-site'), { recursive: true })

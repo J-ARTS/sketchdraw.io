@@ -58,12 +58,13 @@ export interface FileHandleLike {
 }
 
 export interface PersistenceFsAdapter {
-  stat(filePath: string): Promise<{ isFile(): boolean; size: number }>;
+  stat(filePath: string): Promise<{ isFile(): boolean; size: number; mode?: number }>;
   readFile(filePath: string): Promise<Buffer>;
   open(filePath: string, flags: string, mode?: number): Promise<FileHandleLike>;
   rename(oldPath: string, newPath: string): Promise<void>;
   unlink(filePath: string): Promise<void>;
   realpath?(filePath: string): Promise<string>;
+  chmod?(filePath: string, mode: number): Promise<void>;
 }
 
 export interface PersistenceServiceOptions {
@@ -98,6 +99,7 @@ const defaultFsAdapter: PersistenceFsAdapter = {
   rename: (oldPath, newPath) => fs.rename(oldPath, newPath),
   unlink: (filePath) => fs.unlink(filePath),
   realpath: (filePath) => fs.realpath(filePath),
+  chmod: (filePath, mode) => fs.chmod(filePath, mode),
 };
 
 function getErrnoCode(error: unknown): string {
@@ -308,6 +310,9 @@ export class DocumentPersistenceService {
     if (!record) return { status: 'error', code: 'UNKNOWN_HANDLE', message: 'Unknown or expired file handle.' };
     return this.runWithFileLock(record.canonicalPath, async () => {
       try {
+        const stats = await this.fsAdapter.stat(record.canonicalPath);
+        if (!stats.isFile()) return { status: 'error', code: 'NOT_A_REGULAR_FILE', message: 'The selected document path is not a regular file.' };
+        if (stats.size > this.maxDocumentBytes) return { status: 'error', code: 'DOCUMENT_TOO_LARGE', message: `Document exceeds the maximum allowed size of ${this.maxDocumentBytes} bytes.` };
         const rawBuffer = await this.fsAdapter.readFile(record.canonicalPath);
         if (rawBuffer.byteLength > this.maxDocumentBytes) return { status: 'error', code: 'DOCUMENT_TOO_LARGE', message: `Document exceeds the maximum allowed size of ${this.maxDocumentBytes} bytes.` };
         const text = rawBuffer.toString('utf8');
@@ -958,14 +963,29 @@ export class DocumentPersistenceService {
     let tempCreated = false;
     let renamed = false;
 
+    let existingMode: number | undefined;
     try {
-      fileHandle = await this.fsAdapter.open(tempPath, 'wx', 0o600);
+      const targetStat = await this.fsAdapter.stat(targetPath);
+      if (typeof targetStat.mode === 'number') {
+        existingMode = targetStat.mode & 0o777;
+      }
+    } catch {
+      // New file: rely on the process umask with 0o666 below.
+    }
+
+    try {
+      // Respect process umask for newly created diagram files and restore existing POSIX modes on overwrite.
+      fileHandle = await this.fsAdapter.open(tempPath, 'wx', 0o666);
       tempCreated = true;
 
       await fileHandle.writeFile(buffer);
       await fileHandle.sync();
       await fileHandle.close();
       fileClosed = true;
+
+      if (existingMode !== undefined && this.fsAdapter.chmod) {
+        await this.fsAdapter.chmod(tempPath, existingMode).catch(() => undefined);
+      }
 
       if (this.onBeforePreRenameCheck) {
         await this.onBeforePreRenameCheck(targetPath, tempPath);

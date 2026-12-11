@@ -38,20 +38,40 @@ const transform = computed(() => `translate(${s.viewport.panX} ${s.viewport.panY
 const pencilCursorVisible = computed(() => s.tool === 'path' && s.canWrite && !s.transitioning && toolPointer.value !== null);
 const eraserCursorVisible = computed(() => s.tool === 'eraser' && s.canWrite && !s.transitioning && toolPointer.value !== null);
 const SILHOUETTE_TOOLS: readonly string[] = ['rectangle', 'ellipse', 'diamond', 'container', 'sticky-note', 'frame'];
-/** Translucent preview of the shape that a drag with the active shape tool will create, like the eraser ring. */
+/** Template at origin built once per tool/variant so moving the pointer only updates an SVG transform. */
 const shapeSilhouette = computed<SketchElement | null>(() => {
-  const point = toolPointer.value;
-  if (!point || !SILHOUETTE_TOOLS.includes(s.tool) || !s.canWrite || s.transitioning || s.draftElement || s.textEdit) return null;
+  if (!SILHOUETTE_TOOLS.includes(s.tool) || !s.canWrite || s.transitioning || s.draftElement || s.textEdit) return null;
   const size = defaultSizeFor(s.tool, s.shapeVariant);
   if (!size) return null;
-  const at = screenToDoc(s.viewport, point);
   const kind = s.tool as 'rectangle' | 'ellipse' | 'diamond' | 'container' | 'sticky-note' | 'frame';
   try {
     return createElement(kind, {
-      id: 'shape-silhouette', x: at.x, y: at.y, width: size.width, height: size.height,
+      id: 'shape-silhouette', x: 0, y: 0, width: size.width, height: size.height,
       style: { ...DEFAULT_STYLE, ...STYLE_BY_KIND[kind] }, ...(['rectangle', 'ellipse', 'diamond'].includes(kind) ? { shapeVariant: s.shapeVariant } : {}),
     });
   } catch { return null; }
+});
+const silhouetteAt = computed(() => (toolPointer.value && shapeSilhouette.value ? screenToDoc(s.viewport, toolPointer.value) : null));
+const VIEWPORT_CULL_THRESHOLD = 80;
+/** Culls off-screen elements on large pages while keeping selected, edited, and connector elements mounted. */
+const visibleElements = computed<readonly SketchElement[]>(() => {
+  const all = s.displayElements;
+  if (all.length <= VIEWPORT_CULL_THRESHOLD) return all;
+  const zoom = Math.max(0.05, s.viewport.zoom);
+  const pad = 240 / zoom;
+  const minX = -s.viewport.panX / zoom - pad;
+  const minY = -s.viewport.panY / zoom - pad;
+  const maxX = (s.viewportSize.width - s.viewport.panX) / zoom + pad;
+  const maxY = (s.viewportSize.height - s.viewport.panY) / zoom + pad;
+  const keep = new Set(s.selection);
+  if (s.textEdit?.elementId) keep.add(s.textEdit.elementId);
+  return all.filter((el) => {
+    if (el.kind === 'connector' || keep.has(el.id)) return true;
+    const radius = Math.max(el.width, el.height);
+    const cx = el.x + el.width / 2;
+    const cy = el.y + el.height / 2;
+    return cx + radius >= minX && cx - radius <= maxX && cy + radius >= minY && cy - radius <= maxY;
+  });
 });
 const connectorFrom = computed(() => s.connectorTargets ? s.document.elements.find((element) => element.id === s.connectorTargets!.fromId) : undefined);
 const connectorTo = computed(() => s.connectorTargets?.toId ? s.document.elements.find((element) => element.id === s.connectorTargets!.toId) : undefined);
@@ -265,9 +285,9 @@ onMounted(() => canvas.value?.focus());
       </defs>
       <rect data-testid="canvas-paper" :data-paper-pattern="s.paperPattern" width="100%" height="100%" :fill="s.paperPattern === 'plain' ? 'none' : s.paperPattern === 'grid' ? 'url(#canvas-grid)' : 'url(#canvas-dots)'" />
       <g :transform="transform" pointer-events="none">
-        <ElementView :data-render-state="s.hasElementPreview ? 'preview' : 'document'" v-for="element in s.displayElements" :key="element.id" :element="element" :document="s.document" :theme="s.theme" :editing="s.textEdit?.elementId === element.id && !s.textEdit.field" :editing-field="s.textEdit?.elementId === element.id ? s.textEdit.field : undefined" :interactive="element.kind === 'web-embed' && s.tool === 'select' && s.selection.length === 1 && s.selection[0] === element.id" @open-link="store.openDocumentationLink" />
+        <ElementView :data-render-state="s.hasElementPreview ? 'preview' : 'document'" v-for="element in visibleElements" :key="element.id" :element="element" :document="s.document" :theme="s.theme" :editing="s.textEdit?.elementId === element.id && !s.textEdit.field" :editing-field="s.textEdit?.elementId === element.id ? s.textEdit.field : undefined" :interactive="element.kind === 'web-embed' && s.tool === 'select' && s.selection.length === 1 && s.selection[0] === element.id" @open-link="store.openDocumentationLink" />
         <ElementView data-render-state="draft" v-if="s.draftElement" :element="s.draftElement" :document="s.document" :theme="s.theme" />
-        <g v-if="shapeSilhouette" class="shape-silhouette" data-testid="shape-silhouette" :data-shape="s.shapeVariant" pointer-events="none" aria-hidden="true" opacity=".38">
+        <g v-if="shapeSilhouette && silhouetteAt" class="shape-silhouette" data-testid="shape-silhouette" :data-shape="s.shapeVariant" :transform="`translate(${silhouetteAt.x} ${silhouetteAt.y})`" pointer-events="none" aria-hidden="true" opacity=".38">
           <ElementView :element="shapeSilhouette" :document="s.document" :theme="s.theme" />
         </g>
         <rect v-if="connectorFrom" data-testid="connector-source-highlight" :x="connectorFrom.x - 5 / s.viewport.zoom" :y="connectorFrom.y - 5 / s.viewport.zoom" :width="connectorFrom.width + 10 / s.viewport.zoom" :height="connectorFrom.height + 10 / s.viewport.zoom" :transform="`rotate(${connectorFrom.rotation} ${connectorFrom.x + connectorFrom.width / 2} ${connectorFrom.y + connectorFrom.height / 2})`" fill="none" stroke="var(--accent)" :stroke-width="2 / s.viewport.zoom" stroke-dasharray="5 4" />

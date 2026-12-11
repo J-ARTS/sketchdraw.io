@@ -7,14 +7,13 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { cleanSmokeEnvironment, computeSha256, inspectBinaryFile, RELEASE_TARGETS } from './release.mjs';
+import { EXPECTED_MCP_TOOLS, REQUIRED_BUNDLES, SHIPPED_SKILL } from './release-contract.mjs';
 
-export { cleanSmokeEnvironment };
+export { cleanSmokeEnvironment, EXPECTED_MCP_TOOLS, REQUIRED_BUNDLES, SHIPPED_SKILL };
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const REQUIRED_BUNDLES = ['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs', 'dist-mcp/server.cjs'];
-export const SHIPPED_SKILL = 'skills/sketchdraw-desktop/SKILL.md';
-export const EXPECTED_MCP_TOOLS = ['sketchdraw_read_document', 'sketchdraw_find_elements', 'sketchdraw_analyze_document', 'sketchdraw_apply_commands', 'sketchdraw_read_code', 'sketchdraw_apply_code', 'sketchdraw_save', 'sketchdraw_search_library', 'sketchdraw_render_page'];
 
 export function runSmokeCommand(command, args, options = {}) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
@@ -248,9 +247,22 @@ export async function runInstallerSmoke({ platformKey, installerPath, version, c
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = Object.fromEntries(Array.from({ length: (process.argv.length - 2) / 2 }, (_, i) =>
-    [process.argv[2 + i * 2].replace(/^--/, ''), process.argv[3 + i * 2]]));
   try {
+    const { values: args } = parseArgs({
+      args: process.argv.slice(2),
+      options: {
+        platform: { type: 'string' },
+        installer: { type: 'string' },
+        version: { type: 'string' },
+        commit: { type: 'string' },
+        output: { type: 'string' },
+        'unsigned-mac': { type: 'string' },
+      },
+      strict: true,
+    });
+    if (!args.platform || !args.installer || !args.version || !args.commit || !args.output) {
+      throw new Error('Missing required flags: --platform, --installer, --version, --commit, --output');
+    }
     await runInstallerSmoke({ platformKey: args.platform, installerPath: resolve(args.installer),
       version: args.version, commitSha: args.commit, outputPath: resolve(args.output),
       unsignedMac: args['unsigned-mac'] === 'true' });

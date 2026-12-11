@@ -1,5 +1,6 @@
-import { alignedTextTop, annotationPlainText, connectorLabelCentre, connectorLabelSize, containerCornerRadius, polygonCornerRadius, ROUNDED_POLYGON_VARIANTS, roundedCornerRadius, roundedPolygonOutline, TEXT_CHAR_WIDTH, isTicketCard, readTicketCard, TICKET_CARD_COLORS, TICKET_CARD_TYPE, ticketCardFetchedText, ticketCardLayout, ticketCardPlainText, connectorEndMarker, tablePlainText, extractPage, connectorPathData, connectorRouting, connectorStartMarker, effectiveShapeVariant, SHAPE_PATHS, SHAPE_TEXT_SIDE_INSET, serializeDocument, supportsVerticalAlign, TEXT_LINE_HEIGHT, validateDocument, verticalAlignOf, verticalTextInset, visibleLineCount, wrapTextLines } from '../domain';
-import type { ComponentSet, ConnectorMarker, Point, SketchDocument, SketchElement } from '../domain';
+import { alignedTextTop, annotationPlainText, connectorLabelCentre, connectorLabelSize, containerCornerRadius, polygonCornerRadius, ROUNDED_POLYGON_VARIANTS, roundedCornerRadius, roundedPolygonOutline, TEXT_CHAR_WIDTH, isTicketCard, readTicketCard, TICKET_CARD_COLORS, TICKET_CARD_TYPE, ticketCardFetchedText, ticketCardLayout, ticketCardPlainText, connectorEndMarker, tablePlainText, extractPage, connectorPathData, connectorRouting, connectorStartMarker, effectiveShapeVariant, SHAPE_PATHS, SHAPE_TEXT_SIDE_INSET, supportsVerticalAlign, TEXT_LINE_HEIGHT, validateDocument, verticalAlignOf, verticalTextInset, visibleLineCount, wrapTextLines } from '../domain';
+import type { ComponentDefinition, ComponentSet, ConnectorMarker, Point, SketchDocument, SketchElement } from '../domain';
+import { validateAndSerializeDocument } from '../domain/validation';
 import { resolveAnchorWorldPoint, syncConnectorEndpoints } from '../domain/geometry';
 import { mergeLayout } from '../domain/table-merge';
 import { resolveCatalogIcon, type SafeSvgElementNode } from '../catalog/icon';
@@ -236,10 +237,10 @@ function visibleTableText(el: SketchElement): string {
   return tablePlainText({ ...el.table, cells: el.table.cells.map(cell => covered.has(cell.id) ? { ...cell, text: '' } : cell) });
 }
 /** What the SVG export needs to draw the card of a cloud component like the canvas does, or null for any other element. */
-function cloudCardExport(el: SketchElement, componentSets: readonly ComponentSet[], d: DiagnosticCollector): { layout: CloudCardLayout; fill: string; stroke: string; text: string; providerText: string; titleColor: string } | null {
+function cloudCardExport(el: SketchElement, componentSets: readonly ComponentSet[], d: DiagnosticCollector, definitionByType?: ReadonlyMap<string, ComponentDefinition>): { layout: CloudCardLayout; fill: string; stroke: string; text: string; providerText: string; titleColor: string } | null {
   if (!isCloudCard(el, componentSets)) return null;
   const provider = cloudProviderOf(el, componentSets)!;
-  const definition = componentSets.flatMap(set => set.components).find(c => c.type === el.componentType);
+  const definition = el.componentType ? (definitionByType ? definitionByType.get(el.componentType) : componentSets.flatMap(set => set.components).find(c => c.type === el.componentType)) : undefined;
   const layout = cloudCardLayout(el, (el.text ?? el.label) || definition?.name || 'Component');
   const themed = cloudCardUsesThemeSurface(el, definition);
   const fontFamily = fontFamilies[el.style.fontFamily ?? 'sans'];
@@ -373,8 +374,25 @@ function svgMarker(id: string, marker: ConnectorMarker, stroke: string, width: n
   if (marker === 'zero-or-many') return `<marker ${common}><circle cx="4.5" cy="7" r="3.5" fill="white" ${paint}/><path d="M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" fill="none" ${paint}/></marker>`;
   return `<marker ${common}><path d="M5 2V12M8 7H11M11 7L17 1M11 7L17 7M11 7L17 13" fill="none" ${paint}/></marker>`;
 }
-function safeIcon(node: SafeSvgElementNode): string {
-  return `<${node.tag}${attrs(node.attributes)}>${node.children.map(safeIcon).join('')}</${node.tag}>`;
+function scopeIconAttributes(attributes: Readonly<Record<string, string>>, idPrefix?: string): Record<string, string> {
+  if (!idPrefix) return attributes as Record<string, string>;
+  const scoped: Record<string, string> = {};
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key === 'id') {
+      scoped[key] = `${idPrefix}${value}`;
+    } else if ((key === 'href' || key === 'xlink:href') && value.startsWith('#')) {
+      scoped[key] = `#${idPrefix}${value.slice(1)}`;
+    } else if (value.includes('url(#')) {
+      scoped[key] = value.replace(/url\(#([^)]+)\)/g, (_m, refId: string) => `url(#${idPrefix}${refId})`);
+    } else {
+      scoped[key] = value;
+    }
+  }
+  return scoped;
+}
+
+function safeIcon(node: SafeSvgElementNode, idPrefix?: string): string {
+  return `<${node.tag}${attrs(scopeIconAttributes(node.attributes, idPrefix))}>${node.children.map((child) => safeIcon(child, idPrefix)).join('')}</${node.tag}>`;
 }
 /** One embedded font file as a style rule. Only this form is written, and only this form is read back as fonts. */
 const FONT_RULE = /@font-face\{font-family:"[A-Za-z ]{1,40}";font-style:(?:normal|italic);font-weight:\d{1,4}(?: \d{1,4})?;src:url\(data:font\/woff2;base64,[A-Za-z0-9+/]+={0,2}\) format\("woff2"\);(?:unicode-range:U\+[0-9A-Fa-f?]{1,6}(?:-[0-9A-Fa-f]{1,6})?(?:,U\+[0-9A-Fa-f?]{1,6}(?:-[0-9A-Fa-f]{1,6})?)*;)?\}/y;
@@ -490,6 +508,13 @@ function drawSvg(document: SketchDocument, d: DiagnosticCollector, embed: boolea
     diagnostic(d, el, 'FONT_RENDERING_DEPENDENT', 'Editable text depends on fonts available in the receiving application.');
     return `<defs><clipPath id="sd-${index}-clip"><rect${attrs({ width: el.width, height: el.height })}/></clipPath></defs>${canvasText(el, plainText, d, `sd-${index}-clip`)}`;
   };
+  const scopeIconIds = projectionVersion >= 6;
+  const definitionByType = new Map<string, ComponentDefinition>();
+  for (const set of componentSets) {
+    for (const component of set.components) {
+      if (!definitionByType.has(component.type)) definitionByType.set(component.type, component);
+    }
+  }
   for (let index = 0; index < document.elements.length; index++) {
     const synced = syncConnectorEndpoints(document.elements[index]!, map);
     // The canvas sets the opacity on the element as a whole: text over a shape does not shine through it twice.
@@ -500,7 +525,7 @@ function drawSvg(document: SketchDocument, d: DiagnosticCollector, embed: boolea
     if (el.description !== undefined)
       out.append(`<desc>${escapeXmlText(xmlText(el.description, d, el))}</desc>`);
     const paint = canvas ? canvasPaint(el, d) : svgPaint(el, d);
-    const cloud = legacy ? null : cloudCardExport(el, componentSets, d);
+    const cloud = legacy ? null : cloudCardExport(el, componentSets, d, definitionByType);
     const shapeVariant = effectiveShapeVariant(el);
     const markerStart = el.kind === 'connector' ? connectorStartMarker(el) : 'none';
     const markerEnd = el.kind === 'connector' ? connectorEndMarker(el) : 'none';
@@ -568,7 +593,8 @@ function drawSvg(document: SketchDocument, d: DiagnosticCollector, embed: boolea
     else if (el.kind === 'image')
       out.append(`<image${attrs({ x: 0, y: 0, width: el.width, height: el.height, href: document.assets[el.assetId!]!.dataUrl, opacity: el.style.opacity, preserveAspectRatio: 'none' })}/>`);
     if (el.kind === 'component') {
-      const definition = [...document.componentSets, ...builtInComponentSets].flatMap(set => set.components).find(c => c.type === (isResourceCard(el) ? resourceCardIconType(el) : el.componentType));
+      const iconType = isResourceCard(el) ? resourceCardIconType(el) : el.componentType;
+      const definition = iconType ? definitionByType.get(iconType) : undefined;
       const icon = resolveCatalogIcon(definition?.iconSvg);
       if (icon.isFallback)
         diagnostic(d, el, 'COMPONENT_ICON_FALLBACK', 'Component uses the safe generic icon; provider semantics remain metadata.');
@@ -576,13 +602,15 @@ function drawSvg(document: SketchDocument, d: DiagnosticCollector, embed: boolea
       const card = isResourceCard(el) ? legacy ? legacyResourceCardIcon(el) : resourceCardLayout(el) : null;
       const figure = isIconFigure(el) ? figureLayout(el, shownText(el, legacy).split('\n').length).icon : null;
       const iconSize = figure ? figure.size : card ? card.iconSize : cloud ? cloud.layout.icon.size : Math.min(32, el.width, el.height);
-      out.append(`<svg${attrs({ ...tree.attributes, x: figure ? figure.x : card ? card.icon.x : cloud ? cloud.layout.icon.x : legacy || picture.earlyComponents ? 4 : el.width / 2 - iconSize / 2, y: figure ? figure.y : card ? card.icon.y : cloud ? cloud.layout.icon.y : legacy || picture.earlyComponents ? 4 : Math.max(8, el.height * .15), width: iconSize, height: iconSize, viewBox: tree.viewBox, color: safeColor(el.style.stroke,d,el), opacity: el.style.opacity })}>${tree.children.map(safeIcon).join('')}</svg>`);
+      const iconPrefix = scopeIconIds ? `sd-${index}-i-` : undefined;
+      out.append(`<svg${attrs({ ...tree.attributes, x: figure ? figure.x : card ? card.icon.x : cloud ? cloud.layout.icon.x : legacy || picture.earlyComponents ? 4 : el.width / 2 - iconSize / 2, y: figure ? figure.y : card ? card.icon.y : cloud ? cloud.layout.icon.y : legacy || picture.earlyComponents ? 4 : Math.max(8, el.height * .15), width: iconSize, height: iconSize, viewBox: tree.viewBox, color: safeColor(el.style.stroke,d,el), opacity: el.style.opacity })}>${tree.children.map((child) => safeIcon(child, iconPrefix)).join('')}</svg>`);
     }
     const group = awsGroupOf(el);
     const groupIcon = group ? groupChrome(group, el.width, el.style.fontSize).icon : null;
     if (group && groupIcon) {
       const tree = resolveCatalogIcon(groupTileSvg(group, safeColor(el.style.stroke, d, el))).tree;
-      out.append(`<svg${attrs({ ...tree.attributes, x: groupIcon.x, y: groupIcon.y, width: groupIcon.size, height: groupIcon.size, viewBox: tree.viewBox, opacity: el.style.opacity })}>${tree.children.map(safeIcon).join('')}</svg>`);
+      const groupPrefix = scopeIconIds ? `sd-${index}-g-` : undefined;
+      out.append(`<svg${attrs({ ...tree.attributes, x: groupIcon.x, y: groupIcon.y, width: groupIcon.size, height: groupIcon.size, viewBox: tree.viewBox, opacity: el.style.opacity })}>${tree.children.map((child) => safeIcon(child, groupPrefix)).join('')}</svg>`);
     }
     const visibleText = cards && isTicketCard(el) ? ticketCardSvgContent(el, d) : isResourceCard(el) ? legacy ? resourceCardSvgContentV1(el, d) : resourceCardSvgContent(el, d, picture.withoutTitle) : cloud ? picture.withoutTitle ? cloud.providerText : cloud.text : el.kind === 'annotation' ? annotationSvgContent(el, d) : ['table', 'web-embed'].includes(el.kind) ? '' : `${picture.withoutTitle ? '' : canvas ? canvasTextOf(el, index) : nativeText(el, d, legacy, placed, picture.earlyComponents)}${stickyAuthor(el, d, canvas)}`;
     const exportLink = el.kind === 'sticky-note' ? el.documentationUrl : undefined;
@@ -799,14 +827,36 @@ function nativeDrawio(document: SketchDocument, d: DiagnosticCollector, embed: b
   out.append('</root></mxGraphModel></diagram>');
   }
   // mxGraph paints children together. Detect non-contiguous descendants in the flat domain order.
-  for (const parent of document.elements.filter(e => e.kind === 'container')) {
-    const descendants = new Set([parent.id]);
-    for (let pass = 0; pass < 32; pass++)
-      for (const el of document.elements)
-        if (el.parentId && descendants.has(el.parentId))
-          descendants.add(el.id);
-    const indices = document.elements.map((e, i) => descendants.has(e.id) ? i : -1).filter(i => i >= 0);
-    if (indices.length > 1 && indices.at(-1)! - indices[0]! + 1 !== indices.length)
+  const indexById = new Map<string, number>();
+  const childrenByParent = new Map<string, string[]>();
+  for (let i = 0; i < document.elements.length; i += 1) {
+    const el = document.elements[i]!;
+    indexById.set(el.id, i);
+    if (el.parentId) {
+      const list = childrenByParent.get(el.parentId);
+      if (list) list.push(el.id);
+      else childrenByParent.set(el.parentId, [el.id]);
+    }
+  }
+  for (const parent of document.elements) {
+    if (parent.kind !== 'container') continue;
+    const queue = [parent.id];
+    const seen = new Set<string>([parent.id]);
+    let minIndex = indexById.get(parent.id)!;
+    let maxIndex = minIndex;
+    for (let head = 0; head < queue.length; head += 1) {
+      const children = childrenByParent.get(queue[head]!);
+      if (!children) continue;
+      for (const childId of children) {
+        if (seen.has(childId)) continue;
+        seen.add(childId);
+        queue.push(childId);
+        const childIndex = indexById.get(childId)!;
+        if (childIndex < minIndex) minIndex = childIndex;
+        if (childIndex > maxIndex) maxIndex = childIndex;
+      }
+    }
+    if (seen.size > 1 && maxIndex - minIndex + 1 !== seen.size)
       diagnostic(d, parent, 'STACKING_ORDER_APPROXIMATED', 'Native hierarchy groups descendants and can change flat stacking order.');
   }
   out.append('</mxfile>');
@@ -835,8 +885,7 @@ export function svgProjectionForValidation(document: SketchDocument, projectionV
   return nativeSvg(full.pages.length > 1 ? extractPage(full, full.pages[0]!.id) : full, new DiagnosticCollector(), true, projectionVersion);
 }
 export function prepareExport(document: SketchDocument, format: Exclude<InteropFormat, 'mermaid'>, options: InteropExportOptions = {}): InteropExportResult {
-  const full = validateDocument(document);
-  serializeDocument(full);
+  const full = validateAndSerializeDocument(document).document;
   const d = new DiagnosticCollector(), embed = options.embedDocument !== false;
   // SVG shows a single page; the embedded model is then that page as a standalone document.
   const svgPageId = options.pageId ?? full.pages[0]!.id;

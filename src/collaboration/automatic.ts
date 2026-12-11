@@ -404,6 +404,9 @@ export async function createAutomaticTransport(
         || payload.byteLength !== bytes.byteLength || payload.sequence <= peer.lastSequence[channel]) fail('ACCESS_DENIED');
       await verify(envelope, peer.key);
       if (await sha(bytes) !== payload.hash) fail('ACCESS_DENIED', 'ACTION_HASH_MISMATCH');
+      // Re-check atomically after awaits to prevent concurrent replay bypass, sequence rollback, or post-close delivery.
+      if (closed) return;
+      if (peers.get(context.peerId) !== peer || payload.sequence <= peer.lastSequence[channel]) fail('ACCESS_DENIED');
       peer.lastSequence[channel] = payload.sequence;
       notify(messageListeners, { channel, data: bytes, peer: publicPeer(peer) });
     };

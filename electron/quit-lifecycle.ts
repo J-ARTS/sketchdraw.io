@@ -1,8 +1,15 @@
 import type { CloseDecision } from './ipc-contract';
 
+export interface PendingQuitPlan {
+  onQuit?: () => void;
+  relaunch?: boolean;
+}
+
 export interface QuitLifecycleHost {
   /** Asks the application to quit (`app.quit()`). */
   quit(): void;
+  /** Schedules a relaunch once the quit is confirmed (`app.relaunch()`). */
+  relaunch?(): void;
   /** How many windows are still open. */
   windowCount(): number;
   /** Ends the services that live as long as the application (plugins, direct connections, updates). */
@@ -23,8 +30,16 @@ export interface QuitLifecycleHost {
 export class QuitLifecycle {
   private quitRequested = false;
   private disposed = false;
+  private pendingPlan: PendingQuitPlan | null = null;
 
   constructor(private readonly host: QuitLifecycleHost) {}
+
+  /** Requests a quit that carries an install/relaunch action, cancelled cleanly if the user aborts the close handshake. */
+  public requestQuit(plan?: PendingQuitPlan): void {
+    this.quitRequested = true;
+    this.pendingPlan = plan ? { ...plan } : null;
+    this.host.quit();
+  }
 
   /** `before-quit`: the user asked to quit. Fires again for every attempt. */
   public onBeforeQuit(): void {
@@ -33,7 +48,10 @@ export class QuitLifecycle {
 
   /** The renderer answered a close request. A refusal ends the quit; closing a window later is only that again. */
   public onCloseDecision(decision: CloseDecision): void {
-    if (decision === 'cancel') this.quitRequested = false;
+    if (decision === 'cancel') {
+      this.quitRequested = false;
+      this.pendingPlan = null;
+    }
   }
 
   /** A window has closed. Continues the quit that was asked for once no window is left. */
@@ -45,6 +63,10 @@ export class QuitLifecycle {
   public onWillQuit(): void {
     if (this.disposed) return;
     this.disposed = true;
+    const plan = this.pendingPlan;
+    this.pendingPlan = null;
+    if (plan?.relaunch) this.host.relaunch?.();
+    plan?.onQuit?.();
     this.host.disposeServices();
   }
 

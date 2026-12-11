@@ -13,6 +13,7 @@ export const DIRECT_MAX_CHANNELS = 64;
 export const DIRECT_MAX_PENDING_WRITE_BYTES = 16 * 1024 * 1024;
 export const DIRECT_CONNECT_TIMEOUT_MS = 20_000;
 export const DIRECT_LISTEN_TIMEOUT_MS = 20_000;
+export const DIRECT_INCOMING_IDLE_TIMEOUT_MS = 30_000;
 const DIRECT_RELEASE_TIMEOUT_MS = 2_000;
 const DIRECT_GRACE_MS = 1_000;
 const DIRECT_ANNOUNCE_TIMEOUT_MS = 8_000;
@@ -67,6 +68,8 @@ export interface DirectServiceOptions {
   maxChannels?: number;
   connectTimeoutMs?: number;
   listenTimeoutMs?: number;
+  /** Closes an incoming channel if the remote peer sends no valid framed message within this deadline. */
+  incomingIdleTimeoutMs?: number;
   /** Helpers reject large frame headers before buffering their payload; ordinary direct channels retain 8 MiB. */
   maxMessageBytes?: number;
 }
@@ -79,10 +82,12 @@ interface Channel {
   pendingWriteBytes: number;
   writers: Set<(error: Error) => void>;
   buffer: Uint8Array[];
+  bufferHead: number;
   bufferedBytes: number;
   expected: number;
   closed: boolean;
   connectTimer?: ReturnType<typeof setTimeout>;
+  idleTimer?: ReturnType<typeof setTimeout>;
 }
 
 function defaultDht(): DhtNode {
@@ -115,6 +120,7 @@ export class DirectService {
   private readonly maxChannels: number;
   private readonly connectTimeoutMs: number;
   private readonly listenTimeoutMs: number;
+  private readonly incomingIdleTimeoutMs: number;
   private readonly maxMessageBytes: number;
   private readonly queries = new Set<{ node: DhtNode; cancel(): void }>();
   private startGeneration = 0;
@@ -133,6 +139,7 @@ export class DirectService {
     this.maxChannels = options.maxChannels ?? DIRECT_MAX_CHANNELS;
     this.connectTimeoutMs = options.connectTimeoutMs ?? DIRECT_CONNECT_TIMEOUT_MS;
     this.listenTimeoutMs = options.listenTimeoutMs ?? DIRECT_LISTEN_TIMEOUT_MS;
+    this.incomingIdleTimeoutMs = options.incomingIdleTimeoutMs ?? DIRECT_INCOMING_IDLE_TIMEOUT_MS;
     this.maxMessageBytes = Math.min(DIRECT_MAX_MESSAGE_BYTES, Math.max(1, options.maxMessageBytes ?? DIRECT_MAX_MESSAGE_BYTES));
   }
 
@@ -339,8 +346,11 @@ export class DirectService {
     channel.connectTimer = setTimeout(() => this.finish(channelId, channel, 'CONNECT_TIMEOUT'), this.connectTimeoutMs);
     stream.once('open', () => {
       if (channel.closed) return;
-      if (!crypto.timingSafeEqual(Buffer.from(stream.remotePublicKey), pinned)) { this.finish(channelId, channel, 'HOST_KEY_MISMATCH'); return; }
+      const remote = Buffer.from(stream.remotePublicKey);
+      if (remote.byteLength !== pinned.byteLength || !crypto.timingSafeEqual(remote, pinned)) { this.finish(channelId, channel, 'HOST_KEY_MISMATCH'); return; }
       clearTimeout(channel.connectTimer);
+    clearTimeout(channel.idleTimer);
+    channel.idleTimer = undefined;
       channel.connectTimer = undefined;
       this.options.emit({ type: 'open', channelId, binding: bindingOf(stream) });
     });
@@ -401,12 +411,16 @@ export class DirectService {
   private accept(stream: DhtStream): void {
     if (this.disposed || this.channels.size + this.draining.size >= this.maxChannels) { stream.on('error', () => undefined); stream.destroy(); return; }
     const channelId = crypto.randomBytes(16).toString('hex');
-    this.register(channelId, stream, 'incoming');
+    const channel = this.register(channelId, stream, 'incoming');
+    if (this.incomingIdleTimeoutMs > 0) {
+      channel.idleTimer = setTimeout(() => this.finish(channelId, channel, 'IDLE_TIMEOUT'), this.incomingIdleTimeoutMs);
+      channel.idleTimer.unref?.();
+    }
     this.options.emit({ type: 'incoming', channelId, binding: bindingOf(stream) });
   }
 
   private register(channelId: string, stream: DhtStream, owner: Channel['owner']): Channel {
-    const channel: Channel = { stream, owner, pendingWriteBytes: 0, writers: new Set(), buffer: [], bufferedBytes: 0, expected: -1, closed: false };
+    const channel: Channel = { stream, owner, pendingWriteBytes: 0, writers: new Set(), buffer: [], bufferHead: 0, bufferedBytes: 0, expected: -1, closed: false };
     this.channels.set(channelId, channel);
     stream.on('data', (chunk: Uint8Array) => this.receive(channelId, channel, chunk));
     stream.on('error', () => undefined);
@@ -428,6 +442,10 @@ export class DirectService {
       if (channel.bufferedBytes < channel.expected) return;
       const message = take(channel, channel.expected);
       channel.expected = -1;
+      if (channel.idleTimer) {
+        clearTimeout(channel.idleTimer);
+        channel.idleTimer = undefined;
+      }
       this.options.emit({ type: 'message', channelId, data: message });
       if (channel.closed) return;
     }
@@ -438,9 +456,12 @@ export class DirectService {
     if (channel.closed) return;
     channel.closed = true;
     clearTimeout(channel.connectTimer);
+    clearTimeout(channel.idleTimer);
+    channel.idleTimer = undefined;
     this.channels.delete(channelId);
     this.remember(channelId);
     channel.buffer = [];
+    channel.bufferHead = 0;
     channel.bufferedBytes = 0;
     channel.expected = -1;
     for (const abort of Array.from(channel.writers)) abort(new Error('DIRECT_CLOSED'));
@@ -482,10 +503,24 @@ function take(channel: Channel, length: number): Uint8Array {
   const out = new Uint8Array(length);
   let offset = 0;
   while (offset < length) {
-    const head = channel.buffer[0]!;
+    const head = channel.buffer[channel.bufferHead]!;
     const need = length - offset;
-    if (head.byteLength <= need) { out.set(head, offset); offset += head.byteLength; channel.buffer.shift(); }
-    else { out.set(head.subarray(0, need), offset); channel.buffer[0] = head.subarray(need); offset += need; }
+    if (head.byteLength <= need) {
+      out.set(head, offset);
+      offset += head.byteLength;
+      channel.bufferHead += 1;
+    } else {
+      out.set(head.subarray(0, need), offset);
+      channel.buffer[channel.bufferHead] = head.subarray(need);
+      offset += need;
+    }
+  }
+  if (channel.bufferHead >= channel.buffer.length) {
+    channel.buffer = [];
+    channel.bufferHead = 0;
+  } else if (channel.bufferHead > 64 && channel.bufferHead * 2 >= channel.buffer.length) {
+    channel.buffer = channel.buffer.slice(channel.bufferHead);
+    channel.bufferHead = 0;
   }
   channel.bufferedBytes -= length;
   return out;

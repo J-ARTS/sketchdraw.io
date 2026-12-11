@@ -57,15 +57,9 @@ const linkedPages = computed(() => s.document.elements.filter((element) => eleme
 const canConfigure = computed(() => Boolean(s.pluginSettings?.available) && !s.pluginSettings?.configurationIssue?.blocksChanges);
 const activeProfileName = computed(() => s.pluginSettings?.profiles.find((profile) => profile.id === s.pluginSettings?.activeProfileId)?.name ?? '');
 
-/** A token field is a password field; the eye shows what stands in it. */
+/** A token field is write-only: stored tokens never leave the main process. The eye shows only newly typed text. */
 const revealed = ref({ git: false, jira: false, confluence: false, azure: false });
-/**
- * The stored tokens of the profile, read for this look at the settings so each field shows what is saved. They are
- * gone when the dialog closes. A token goes back to the main process only when the user changed it: a stored one
- * stays bound to the address it was saved for.
- */
-const storedSecret = ref({ git: '', jira: '', confluence: '', azure: '' });
-const changedSecret = (value: string | undefined, key: keyof typeof storedSecret.value): string => (value && value !== storedSecret.value[key] ? value : '');
+const changedSecret = (value: string | undefined): string => (value ? value.trim() : '');
 /** When the settings of the selected plugin were last saved, in the format of the language. */
 const savedAt = computed(() => {
   const settings = s.pluginSettings;
@@ -84,12 +78,16 @@ watch(feedback, (shown) => {
 });
 const gitBaseline = ref('');
 const jiraBaseline = ref('');
-const gitDirty = computed(() => JSON.stringify(git.value) !== gitBaseline.value);
-const jiraDirty = computed(() => JSON.stringify(atlassian.value) !== jiraBaseline.value);
+const stripSecret = <T extends Record<string, unknown>>(obj: T, key: string): Record<string, unknown> => {
+  const { [key]: _secret, ...rest } = obj;
+  return rest;
+};
+const gitDirty = computed(() => Boolean(git.value.accessToken) || JSON.stringify(stripSecret(git.value, 'accessToken')) !== gitBaseline.value);
+const jiraDirty = computed(() => Boolean(atlassian.value.apiToken) || JSON.stringify(stripSecret(atlassian.value, 'apiToken')) !== jiraBaseline.value);
 const confluenceBaseline = ref('');
-const confluenceDirty = computed(() => JSON.stringify(confluence.value) !== confluenceBaseline.value);
+const confluenceDirty = computed(() => Boolean(confluence.value.apiToken) || JSON.stringify(stripSecret(confluence.value, 'apiToken')) !== confluenceBaseline.value);
 const azureBaseline = ref('');
-const azureDirty = computed(() => JSON.stringify(azure.value) !== azureBaseline.value);
+const azureDirty = computed(() => Boolean(azure.value.accessToken) || JSON.stringify(stripSecret(azure.value, 'accessToken')) !== azureBaseline.value);
 const busy = computed(() => pending.value || s.pluginBusy);
 const controlsDisabled = computed(() => busy.value || !canConfigure.value);
 let contextKey = '';
@@ -99,23 +97,23 @@ let dialogEpoch = 0;
 
 function seedGit(): void {
   const settings = s.pluginSettings?.git;
-  git.value = { enabled: settings?.enabled ?? false, autoCommit: settings?.autoCommit ?? true, autoPush: settings?.autoPush ?? false, autoPull: settings?.autoPull ?? true, remote: settings?.remote ?? 'origin', remoteUrl: settings?.remoteUrl ?? '', authMode: settings?.authMode ?? 'system', username: settings?.username ?? '', accessToken: storedSecret.value.git };
-  gitBaseline.value = JSON.stringify(git.value);
+  git.value = { enabled: settings?.enabled ?? false, autoCommit: settings?.autoCommit ?? true, autoPush: settings?.autoPush ?? false, autoPull: settings?.autoPull ?? true, remote: settings?.remote ?? 'origin', remoteUrl: settings?.remoteUrl ?? '', authMode: settings?.authMode ?? 'system', username: settings?.username ?? '', accessToken: '' };
+  gitBaseline.value = JSON.stringify(stripSecret(git.value, 'accessToken'));
 }
 function seedJira(): void {
   const settings = s.pluginSettings?.atlassian;
-  atlassian.value = { enabled: jiraPluginActive(settings), siteUrl: settings?.siteUrl ?? '', email: settings?.email ?? '', apiToken: storedSecret.value.jira, confluenceSpaceKey: settings?.confluenceSpaceKey ?? '', jiraProjectKey: settings?.jiraProjectKey ?? '', jiraIssueType: settings?.jiraIssueType ?? 'Task', jqlFilter: settings?.jqlFilter || (settings?.jiraProjectKey ? `project = ${settings.jiraProjectKey}` : '') };
-  jiraBaseline.value = JSON.stringify(atlassian.value);
+  atlassian.value = { enabled: jiraPluginActive(settings), siteUrl: settings?.siteUrl ?? '', email: settings?.email ?? '', apiToken: '', confluenceSpaceKey: settings?.confluenceSpaceKey ?? '', jiraProjectKey: settings?.jiraProjectKey ?? '', jiraIssueType: settings?.jiraIssueType ?? 'Task', jqlFilter: settings?.jqlFilter || (settings?.jiraProjectKey ? `project = ${settings.jiraProjectKey}` : '') };
+  jiraBaseline.value = JSON.stringify(stripSecret(atlassian.value, 'apiToken'));
 }
 function seedConfluence(): void {
   const settings = s.pluginSettings?.atlassian;
-  confluence.value = { enabled: confluencePluginActive(settings), siteUrl: settings?.siteUrl ?? '', email: settings?.email ?? '', apiToken: storedSecret.value.confluence, confluenceSpaceKey: settings?.confluenceSpaceKey ?? '' };
-  confluenceBaseline.value = JSON.stringify(confluence.value);
+  confluence.value = { enabled: confluencePluginActive(settings), siteUrl: settings?.siteUrl ?? '', email: settings?.email ?? '', apiToken: '', confluenceSpaceKey: settings?.confluenceSpaceKey ?? '' };
+  confluenceBaseline.value = JSON.stringify(stripSecret(confluence.value, 'apiToken'));
 }
 function seedAzure(): void {
   const settings = s.pluginSettings?.azureDevOps;
-  azure.value = { enabled: azureDevOpsPluginActive(settings), variant: settings?.variant ?? 'cloud', organizationUrl: settings?.organizationUrl ?? '', project: settings?.project ?? '', workItemType: settings?.workItemType ?? 'Task', wiqlFilter: settings?.wiqlFilter ?? '', apiVersion: settings?.apiVersion ?? '', readOnly: settings?.readOnly ?? false, accessToken: storedSecret.value.azure };
-  azureBaseline.value = JSON.stringify(azure.value);
+  azure.value = { enabled: azureDevOpsPluginActive(settings), variant: settings?.variant ?? 'cloud', organizationUrl: settings?.organizationUrl ?? '', project: settings?.project ?? '', workItemType: settings?.workItemType ?? 'Task', wiqlFilter: settings?.wiqlFilter ?? '', apiVersion: settings?.apiVersion ?? '', readOnly: settings?.readOnly ?? false, accessToken: '' };
+  azureBaseline.value = JSON.stringify(stripSecret(azure.value, 'accessToken'));
 }
 /** The usual version of the interface follows the variant until the user names another one. */
 function pickAzureVariant(variant: 'cloud' | 'server'): void {
@@ -123,34 +121,11 @@ function pickAzureVariant(variant: 'cloud' | 'server'): void {
   if (!azure.value.apiVersion || azure.value.apiVersion === usual[azure.value.variant]) azure.value.apiVersion = usual[variant];
   azure.value.variant = variant;
 }
-/**
- * Reads the stored tokens of the profile and puts them into the forms nobody is typing in. Jira and Confluence
- * share one token. Asked again after every save and whenever the profile or its tokens change.
- */
-let secretRequest = 0;
-async function loadSecrets(): Promise<void> {
-  const request = ++secretRequest, settings = s.pluginSettings;
-  if (!props.open || !settings?.available) return;
-  const [git, atlassian, azure] = await Promise.all([
-    settings.git.credentialStored ? store.revealPluginCredential('git') : '',
-    settings.atlassian.credentialStored ? store.revealPluginCredential('jira') : '',
-    settings.azureDevOps?.credentialStored ? store.revealPluginCredential('azure-devops') : '',
-  ]);
-  if (request !== secretRequest || !props.open) return;
-  storedSecret.value = { git, jira: atlassian, confluence: atlassian, azure };
-  if (!gitDirty.value) seedGit();
-  if (!jiraDirty.value) seedJira();
-  if (!confluenceDirty.value) seedConfluence();
-  if (!azureDirty.value) seedAzure();
-}
-watch(() => { const settings = s.pluginSettings; return settings ? `${props.open}:${settings.activeProfileId}:${settings.git.credentialStored}:${settings.atlassian.credentialStored}:${settings.azureDevOps?.credentialStored ?? false}` : ''; }, () => { void loadSecrets(); });
 
 watch(() => s.pluginSettings, (settings) => {
   const key = settings ? `${settings.available}:${settings.projectFolder}:${settings.activeProfileId}` : '';
   if (key !== contextKey) {
     contextKey = key; operationEpoch++; pendingOperation++; pending.value = false; feedback.value = null;
-    // Another profile or project: the tokens that were read belong to the previous one.
-    secretRequest++; storedSecret.value = { git: '', jira: '', confluence: '', azure: '' };
     seedGit(); seedJira(); seedConfluence(); seedAzure();
   } else {
     // Health refreshes must not replace either unsaved draft.
@@ -171,13 +146,13 @@ watch(visiblePlugins, (plugins) => {
 
 /** The native modal keeps focus inside and makes the workspace inert. */
 watch(() => props.open, async (open) => {
-  operationEpoch++; dialogEpoch++; pendingOperation++; pending.value = false; feedback.value = null; revealed.value = { git: false, jira: false, confluence: false, azure: false }; secretRequest++; storedSecret.value = { git: '', jira: '', confluence: '', azure: '' }; seedGit(); seedJira(); seedConfluence(); seedAzure();
+  operationEpoch++; dialogEpoch++; pendingOperation++; pending.value = false; feedback.value = null; revealed.value = { git: false, jira: false, confluence: false, azure: false }; seedGit(); seedJira(); seedConfluence(); seedAzure();
   await nextTick();
   if (open) {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.value?.open) dialog.value?.showModal();
     closeButton.value?.focus();
-    void store.refreshPluginSettings().then(loadSecrets);
+    void store.refreshPluginSettings();
   } else {
     dialog.value?.close();
     if (opener?.isConnected) opener.focus();
@@ -259,15 +234,15 @@ async function saveProject(): Promise<void> {
     if (isCurrent()) feedback.value = { kind: 'error', text: tm(error instanceof Error ? error.message : t('Die Aktion konnte nicht abgeschlossen werden.')) };
   } finally { if (request === pendingOperation) pending.value = false; }
 }
-async function saveGit(): Promise<void> { if (await runOperation(() => store.configureGitPlugin({ ...git.value, accessToken: changedSecret(git.value.accessToken, 'git') }), t('Git-Plugin gespeichert.'))) { seedGit(); void loadSecrets(); } }
+async function saveGit(): Promise<void> { if (await runOperation(() => store.configureGitPlugin({ ...git.value, accessToken: changedSecret(git.value.accessToken) }), t('Git-Plugin gespeichert.'))) { seedGit(); } }
 // Each plugin saves its own switch and fields; the connection (address, user, token) is shared, so both drafts are seeded again.
-async function saveJira(): Promise<void> { if (await runOperation(() => store.configureAtlassianPlugin({ ...atlassian.value, jiraProjectKey: '', jiraIssueType: 'Task', apiToken: changedSecret(atlassian.value.apiToken, 'jira'), plugin: 'jira' }), t('Jira-Plugin gespeichert.'))) { seedJira(); seedConfluence(); void loadSecrets(); } }
+async function saveJira(): Promise<void> { if (await runOperation(() => store.configureAtlassianPlugin({ ...atlassian.value, jiraProjectKey: '', jiraIssueType: 'Task', apiToken: changedSecret(atlassian.value.apiToken), plugin: 'jira' }), t('Jira-Plugin gespeichert.'))) { seedJira(); seedConfluence(); } }
 async function saveConfluence(): Promise<void> {
   const current = s.pluginSettings?.atlassian;
-  const input: ConfigureAtlassianPluginInput = { plugin: 'confluence', ...confluence.value, apiToken: changedSecret(confluence.value.apiToken, 'confluence'), jiraProjectKey: current?.jiraProjectKey ?? '', jiraIssueType: current?.jiraIssueType ?? 'Task', jqlFilter: current?.jqlFilter ?? '' };
-  if (await runOperation(() => store.configureAtlassianPlugin(input), t('Confluence-Plugin gespeichert.'))) { seedJira(); seedConfluence(); void loadSecrets(); }
+  const input: ConfigureAtlassianPluginInput = { plugin: 'confluence', ...confluence.value, apiToken: changedSecret(confluence.value.apiToken), jiraProjectKey: current?.jiraProjectKey ?? '', jiraIssueType: current?.jiraIssueType ?? 'Task', jqlFilter: current?.jqlFilter ?? '' };
+  if (await runOperation(() => store.configureAtlassianPlugin(input), t('Confluence-Plugin gespeichert.'))) { seedJira(); seedConfluence(); }
 }
-async function saveAzure(): Promise<void> { if (await runOperation(() => store.configureAzureDevOpsPlugin({ ...azure.value, accessToken: changedSecret(azure.value.accessToken, 'azure') }), t('Azure-DevOps-Plugin gespeichert.'))) { seedAzure(); void loadSecrets(); } }
+async function saveAzure(): Promise<void> { if (await runOperation(() => store.configureAzureDevOpsPlugin({ ...azure.value, accessToken: changedSecret(azure.value.accessToken) }), t('Azure-DevOps-Plugin gespeichert.'))) { seedAzure(); } }
 async function installPlugin(id: PluginId): Promise<void> {
   if (await runOperation(() => store.setPluginInstalled(id, true), t('Installiert'))) { selectedPlugin.value = id; activeTab.value = 'installed'; focusDetail(); }
 }
