@@ -9,22 +9,34 @@ import PageSwitcher from '@/renderer/design-system/organisms/PageSwitcher.vue';
 import SessionMenu from '@/renderer/design-system/organisms/SessionMenu.vue';
 import type { IconName } from '@/renderer/design-system/atoms/icons';
 import { isMacPlatform, modHint } from '@/renderer/design-system/composables/platform';
+import { useAppUpdates } from '@/renderer/design-system/composables/use-app-updates';
 import { useWhiteboard } from '@/renderer/design-system/composables/use-whiteboard';
 import { L, t, tn } from '@/renderer/i18n';
 
 type FileItemId = 'new' | 'open' | 'save' | 'saveAs' | 'export' | 'interopImport' | 'interopExport';
-type ViewItemId = 'objects' | 'help' | 'git' | 'collaboration' | 'catalog' | 'code' | 'slides' | 'tasks' | 'plugins' | 'settings' | 'support';
+type ViewItemId = 'objects' | 'help' | 'git' | 'collaboration' | 'catalog' | 'code' | 'slides' | 'tasks' | 'plugins' | 'settings' | 'updates' | 'support';
 interface FileItem { id: FileItemId; label: string; icon: IconName; hint: string; separator?: boolean }
 /** `checked` is omitted for plain actions (menuitem) and set for toggles (menuitemcheckbox). `external`: the entry opens a website in the browser. */
-interface ViewItem { id: ViewItemId; label: string; icon: IconName; checked?: boolean; separator?: boolean; external?: boolean }
+interface ViewItem { id: ViewItemId; label: string; icon: IconName; checked?: boolean; separator?: boolean; external?: boolean; badge?: string }
 /** Where the project can be supported (#241). */
 const SUPPORT_URL = 'https://buymeacoffee.com/jeremyteichmann';
 
 const props = defineProps<{ collaborationOpen: boolean; pluginsOpen: boolean }>();
-const emit = defineEmits<{ interop: [mode: 'import' | 'export']; collaboration: []; plugins: []; settings: []; profiles: [] }>();
+const emit = defineEmits<{
+  interop: [mode: 'import' | 'export'];
+  collaboration: [];
+  plugins: [];
+  settings: [];
+  /** Opens the updates section and triggers a fresh check. */
+  updates: [];
+  profiles: [];
+}>();
 
 const store = useWhiteboard();
 const s = store.state;
+const appUpdates = useAppUpdates();
+const updateStatus = appUpdates.status;
+const updateAvailable = computed(() => updateStatus.value?.phase === 'available' && Boolean(updateStatus.value.latestVersion));
 const isMac = isMacPlatform();
 const uid = useId();
 const fileMenuId = `${uid}-file-menu`;
@@ -109,6 +121,12 @@ const viewItems = computed<ViewItem[]>(() => [
   { id: 'tasks', label: L('Aufgaben'), icon: 'check', checked: s.workspaceView === 'tasks' },
   { id: 'plugins', label: L('Plugins'), icon: 'component', checked: props.pluginsOpen, separator: true },
   { id: 'settings', label: L('Einstellungen'), icon: 'settings', separator: true },
+  ...(updateStatus.value ? [{
+    id: 'updates' as const,
+    label: L('Updates'),
+    icon: 'download' as const,
+    ...(updateAvailable.value ? { badge: `v${updateStatus.value.latestVersion}` } : {}),
+  }] : []),
   { id: 'support', label: L('Buy me a coffee'), icon: 'coffee', separator: true, external: true },
 ]);
 
@@ -242,6 +260,7 @@ function runView(id: ViewItemId): void {
     case 'tasks': if (s.workspaceView === 'tasks') store.showCanvas(); else store.openTaskBoard(); break;
     case 'plugins': emit('plugins'); break;
     case 'settings': emit('settings'); break;
+    case 'updates': emit('updates'); break;
     case 'support': void store.openDocumentationLink(SUPPORT_URL); break;
   }
 }
@@ -375,6 +394,7 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
         @keydown="onTriggerKeydown('view', $event)"
       >
         <span class="avatar" aria-hidden="true"><AppIcon name="user" :size="18" /></span>
+        <span v-if="updateAvailable" class="update-dot" data-testid="workspace-update-dot" aria-hidden="true" />
         <AppIcon name="chevron-down" :size="16" />
       </button>
       <div
@@ -421,7 +441,8 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
             >
               <AppIcon :name="item.icon" :size="18" />
               <span class="menu-label">{{ t(item.label) }}</span>
-              <AppIcon v-if="item.checked" class="menu-check" name="check" :size="16" />
+              <span v-if="item.badge" class="menu-badge" data-testid="workspace-menu-update-badge">{{ item.badge }}</span>
+              <AppIcon v-else-if="item.checked" class="menu-check" name="check" :size="16" />
               <span v-else-if="item.external" class="menu-external"><AppIcon name="external-link" :size="16" /><span class="visually-hidden">{{ t('öffnet im Browser') }}</span></span>
             </button>
           </template>
@@ -598,6 +619,7 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
 }
 
 .profile-btn {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -779,4 +801,6 @@ useEventListener(document, 'pointerdown', onDocumentPointerDown, true);
 }
 .git-entry{position:relative;display:inline-flex}
 .git-dot{position:absolute;top:8px;right:8px;width:8px;height:8px;border:2px solid var(--surface-panel);border-radius:50%;background:var(--accent);box-sizing:content-box;pointer-events:none}
+.update-dot{position:absolute;top:3px;left:28px;width:8px;height:8px;border:2px solid var(--surface-panel);border-radius:50%;background:var(--accent);box-sizing:content-box;pointer-events:none}
+.menu-badge{padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:11px;font-weight:650;font-variant-numeric:tabular-nums}
 </style>

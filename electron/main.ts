@@ -811,7 +811,9 @@ void app
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0 && activeTarget) {
-        void createMainWindow(activeTarget);
+        void createMainWindow(activeTarget).then(() => {
+          updateService?.checkOnOpen(updatePrompts.onAutomaticCheck);
+        });
       }
     });
   })

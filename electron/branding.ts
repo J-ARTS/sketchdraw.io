@@ -5,5 +5,5 @@
 export const APP_DISPLAY_NAME = 'Sketchdraw';
 export const APP_COPYRIGHT = 'Copyright © J-ARTS';
 export const APP_BUNDLE_ID = 'io.sketchdraw.de';
-export const APP_REPOSITORY = 'J-ARTS/de.sketchdraw.io';
+export const APP_REPOSITORY = 'J-ARTS/sketchdraw.io';
 export const APP_WEBSITE = `https://github.com/${APP_REPOSITORY}`;

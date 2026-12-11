@@ -87,6 +87,7 @@ interface ActionPayload {
 interface PeerRuntime extends AutomaticPeer {
   key: CryptoKey;
   lastSequence: Record<CollaborationTransportChannel, number>;
+  receiveQueue: Record<CollaborationTransportChannel, Promise<void>>;
 }
 
 export interface AutomaticTransportDependencies {
@@ -275,7 +276,7 @@ export async function createAutomaticTransport(
   let room!: Room;
 
   function publicPeer(peer: PeerRuntime): AutomaticPeer {
-    const { key: _key, lastSequence: _lastSequence, ...value } = peer;
+    const { key: _key, lastSequence: _lastSequence, receiveQueue: _receiveQueue, ...value } = peer;
     return value;
   }
 
@@ -355,6 +356,7 @@ export async function createAutomaticTransport(
       ...checked,
       key,
       lastSequence,
+      receiveQueue: { sync: Promise.resolve(), update: Promise.resolve(), awareness: Promise.resolve(), asset: Promise.resolve() },
     });
   }
 
@@ -402,13 +404,20 @@ export async function createAutomaticTransport(
       if (!sameSession(payload.session, config.session) || payload.channel !== channel || payload.senderKeyHash !== peer.keyHash
         || payload.grantId !== peer.grantId || payload.grantGeneration !== peer.grantGeneration || payload.role !== peer.role
         || payload.byteLength !== bytes.byteLength || payload.sequence <= peer.lastSequence[channel]) fail('ACCESS_DENIED');
-      await verify(envelope, peer.key);
-      if (await sha(bytes) !== payload.hash) fail('ACCESS_DENIED', 'ACTION_HASH_MISMATCH');
-      // Re-check atomically after awaits to prevent concurrent replay bypass, sequence rollback, or post-close delivery.
-      if (closed) return;
-      if (peers.get(context.peerId) !== peer || payload.sequence <= peer.lastSequence[channel]) fail('ACCESS_DENIED');
-      peer.lastSequence[channel] = payload.sequence;
-      notify(messageListeners, { channel, data: bytes, peer: publicPeer(peer) });
+      // Serialize per-(peer, channel) verification in FIFO arrival order so concurrent WebCrypto awaits
+      // cannot reorder valid consecutive frames while still atomically rejecting concurrent replays.
+      const turn = peer.receiveQueue[channel].then(async () => {
+        if (closed) return;
+        if (peers.get(context.peerId) !== peer || payload.sequence <= peer.lastSequence[channel]) fail('ACCESS_DENIED');
+        await verify(envelope, peer.key);
+        if (await sha(bytes) !== payload.hash) fail('ACCESS_DENIED', 'ACTION_HASH_MISMATCH');
+        if (closed) return;
+        if (peers.get(context.peerId) !== peer || payload.sequence <= peer.lastSequence[channel]) fail('ACCESS_DENIED');
+        peer.lastSequence[channel] = payload.sequence;
+        notify(messageListeners, { channel, data: bytes, peer: publicPeer(peer) });
+      });
+      peer.receiveQueue[channel] = turn.catch(() => undefined);
+      await turn;
     };
     actions[channel] = action;
   }

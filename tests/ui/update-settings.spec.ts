@@ -150,7 +150,26 @@ test('a start from the sources shows the version and no update actions', async (
 test('the browser version has no update section', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('whiteboard-canvas')).toBeVisible();
-  const dialog = await openSettings(page);
+  await page.getByTestId('workspace-menu-button').click();
+  await expect(page.getByTestId('workspace-menu-updates')).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Einstellungen' }).click();
+  const dialog = page.getByTestId('settings-dialog');
+  await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Updates', { exact: true })).toHaveCount(0);
   await expect(dialog.getByTestId('update-settings')).toHaveCount(0);
+});
+
+test('the workspace menu offers an Updates entry with badge and checks immediately on click', async ({ page }) => {
+  await desktop(page);
+  await control(page, (updates) => { updates.latest = { version: '0.1.8', canInstall: true }; });
+  await page.getByTestId('workspace-menu-button').click();
+  await page.getByTestId('workspace-menu-updates').click();
+  const dialog = page.getByTestId('settings-dialog');
+  await expect(dialog).toBeVisible();
+  const section = dialog.getByRole('region', { name: 'Updates' });
+  await expect(section.getByTestId('update-message')).toHaveText('Version 0.1.8 ist verfügbar.');
+  await expect(section.getByRole('button', { name: 'Jetzt aktualisieren' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.getByTestId('workspace-update-dot')).toBeVisible();
+  await expect(page.getByTestId('update-available-banner')).toBeVisible();
 });

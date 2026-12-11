@@ -14,11 +14,12 @@ import { readBoundedResponseText } from './plugin-http';
  */
 export const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${APP_REPOSITORY}/releases/latest`;
 export const RELEASE_PAGE_URL = `https://github.com/${APP_REPOSITORY}/releases/latest`;
-const DOWNLOAD_URL_PREFIX = `https://github.com/${APP_REPOSITORY}/releases/download/`;
+/** Current repository plus its previous name before the GitHub rename, so both official release URLs stay valid. */
+const ALLOWED_DOWNLOAD_REPOSITORIES: readonly string[] = [APP_REPOSITORY, 'J-ARTS/de.sketchdraw.io'];
 const MAX_INSTALLER_BYTES = 1024 * 1024 * 1024;
 const CHECK_TIMEOUT_MS = 15_000;
 const STALL_TIMEOUT_MS = 60_000;
-export const FIRST_CHECK_DELAY_MS = 15_000;
+export const FIRST_CHECK_DELAY_MS = 2_000;
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 export class UpdateError extends Error {
@@ -85,11 +86,12 @@ export function parseLatestRelease(payload: unknown, platform: NodeJS.Platform, 
   const entry = name ? assets.find((asset) => isRecord(asset) && asset['name'] === name) : undefined;
   if (!name || !isRecord(entry)) return { version, asset: null };
 
-  const url = `${DOWNLOAD_URL_PREFIX}v${version}/${name}`;
+  const allowedUrls = ALLOWED_DOWNLOAD_REPOSITORIES.map((repo) => `https://github.com/${repo}/releases/download/v${version}/${name}`);
+  const url = allowedUrls.find((candidate) => entry['browser_download_url'] === candidate);
   const size = entry['size'];
   const digest = entry['digest'];
   const sha256 = typeof digest === 'string' ? /^sha256:([0-9a-f]{64})$/.exec(digest)?.[1] : undefined;
-  if (entry['browser_download_url'] !== url || !Number.isSafeInteger(size) || (size as number) <= 0 || (size as number) > MAX_INSTALLER_BYTES || !sha256) {
+  if (!url || !Number.isSafeInteger(size) || (size as number) <= 0 || (size as number) > MAX_INSTALLER_BYTES || !sha256) {
     return { version, asset: null };
   }
   return { version, asset: { name, url, size: size as number, sha256 } };
@@ -214,6 +216,13 @@ export class UpdateService {
     } catch {
       return null;
     }
+  }
+
+  /** Triggers an automatic check when the app window is re-opened (e.g. macOS dock activate). */
+  checkOnOpen(onChecked: (status: UpdateStatus) => void): void {
+    if (!this.supported || !this.settings.autoCheck || this.running) return;
+    if (this.phase === 'downloading' || this.phase === 'installing' || this.phase === 'ready') return;
+    void this.check().then(onChecked, () => undefined);
   }
 
   dispose(): void {

@@ -16,13 +16,19 @@ import { useAgentSkill } from '@/renderer/design-system/composables/use-agent-sk
 import { useWhiteboard } from '@/renderer/design-system/composables/use-whiteboard';
 
 /** Modal settings: canvas background, design and language. All of them are personal and not stored in the document. */
-const props = defineProps<{ open: boolean }>();
+const props = defineProps<{
+  /** Whether the settings dialog is currently open. */
+  open: boolean;
+  /** Optional section to focus and refresh immediately when opened (e.g. from the Updates menu entry). */
+  initialSection?: 'updates' | null;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const store = useWhiteboard();
 const s = store.state;
 const isMac = isMacPlatform();
 const dialog = ref<HTMLDialogElement | null>(null);
 const closeButton = ref<HTMLButtonElement | null>(null);
+const updatesSection = ref<HTMLElement | null>(null);
 const pickerOpen = ref(false);
 const updates = useAppUpdates();
 const updateStatus = updates.status;
@@ -50,6 +56,14 @@ watch(() => props.open, async (open) => {
     updates.refresh();
     agentSkill.refresh();
     if (!dialog.value?.open) dialog.value?.showModal();
+    if (props.initialSection === 'updates') {
+      await nextTick();
+      updatesSection.value?.scrollIntoView({ block: 'nearest' });
+      const current = updateStatus.value;
+      if (current?.supported && (current.phase === 'idle' || current.phase === 'current' || current.phase === 'error')) {
+        updates.check();
+      }
+    }
     closeButton.value?.focus();
   } else {
     dialog.value?.close();
@@ -171,7 +185,7 @@ function onRadioKeydown(event: KeyboardEvent): void {
         </div>
       </section>
 
-      <section v-if="updateStatus" class="setting" aria-labelledby="updates-title">
+      <section v-if="updateStatus" ref="updatesSection" class="setting" aria-labelledby="updates-title">
         <h3 id="updates-title">{{ t('Updates') }}</h3>
         <UpdateSettings :status="updateStatus" @check="updates.check()" @install="updates.install()" @release-page="updates.openReleasePage()" @update:auto-check="updates.setAutoCheck($event)" />
       </section>

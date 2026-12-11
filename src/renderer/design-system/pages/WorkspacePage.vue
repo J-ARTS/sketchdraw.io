@@ -36,6 +36,7 @@ import ConfluencePageLinkDialog from '@/renderer/design-system/organisms/Conflue
 import TicketCardDialog from '@/renderer/design-system/organisms/TicketCardDialog.vue';
 import GitDialog from '@/renderer/design-system/organisms/GitDialog.vue';
 import SettingsDialog from '@/renderer/design-system/organisms/SettingsDialog.vue';
+import { useAppUpdates } from '@/renderer/design-system/composables/use-app-updates';
 import { resolveCanvasBackground } from '@/renderer/lib/preferences';
 import { startJiraAutoSync } from '@/renderer/state/jira-auto-sync';
 
@@ -95,7 +96,34 @@ const feedbackClearance = computed(() => Math.ceil(Math.max(
 )));
 const pluginsOpen = ref(false);
 const settingsOpen = ref(false);
+const settingsSection = ref<'updates' | null>(null);
 const profilesOpen = ref(false);
+const appUpdates = useAppUpdates();
+const appUpdateStatus = appUpdates.status;
+const dismissedUpdateBannerVersion = ref<string | null>(null);
+const showUpdateBanner = computed(() => Boolean(
+  !settingsOpen.value
+  && appUpdateStatus.value?.supported
+  && appUpdateStatus.value.phase === 'available'
+  && appUpdateStatus.value.latestVersion
+  && dismissedUpdateBannerVersion.value !== appUpdateStatus.value.latestVersion,
+));
+function openSettings(section: 'updates' | null = null): void {
+  settingsSection.value = section;
+  settingsOpen.value = true;
+}
+function closeSettings(): void {
+  settingsOpen.value = false;
+  settingsSection.value = null;
+}
+function startBannerUpdate(): void {
+  if (appUpdateStatus.value?.canInstall) {
+    appUpdates.install();
+    openSettings('updates');
+  } else {
+    appUpdates.openReleasePage();
+  }
+}
 const authority = shallowRef(store.getAuthority());
 let agentSession: RendererAgentSession | undefined;
 function attachAgentAccess(value: DocumentAuthority | null) {
@@ -183,7 +211,7 @@ onBeforeUnmount(() => { stopJiraAutoSync(); stopTicketCardSync(); offInviteLink?
 
 <template>
   <WorkspaceLayout :label="t('Sketchdraw Arbeitsbereich')" :inert="s.transitioning || s.presenterOpen" :feedback-height="feedbackClearance">
-      <WhiteboardCanvas v-if="s.workspaceView === 'canvas'" /><TaskBoard v-else /><div class="top-chrome"><MainMenu :collaboration-open="collaborationOpen" :plugins-open="pluginsOpen" @interop="openInterop" @collaboration="toggleCollaboration" @plugins="togglePlugins" @settings="settingsOpen = true" @profiles="profilesOpen = true" /><Toolbar v-if="s.workspaceView === 'canvas'" /></div><template v-if="s.workspaceView === 'canvas'"><SelectionToolbar /><WorkspacePanels /><CommentsLayer /><CommentSidebar /><FrameSidebar /></template><InteropPanel :open="interopOpen" :mode="interopMode" @close="interopOpen = false" /><CollaborationPanel :open="collaborationOpen" :invite-link="inviteLink" @link-consumed="inviteLink = null" @close="collaborationOpen = false" /><PluginSettings :open="pluginsOpen" @close="pluginsOpen = false" /><SettingsDialog :open="settingsOpen" @close="settingsOpen = false" /><GitDialog :open="s.gitOpen" @close="store.toggleGit(false)" /><ProfileDialog :open="profilesOpen" @close="profilesOpen = false" />
+      <WhiteboardCanvas v-if="s.workspaceView === 'canvas'" /><TaskBoard v-else /><div class="top-chrome"><MainMenu :collaboration-open="collaborationOpen" :plugins-open="pluginsOpen" @interop="openInterop" @collaboration="toggleCollaboration" @plugins="togglePlugins" @settings="openSettings(null)" @updates="openSettings('updates')" @profiles="profilesOpen = true" /><Toolbar v-if="s.workspaceView === 'canvas'" /></div><template v-if="s.workspaceView === 'canvas'"><SelectionToolbar /><WorkspacePanels /><CommentsLayer /><CommentSidebar /><FrameSidebar /></template><InteropPanel :open="interopOpen" :mode="interopMode" @close="interopOpen = false" /><CollaborationPanel :open="collaborationOpen" :invite-link="inviteLink" @link-consumed="inviteLink = null" @close="collaborationOpen = false" /><PluginSettings :open="pluginsOpen" @close="pluginsOpen = false" /><SettingsDialog :open="settingsOpen" :initial-section="settingsSection" @close="closeSettings" /><GitDialog :open="s.gitOpen" @close="store.toggleGit(false)" /><ProfileDialog :open="profilesOpen" @close="profilesOpen = false" />
       <div v-if="s.workspaceView === 'canvas'" class="bottom-tools sd-panel" role="group" :aria-label="t('Ansicht und Verlauf')">
         <button class="sd-icon-btn zoom-btn" :aria-label="t('Verkleinern')" :disabled="s.viewport.zoom <= .1" @click="store.zoomBy(1 / 1.2)"><AppIcon name="minus" /></button><button class="zoom-value" :aria-label="t('Zoom auf 100 Prozent')" @click="store.zoomTo(1)">{{ Math.round(s.viewport.zoom * 100) }} %</button><button class="sd-icon-btn zoom-btn" :aria-label="t('Vergrößern')" :disabled="s.viewport.zoom >= 4" @click="store.zoomBy(1.2)"><AppIcon name="plus" /></button><span class="separator" aria-hidden="true" /><button class="sd-icon-btn zoom-btn" :aria-label="t('Alles anzeigen')" @click="store.fitAll()"><AppIcon name="fit-all" /></button><span class="separator" aria-hidden="true" /><button class="sd-icon-btn zoom-btn" :aria-label="t('Rückgängig')" :disabled="!s.history.canUndo" @click="store.undo()"><AppIcon name="undo" /></button><button class="sd-icon-btn zoom-btn" :aria-label="t('Wiederholen')" :disabled="!s.history.canRedo" @click="store.redo()"><AppIcon name="redo" /></button>
       </div>
@@ -192,6 +220,7 @@ onBeforeUnmount(() => { stopJiraAutoSync(); stopTicketCardSync(); offInviteLink?
       <AppButton v-if="s.offscreenChanges" class="external-changes" @click="store.revealOffscreenChanges()">{{ t('{count} externe Änderungen anzeigen', { count: s.offscreenChanges }) }}</AppButton>
       <div ref="noticeStack" class="notices" role="region" :aria-label="t('Meldungen')" :style="{ bottom: `${noticesBottom}px` }"><div v-for="notice in s.notices" :key="notice.id" class="notice sd-panel" :class="{ error: notice.kind === 'error' }" @pointerenter="store.holdNotice(notice.id)" @pointerleave="store.releaseNotice(notice.id)" @focusin="store.holdNotice(notice.id)" @focusout="store.releaseNotice(notice.id)"><span>{{ notice.text }}</span><button class="sd-icon-btn" :aria-label="t('Meldung schließen')" @click="store.dismissNotice(notice.id)">×</button></div></div>
       <div ref="feedbackStack" class="feedback-stack">
+        <div v-if="showUpdateBanner && appUpdateStatus" class="property-draft sd-panel" data-testid="update-available-banner" role="status"><span>{{ t('Version {version} ist verfügbar.', { version: appUpdateStatus.latestVersion! }) }}</span><AppButton intent="primary" data-testid="update-banner-action" @click="startBannerUpdate">{{ appUpdateStatus.canInstall ? t('Jetzt aktualisieren') : t('Release-Seite öffnen') }}</AppButton><AppButton data-testid="update-banner-details" @click="openSettings('updates')">{{ t('Updates') }}</AppButton><AppButton data-testid="update-banner-dismiss" @click="dismissedUpdateBannerVersion = appUpdateStatus.latestVersion">{{ t('Schließen') }}</AppButton></div>
         <div v-if="s.pendingPeerWrite" class="property-draft sd-panel" role="alert"><span>{{ t('Peer-Änderung noch nicht bestätigt. Dein Entwurf bleibt erhalten.') }}</span><AppButton @click="store.resolvePendingWrite()">{{ t('Ausgang prüfen') }}</AppButton></div>
         <div v-if="s.propertyDraft && !s.pendingPeerWrite" class="property-draft sd-panel" role="status"><span>{{ s.propertyDraft.baseRevision !== s.revision ? t('Eigenschaftenentwurf – das Dokument hat sich geändert.') : t('Eigenschaftenentwurf noch nicht übernommen.') }}</span><AppButton @click="store.commitPropertyDraft()">{{ t('Übernehmen') }}</AppButton><AppButton @click="store.discardPropertyDraft()">{{ t('Verwerfen') }}</AppButton></div>
         <div v-if="s.gestureConflict && !s.pendingPeerWrite" class="gesture-conflict sd-panel" role="alert"><p>{{ s.gestureConflict.message }}</p><AppButton @click="store.resolveGestureConflict('discard')">{{ t('Vorschau verwerfen') }}</AppButton><AppButton v-if="s.gestureConflict.canRetry" @click="store.resolveGestureConflict('retry')">{{ t('Meine Änderung übernehmen') }}</AppButton></div>

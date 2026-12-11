@@ -29,14 +29,14 @@ function release(version: string, overrides: { digest?: string | null; size?: nu
     size: overrides.size ?? INSTALLER.byteLength,
     digest: overrides.digest === undefined ? `sha256:${SHA256}` : overrides.digest,
     content_type: 'application/octet-stream',
-    browser_download_url: overrides.url ?? `https://github.com/J-ARTS/de.sketchdraw.io/releases/download/v${version}/Sketchdraw-${version}-${suffix}`,
+    browser_download_url: overrides.url ?? `https://github.com/J-ARTS/sketchdraw.io/releases/download/v${version}/Sketchdraw-${version}-${suffix}`,
   });
   return {
     tag_name: `v${version}`,
     name: `Sketchdraw v${version}`,
     draft: false,
     prerelease: false,
-    html_url: `https://github.com/J-ARTS/de.sketchdraw.io/releases/tag/v${version}`,
+    html_url: `https://github.com/J-ARTS/sketchdraw.io/releases/tag/v${version}`,
     assets: [asset('linux-x64.deb'), asset('macos-arm64.dmg'), asset('windows-x64.exe')],
     ...overrides.extra,
   };
@@ -64,8 +64,21 @@ describe('versions and release answers', () => {
     expect(installerAssetName('0.1.7', 'linux', 'arm64')).toBeNull();
   });
 
-  it('takes version, size and checksum of the installer for this platform', () => {
+  it('takes version, size and checksum of the installer for this platform (current and legacy repository URLs)', () => {
     expect(parseLatestRelease(release('0.1.7'), 'darwin', 'arm64')).toEqual({
+      version: '0.1.7',
+      asset: {
+        name: 'Sketchdraw-0.1.7-macos-arm64.dmg',
+        url: 'https://github.com/J-ARTS/sketchdraw.io/releases/download/v0.1.7/Sketchdraw-0.1.7-macos-arm64.dmg',
+        size: INSTALLER.byteLength,
+        sha256: SHA256,
+      },
+    });
+    expect(parseLatestRelease(
+      release('0.1.7', { url: 'https://github.com/J-ARTS/de.sketchdraw.io/releases/download/v0.1.7/Sketchdraw-0.1.7-macos-arm64.dmg' }),
+      'darwin',
+      'arm64',
+    )).toEqual({
       version: '0.1.7',
       asset: {
         name: 'Sketchdraw-0.1.7-macos-arm64.dmg',
@@ -219,7 +232,7 @@ describe('UpdateService', () => {
     const status = await updates.install();
 
     expect(status).toMatchObject({ phase: 'ready', latestVersion: '0.1.7', problem: null });
-    expect(requests).toEqual([LATEST_RELEASE_API_URL, 'https://github.com/J-ARTS/de.sketchdraw.io/releases/download/v0.1.7/Sketchdraw-0.1.7-linux-x64.deb']);
+    expect(requests).toEqual([LATEST_RELEASE_API_URL, 'https://github.com/J-ARTS/sketchdraw.io/releases/download/v0.1.7/Sketchdraw-0.1.7-linux-x64.deb']);
     expect(platform.files).toHaveLength(1);
     expect(platform.files[0]).toMatchObject({ file: join(directory, 'pending-update', 'Sketchdraw-0.1.7-linux-x64.deb'), version: '0.1.7' });
     expect(platform.files[0]!.bytes.equals(INSTALLER)).toBe(true);
@@ -360,6 +373,17 @@ describe('UpdateService', () => {
     await vi.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS);
     expect(heard.at(-1)).toMatchObject({ phase: 'available', latestVersion: '0.1.7' });
     expect(updates.shouldPrompt()).toBe(false);
+    updates.dispose();
+  });
+
+  it('checks promptly on start and again when re-opened via checkOnOpen', async () => {
+    expect(FIRST_CHECK_DELAY_MS).toBeLessThanOrEqual(5_000);
+    const heard: UpdateStatus[] = [];
+    const updates = service(network(() => json(release('0.1.7'))));
+    updates.checkOnOpen((status) => { heard.push(status); });
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    expect(heard[0]).toMatchObject({ phase: 'available', latestVersion: '0.1.7', canInstall: true });
+    expect(requests).toEqual([LATEST_RELEASE_API_URL]);
     updates.dispose();
   });
 });

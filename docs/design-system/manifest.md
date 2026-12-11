@@ -696,6 +696,7 @@ The document card and workspace bar at the top: file actions, undo history, view
 | `plugins` | `[]` |  |
 | `profiles` | `[]` |  |
 | `settings` | `[]` |  |
+| `updates` | `[]` |  |
 
 ### Minimap
 
@@ -812,7 +813,8 @@ The modal dialog for the settings of the app: canvas background, paper pattern, 
 
 | Prop | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `open` | `boolean` | yes |  |  |
+| `open` | `boolean` | yes |  | Whether the settings dialog is currently open. |
+| `initialSection` | `"updates" \| null \| undefined` | no |  | Optional section to focus and refresh immediately when opened (e.g. from the Updates menu entry). |
 
 | Event | Payload | Description |
 | --- | --- | --- |
