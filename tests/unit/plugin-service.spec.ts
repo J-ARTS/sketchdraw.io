@@ -670,7 +670,8 @@ describe('PluginService', () => {
     // Loading succeeds; the actual atomic write fails after creating its temporary file.
     const renameFile = vi.spyOn(fs, 'rename').mockRejectedValue(Object.assign(new Error('simulated rename failure'), { code: 'EACCES' }));
     await expect(service.configureAtlassian(jiraInput('NEW'))).rejects.toThrow('simulated rename failure');
-    expect(renameFile).toHaveBeenCalledTimes(1);
+    // atomicWriteFile retries transient Windows EACCES rename locks 4 times (5 attempts total).
+    expect(renameFile).toHaveBeenCalledTimes(process.platform === 'win32' ? 5 : 1);
     expect((await readdir(path.dirname(configPath))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
     await expect(readFile(configPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
     expect((await service.getSettings()).atlassian).toMatchObject({ enabled: false, credentialStored: false, jiraProjectKey: '' });

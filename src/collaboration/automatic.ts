@@ -269,6 +269,7 @@ export async function createAutomaticTransport(
   // otherwise the other side rejects everything it sends as a replay. Wall-clock microseconds keep that order.
   const sequenceBase = Math.max(0, Math.floor(now())) * 1000;
   const sequence: Record<CollaborationTransportChannel, number> = { sync: sequenceBase, update: sequenceBase, awareness: sequenceBase, asset: sequenceBase };
+  const sendQueue: Record<CollaborationTransportChannel, Promise<void>> = { sync: Promise.resolve(), update: Promise.resolve(), awareness: Promise.resolve(), asset: Promise.resolve() };
   let outgoingBytes = 0;
   let closed = false;
   let transportState: CollaborationTransportStatus['state'] = 'connecting';
@@ -458,7 +459,15 @@ export async function createAutomaticTransport(
       if (!targets.length || targets.some(peerId => !peers.has(peerId))) throw new Error('PEER_NOT_AUTHORIZED');
       if (outgoingBytes + data.byteLength > OUTGOING_LIMIT) throw new Error('TRANSPORT_BACKPRESSURE');
       outgoingBytes += data.byteLength;
+      // Serialize per-channel sequence assignment and wire dispatch in FIFO call order so concurrent
+      // WebCrypto sha/sign calls cannot deliver a higher sequence number ahead of an earlier frame.
+      const previous = sendQueue[channel];
+      let releaseTurn!: () => void;
+      sendQueue[channel] = new Promise<void>(resolve => { releaseTurn = resolve; });
       try {
+        const copy = Uint8Array.from(data);
+        const hash = await sha(copy);
+        await previous;
         const nextSequence = sequence[channel] + 1;
         if (!Number.isSafeInteger(nextSequence)) throw new Error('SEQUENCE_OVERFLOW');
         sequence[channel] = nextSequence;
@@ -472,13 +481,13 @@ export async function createAutomaticTransport(
           grantGeneration: config.localGrant.grantGeneration,
           role: config.localGrant.role,
           sequence: nextSequence,
-          byteLength: data.byteLength,
-          hash: await sha(data),
+          byteLength: copy.byteLength,
+          hash,
         };
         const metadata = await sign(config.identity, payload) as unknown as JsonValue;
-        const copy = Uint8Array.from(data);
         await actions[channel].send(copy.buffer, { target: targets, metadata });
       } finally {
+        releaseTurn();
         outgoingBytes -= data.byteLength;
       }
     },
