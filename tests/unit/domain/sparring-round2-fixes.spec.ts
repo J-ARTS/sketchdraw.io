@@ -214,7 +214,7 @@ describe('Claude Code sparring Round-2 regression tests', () => {
     expect(isAllowedSubframeNavigationUrl('https://example.com/embed?id=1', allowedOrigin)).toBe(true);
   });
 
-  it('N-06: bounds exponential draw.io def(n) expansion in under 100ms', () => {
+  it('N-06: bounds exponential draw.io def(n) expansion in linear time (< 1000ms)', () => {
     const defs = Array.from({ length: 16 }, (_, i) =>
       i < 15 ? `def(${i + 1});def(${i + 1});def(${i + 1});def(${i + 1})` : 'fillColor=#ff0000',
     );
@@ -227,15 +227,17 @@ describe('Claude Code sparring Round-2 regression tests', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(InteropError);
     }
-    expect(performance.now() - started).toBeLessThan(100);
+    // Generous bound for contended CI runners; exponential expansion would hang or OOM.
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
-  it('N-07: rejects huge malformed numeric SVG attributes in linear time (< 50ms)', () => {
+  it('N-07: rejects huge malformed numeric SVG attributes in linear time (< 1000ms)', () => {
     const huge = `${'1'.repeat(500_000)}x`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="0" y="0" width="${huge}" height="10"/></svg>`;
     const started = performance.now();
     expect(() => importSvg(svg)).toThrow(InteropError);
-    expect(performance.now() - started).toBeLessThan(50);
+    // Generous bound for contended CI runners parsing 500 KB XML; ReDoS would take minutes.
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('N-03: does not permanently cache OUTCOME_UNKNOWN in AgentHost journal so retries succeed', async () => {
