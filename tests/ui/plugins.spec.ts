@@ -388,37 +388,40 @@ test('Git and Jira configurations persist independently; a token the desktop doe
   await expect(dialog.getByLabel('API-Token', { exact: true })).toHaveValue('');
 });
 
-test('a stored token stands in its field again, hidden until the eye shows it, and is only sent when it was changed', async ({ page }) => {
+test('a stored token stays write-only in the main process, keeps the field empty with a placeholder, and is only sent when replaced', async ({ page }) => {
   await desktop(page);
   const dialog = await prepareProject(page);
   await fillJira(dialog);
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect.poll(async () => (await state(page)).settings.atlassian.jiraProjectKey).toBe('ARCH');
-  // The desktop hands the stored token out for the settings; Jira and Confluence share it.
-  await page.evaluate(() => { (window as unknown as TestWindow).__pluginTest.secrets = { jira: 'test-jira-token' }; });
   await dialog.getByRole('button', { name: 'Plugin-Einstellungen schließen' }).click();
   await openPlugins(page);
   await selectPlugin(dialog, 'Jira');
   const token = dialog.getByLabel('API-Token', { exact: true });
-  await expect(token).toHaveValue('test-jira-token');
+  // Stored secrets are write-only and never returned in plaintext to the renderer.
+  await expect(token).toHaveValue('');
   await expect(token).toHaveAttribute('type', 'password');
-  await dialog.getByRole('button', { name: 'Eingabe anzeigen', exact: true }).click();
-  await expect(token).toHaveAttribute('type', 'text');
-  // The token that is shown is no change: nothing is unsaved, and a save of another field sends no token.
+  await expect(token).toHaveAttribute('placeholder', 'Gespeichert – leer lassen zum Behalten');
+  await expect(dialog.getByRole('button', { name: 'Eingabe anzeigen', exact: true })).toBeDisabled();
+  // Nothing is unsaved, and saving another field leaves apiToken empty so the stored secret is kept.
   await expect(dialog.getByText('Ungespeicherte Änderungen')).toHaveCount(0);
   await dialog.getByLabel('JQL-Filter', { exact: true }).fill('project = ARCH');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect.poll(async () => (await state(page)).calls.jira.at(-1)?.jqlFilter).toBe('project = ARCH');
   expect((await state(page)).calls.jira.at(-1)?.apiToken).toBe('');
-  // A token the user typed is sent.
+  // A newly typed token can be revealed via the eye button and is sent on save.
   await token.fill('new-token');
+  await dialog.getByRole('button', { name: 'Eingabe anzeigen', exact: true }).click();
+  await expect(token).toHaveAttribute('type', 'text');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect.poll(async () => (await state(page)).calls.jira.at(-1)?.apiToken).toBe('new-token');
+  // Confluence shares the Atlassian credential and likewise stays write-only with the stored placeholder.
   await selectPlugin(dialog, 'Confluence');
-  await expect(dialog.getByLabel('API-Token', { exact: true })).toHaveValue('test-jira-token');
-  // Closing the dialog takes the token out of the form again.
+  const confluenceToken = dialog.getByLabel('API-Token', { exact: true });
+  await expect(confluenceToken).toHaveValue('');
+  await expect(confluenceToken).toHaveAttribute('placeholder', 'Gespeichert – leer lassen zum Behalten');
+  // Reopening the dialog keeps the form cleared.
   await dialog.getByRole('button', { name: 'Plugin-Einstellungen schließen' }).click();
-  await page.evaluate(() => { (window as unknown as TestWindow).__pluginTest.secrets = {}; });
   await openPlugins(page);
   await selectPlugin(dialog, 'Jira');
   await expect(dialog.getByLabel('API-Token', { exact: true })).toHaveValue('');

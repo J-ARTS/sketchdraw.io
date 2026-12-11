@@ -52,7 +52,7 @@ const shapeSilhouette = computed<SketchElement | null>(() => {
   } catch { return null; }
 });
 const silhouetteAt = computed(() => (toolPointer.value && shapeSilhouette.value ? screenToDoc(s.viewport, toolPointer.value) : null));
-const VIEWPORT_CULL_THRESHOLD = 80;
+const VIEWPORT_CULL_THRESHOLD = 250;
 /** Culls off-screen elements on large pages while keeping selected, edited, and connector elements mounted. */
 const visibleElements = computed<readonly SketchElement[]>(() => {
   const all = s.displayElements;

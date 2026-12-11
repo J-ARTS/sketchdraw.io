@@ -688,11 +688,9 @@ app.on('web-contents-created', (_event, contents) => {
   });
 
   contents.on('will-frame-navigate', (details) => {
+    // Main-frame navigations are guarded by `will-navigate` above; preventing them here suppresses `will-navigate`.
+    if (details.isMainFrame) return;
     const allowedOrigin = activeTarget?.allowedOrigin ?? '';
-    if (details.isMainFrame) {
-      if (!isAllowedNavigationUrl(details.url, allowedOrigin)) details.preventDefault();
-      return;
-    }
     if (!isAllowedSubframeNavigationUrl(details.url, allowedOrigin)) {
       details.preventDefault();
     }
